@@ -53,17 +53,20 @@ done
 # Carry over the PDF report when present so the dataset dir is self-contained.
 [[ -s "$src/benchmark_report.pdf" ]] && cp -f "$src/benchmark_report.pdf" "$dst/benchmark_report.pdf"
 
-# Rebuild the dashboard manifest exactly as aggregate.sh does: list every
-# configured dataset whose per-dataset dir now holds the four required reports.
+# Rebuild the dashboard manifest like aggregate.sh does for truth datasets:
+# list every configured dataset whose per-dataset dir now holds the four
+# required reports, with truth = true. (Truthless datasets, which aggregate.sh
+# lists from their resources alone, are not handled here: legacy reports all
+# have truth.)
 manifest="$REPORT_ROOT/datasets.tsv"
 temporary="${manifest}.tmp.$$"
-printf 'dataset\tlabel\treport_dir\n' > "$temporary"
+printf 'dataset\tlabel\treport_dir\ttruth\n' > "$temporary"
 while IFS=$'\t' read -r dataset label panel_root; do
   [[ -n "$dataset" ]] || continue
   report_dir="$REPORT_ROOT/datasets/$dataset"
   if [[ -s "$report_dir/correctness.tsv" && -s "$report_dir/precision.tsv" &&
         -s "$report_dir/head_to_head.tsv" && -s "$report_dir/resources.tsv" ]]; then
-    printf '%s\t%s\tdatasets/%s\n' "$dataset" "$label" "$dataset" >> "$temporary"
+    printf '%s\t%s\tdatasets/%s\ttrue\n' "$dataset" "$label" "$dataset" >> "$temporary"
   fi
 done < <("${PY[@]}" pipeline/config_env.py --config "$CONFIG" --dataset full datasets)
 mv -f "$temporary" "$manifest"

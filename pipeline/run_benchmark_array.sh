@@ -85,9 +85,10 @@ require_sample_truth() {
 }
 
 # Truth dataset: score the normalized calls into REPORT_DIR, as always.
-# Truthless dataset: no scoring; copy the normalized calls into REPORT_DIR
-# (atomically) so the report root alone holds what combine_reports.py
-# --no-truth reads.
+# Truthless dataset: no scoring; publish the normalized calls into REPORT_DIR
+# with the caller column set to the caller key (adapters write their own
+# name, e.g. "relocate3"), so the report root alone holds what
+# combine_reports.py --no-truth reads.
 score_or_publish_calls() {
   if [[ "$DATASET_TRUTH" == 1 ]]; then
     echo "[$(date)] scoring calls"
@@ -101,11 +102,11 @@ score_or_publish_calls() {
       --outdir "$REPORT_DIR"
   else
     echo "[$(date)] truth = false: not scoring; publishing normalized calls"
-    mkdir -p "$REPORT_DIR"
-    local published="$REPORT_DIR/calls.normalized.tsv"
-    cp "$OUTDIR/calls.normalized.tsv" "${published}.tmp.$$"
-    mv -f "${published}.tmp.$$" "$published"
-    echo "  calls     : $published"
+    "$PY" scoring/publish_calls.py \
+      --calls "$OUTDIR/calls.normalized.tsv" \
+      --caller "$CALLER" \
+      --out "$REPORT_DIR/calls.normalized.tsv"
+    echo "  calls     : $REPORT_DIR/calls.normalized.tsv"
   fi
 }
 

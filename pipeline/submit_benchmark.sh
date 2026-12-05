@@ -271,41 +271,51 @@ te_aligners_needing_index() {
   done | sort -u
 }
 
-# Only callers paired with a selected dataset (its `callers` list) need a TE
-# index; a profile without per-dataset lists gives every enabled caller.
-TE_ALIGNERS=()
-while IFS= read -r caller; do
-  [[ -n "$caller" ]] || continue
-  _csv_has "$caller" "$FILTER_CALLER" || continue
-  caller_env="$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" caller-env "$caller")"
-  aligner="$(sed -n 's/^RT3_TE_ALIGNER=//p' <<< "$caller_env" | tr -d "'")"
-  [[ -z "$aligner" ]] || TE_ALIGNERS+=("$aligner")
-done < <("${PY[@]}" pipeline/config_env.py --config "$CONFIG" --dataset "$DATASET_SELECTION" callers)
+# TE aligners that <dataset>'s paired callers (its `callers` list, narrowed by
+# --caller) need an index for, one per line, unique and sorted.
+dataset_te_aligners() {
+  local dataset="$1" caller caller_env
+  local -a callers=()
+  mapfile -t callers < <(
+    "${PY[@]}" pipeline/config_env.py --config "$CONFIG" --dataset "$dataset" callers
+  )
+  for caller in "${callers[@]}"; do
+    [[ -n "$caller" ]] || continue
+    _csv_has "$caller" "$FILTER_CALLER" || continue
+    caller_env="$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" caller-env "$caller")"
+    sed -n 's/^RT3_TE_ALIGNER=//p' <<< "$caller_env" | tr -d "'"
+  done | te_aligners_needing_index
+}
 
-INDEX_ALIGNERS=()
-if ((${#TE_ALIGNERS[@]})); then
-  mapfile -t INDEX_ALIGNERS < <(printf '%s\n' "${TE_ALIGNERS[@]}" | te_aligners_needing_index)
-fi
-if ((${#INDEX_ALIGNERS[@]})); then
-  ADAPTER_DIR="callers/relocate3"
-  source callers/relocate3/env.sh
-  while IFS=$'\t' read -r dataset label panel_root; do
-    eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")"
-    while IFS= read -r aligner; do
-      case "$aligner" in
-        bowtie2)
-          [[ -s "${TE_LIBRARY}.1.bt2" ]] ||
-            bowtie2-build --quiet "$TE_LIBRARY" "$TE_LIBRARY" ;;
-        bwa)
-          [[ -s "${TE_LIBRARY}.bwt" ]] || bwa index "$TE_LIBRARY" ;;
-        minimap2)
-          [[ -s "${TE_LIBRARY}.mmi" ]] ||
-            minimap2 -d "${TE_LIBRARY}.mmi" "$TE_LIBRARY" ;;
-        *) echo "WARN: unknown TE aligner '$aligner'; task will prepare it" >&2 ;;
-      esac
-    done < <(printf '%s\n' "${INDEX_ALIGNERS[@]}")
-  done <<< "$DATASET_ROWS"
-fi
+# Build TE-library indexes per dataset, only for the aligners its own callers
+# use. RelocaTE3's env is sourced once, and only when some index is needed.
+RT3_ENV_SOURCED=0
+while IFS=$'\t' read -r dataset label panel_root; do
+  [[ -n "$dataset" ]] || continue
+  INDEX_ALIGNERS=()
+  mapfile -t INDEX_ALIGNERS < <(dataset_te_aligners "$dataset")
+  ((${#INDEX_ALIGNERS[@]})) || continue
+  if (( RT3_ENV_SOURCED == 0 )); then
+    ADAPTER_DIR="callers/relocate3"
+    source callers/relocate3/env.sh
+    RT3_ENV_SOURCED=1
+  fi
+  dataset_env="$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")" || exit 1
+  eval "$dataset_env"
+  for aligner in "${INDEX_ALIGNERS[@]}"; do
+    case "$aligner" in
+      bowtie2)
+        [[ -s "${TE_LIBRARY}.1.bt2" ]] ||
+          bowtie2-build --quiet "$TE_LIBRARY" "$TE_LIBRARY" ;;
+      bwa)
+        [[ -s "${TE_LIBRARY}.bwt" ]] || bwa index "$TE_LIBRARY" ;;
+      minimap2)
+        [[ -s "${TE_LIBRARY}.mmi" ]] ||
+          minimap2 -d "${TE_LIBRARY}.mmi" "$TE_LIBRARY" ;;
+      *) echo "WARN: unknown TE aligner '$aligner'; task will prepare it" >&2 ;;
+    esac
+  done
+done <<< "$DATASET_ROWS"
 
 ARRAY_JOB="$(
   sbatch --parsable \

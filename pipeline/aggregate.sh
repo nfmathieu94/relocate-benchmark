@@ -21,7 +21,8 @@ else
   PY=(python3.12)
 fi
 
-eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" globals)"
+globals_env="$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" globals)" || exit 1
+eval "$globals_env"
 mkdir -p logs "$REPORT_ROOT/datasets"
 
 # Render the PDF report for one dataset: make_pdf_report <report_dir> <pdf>.
@@ -89,7 +90,8 @@ DATASET_ROWS="$(
 
 while IFS=$'\t' read -r dataset label panel_root; do
   [[ -n "$dataset" ]] || continue
-  eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")"
+  dataset_env="$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")" || exit 1
+  eval "$dataset_env"
   aggregate_dataset
 done <<< "$DATASET_ROWS"
 
@@ -101,7 +103,8 @@ temporary="${manifest}.tmp.$$"
 printf 'dataset\tlabel\treport_dir\ttruth\n' > "$temporary"
 while IFS=$'\t' read -r dataset label panel_root; do
   [[ -n "$dataset" ]] || continue
-  eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")"
+  dataset_env="$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")" || exit 1
+  eval "$dataset_env"
   dataset_manifest_row "$dataset" "$label" "$DATASET_TRUTH" >> "$temporary"
 done < <("${PY[@]}" pipeline/config_env.py --config "$CONFIG" --dataset full datasets)
 mv -f "$temporary" "$manifest"

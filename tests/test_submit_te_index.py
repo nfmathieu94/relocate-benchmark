@@ -52,10 +52,12 @@ class TeIndexSelectionTest(unittest.TestCase):
     def test_env_is_sourced_only_when_an_index_is_needed(self):
         text = SUBMIT.read_text()
         self.assertEqual(text.count("source callers/relocate3/env.sh"), 1)
-        guard = text.index('if ((${#INDEX_ALIGNERS[@]})); then')
+        # Per-dataset loop: a dataset needing no index skips (continue)
+        # before the one-time source.
+        guard = text.index("((${#INDEX_ALIGNERS[@]})) || continue")
         source = text.index("source callers/relocate3/env.sh")
         self.assertLess(guard, source)
-        self.assertNotIn("\nfi\n", text[guard:source])
+        self.assertNotIn("\ndone", text[guard:source])
 
 
 if __name__ == "__main__":

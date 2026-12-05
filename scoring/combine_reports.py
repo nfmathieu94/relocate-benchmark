@@ -229,8 +229,19 @@ def _combine_resources(report_root, samples_path, out_path):
 _TRUTH_ONLY_FIELDS = ("truth_tsv",)
 
 
+# Short-read panels carry no read_type/platform columns (lib/panel.py sets
+# them for long reads only). Truthless tables fill them so every real-data
+# table says what it was; truth-dataset tables are left as they were.
+_TRUTHLESS_SHORT_FILL = {"read_type": "short", "platform": "illumina"}
+
+
 def _write_truthless_samples(panel_root, read_type, out_path):
     manifest = read_panel_manifest(panel_root, read_type=read_type)
+    if read_type == "short":
+        for row in manifest:
+            for field, value in _TRUTHLESS_SHORT_FILL.items():
+                if not (row.get(field) or "").strip():
+                    row[field] = value
     fields = []
     for row in manifest:
         for field in row:
@@ -257,6 +268,12 @@ def _combine_calls(report_root, samples_path, out_path):
                 fields.append(f)
         rows.extend(file_rows)
 
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if not rows:
+        print(f"WARNING: no normalized calls found under {report_root}/per_sample", file=sys.stderr)
+        if not fields:
+            out_path.write_text("")
+            return
     fields = _join_sample_meta(rows, fields, meta)
     rows.sort(key=lambda r: (
         r.get("caller", ""),
@@ -264,11 +281,6 @@ def _combine_calls(report_root, samples_path, out_path):
         r.get("chrom", ""),
         _int_or_inf(r.get("position")),
     ))
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    if not fields:
-        print(f"WARNING: no normalized calls found under {report_root}/per_sample", file=sys.stderr)
-        out_path.write_text("")
-        return
     with open(out_path, "w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields, delimiter="\t", extrasaction="ignore")
         writer.writeheader()

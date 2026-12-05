@@ -273,7 +273,7 @@ class SubmitTeIndexCallersTest(unittest.TestCase):
     def test_te_aligner_loop_reads_callers_of_selected_datasets(self):
         text = SUBMIT.read_text()
         self.assertIn(
-            'pipeline/config_env.py --config "$CONFIG" --dataset "$DATASET_SELECTION" callers)',
+            '"${PY[@]}" pipeline/config_env.py --config "$CONFIG" --dataset "$dataset" callers\n',
             text,
         )
         self.assertNotIn('pipeline/config_env.py --config "$CONFIG" callers)', text)
@@ -283,21 +283,23 @@ class SubmitTeIndexCallersTest(unittest.TestCase):
 # run_benchmark_array.sh
 # --------------------------------------------------------------------------
 class ArrayTruthlessTest(TmpCase):
-    def _script(self, truth: str, body: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+    def _script(self, truth: str, body: str, py: str | None = None,
+                caller: str = "c2") -> tuple[subprocess.CompletedProcess, list[str]]:
         stub, log = _stub_py(self.tmp)
         script = (
             "set -euo pipefail\n"
             + _function(ARRAY, "require_sample_truth")
             + _function(ARRAY, "score_or_publish_calls")
-            + f"PY='{stub}'\n"
+            + f"PY='{py or stub}'\n"
             + f"DATASET_TRUTH='{truth}'\n"
             + f"DATASET_TRUTH_ROOT='{self.tmp / 'truth'}'\n"
             + f"OUTDIR='{self.tmp / 'work'}'\n"
             + f"REPORT_DIR='{self.tmp / 'report'}'\n"
-            + "SAMPLE=NB CALLER=c2 MATCH_WINDOW=10 SCORING_COORDINATE_POLICY=legacy\n"
+            + f"SAMPLE=NB CALLER={caller} MATCH_WINDOW=10 SCORING_COORDINATE_POLICY=legacy\n"
             + body
         )
-        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                                cwd=REPO_ROOT)
         return result, _calls(log)
 
     def test_truthless_needs_no_truth_file(self):
@@ -318,21 +320,62 @@ class ArrayTruthlessTest(TmpCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"truth=[{per_sample / 'NB.tsv'}]", result.stdout)
 
-    def test_truthless_skips_scoring_and_publishes_normalized_calls(self):
+    def test_truthless_publishes_calls_under_the_caller_key(self):
+        # The relocate3 adapter's normalize.py writes caller = "relocate3"
+        # whatever the caller key; combine_reports.py drops rows whose caller
+        # differs from their directory, so the publish step must rewrite it.
         work = self.tmp / "work"
         work.mkdir()
-        calls = "chrom\tposition\tte_family\ttsd\tstrand\tstatus\tcaller\tsample\n" \
-                "Chr1\t100\tmPing\tTAA\t+\tNA\tc2\tNB\n"
-        (work / "calls.normalized.tsv").write_text(calls)
-        result, py_calls = self._script("0", "score_or_publish_calls\n")
+        (work / "calls.normalized.tsv").write_text(
+            "chrom\tposition\tte_family\ttsd\tstrand\tstatus\tcaller\tsample\n"
+            "Chr1\t100\tmPing\tTAA\t+\tNA\trelocate3\tNB\n"
+            "Chr2\t5\tPing\tTAA\t-\tNA\trelocate3\tNB\n"
+        )
+        result, _ = self._script("0", "score_or_publish_calls\n",
+                                 py=sys.executable, caller="relocate3-x")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(py_calls, [])
-        self.assertEqual((self.tmp / "report" / "calls.normalized.tsv").read_text(), calls)
+        published = self.tmp / "report" / "calls.normalized.tsv"
+        self.assertEqual(
+            published.read_text(),
+            "chrom\tposition\tte_family\ttsd\tstrand\tstatus\tcaller\tsample\n"
+            "Chr1\t100\tmPing\tTAA\t+\tNA\trelocate3-x\tNB\n"
+            "Chr2\t5\tPing\tTAA\t-\tNA\trelocate3-x\tNB\n",
+        )
         self.assertFalse((self.tmp / "report" / "correctness.tsv").exists())
+        self.assertEqual(sorted(p.name for p in published.parent.iterdir()),
+                         ["calls.normalized.tsv"])
+
+    def test_truthless_published_calls_reach_combined_calls(self):
+        work = self.tmp / "work"
+        work.mkdir()
+        (work / "calls.normalized.tsv").write_text(
+            "\t".join(CALL_HEADER) + "\n"
+            "Chr1\t100\tmPing\tTAA\t+\tNA\trelocate3\tNB\n"
+        )
+        report_root = self.tmp / "dsreport"
+        report_dir = report_root / "per_sample" / "relocate3-x" / "NB"
+        stub, _ = _stub_py(self.tmp)
+        script = (
+            "set -euo pipefail\n"
+            + _function(ARRAY, "score_or_publish_calls")
+            + f"PY='{sys.executable}' DATASET_TRUTH=0 OUTDIR='{work}' REPORT_DIR='{report_dir}'\n"
+            + "SAMPLE=NB CALLER=relocate3-x\nscore_or_publish_calls\n"
+        )
+        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                                cwd=REPO_ROOT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        panel = self.tmp / "panel"
+        panel.mkdir()
+        (panel / "panel_manifest.tsv").write_text(FIXED_LONG)
+        combine_main(["--report-root", str(report_root), "--no-truth",
+                      "--panel-root", str(panel), "--read-type", "ont-hq"])
+        rows = _read(report_root / "calls.tsv")
+        self.assertEqual([(r["caller"], r["position"]) for r in rows], [("relocate3-x", "100")])
 
     def test_truthless_missing_calls_fails(self):
-        result, _ = self._script("0", "score_or_publish_calls\n")
+        result, _ = self._script("0", "score_or_publish_calls\n", py=sys.executable)
         self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.tmp / "report" / "calls.normalized.tsv").exists())
 
     def test_truth_dataset_scores(self):
         result, py_calls = self._script(
@@ -463,6 +506,102 @@ def _truth_report(tmp: Path) -> tuple[Path, Path]:
     return report, samples
 
 
+class PublishCallsTest(TmpCase):
+    def test_rewrites_caller_column_only(self):
+        from scoring.publish_calls import main as publish_main
+        src = self.tmp / "in.tsv"
+        src.write_text("\t".join(CALL_HEADER) + "\n"
+                       "Chr1\t1\tmPing\tTAA\t+\tNA\trelocate3\tNB\n")
+        out = self.tmp / "out" / "calls.normalized.tsv"
+        self.assertEqual(publish_main(["--calls", str(src), "--caller", "relocate3-x",
+                                       "--out", str(out)]), 0)
+        self.assertEqual(out.read_text(), "\t".join(CALL_HEADER) + "\n"
+                         "Chr1\t1\tmPing\tTAA\t+\tNA\trelocate3-x\tNB\n")
+        self.assertEqual(sorted(p.name for p in out.parent.iterdir()), ["calls.normalized.tsv"])
+
+    def test_header_only_calls_stay_header_only(self):
+        from scoring.publish_calls import main as publish_main
+        src = self.tmp / "in.tsv"
+        src.write_text("\t".join(CALL_HEADER) + "\n")
+        out = self.tmp / "out.tsv"
+        publish_main(["--calls", str(src), "--caller", "relocate3-x", "--out", str(out)])
+        self.assertEqual(out.read_text(), "\t".join(CALL_HEADER) + "\n")
+
+    def test_missing_caller_column_is_error(self):
+        from scoring.publish_calls import main as publish_main
+        src = self.tmp / "in.tsv"
+        src.write_text("chrom\tposition\nChr1\t1\n")
+        with self.assertRaisesRegex(ValueError, "caller"):
+            publish_main(["--calls", str(src), "--caller", "x", "--out", str(self.tmp / "o")])
+
+
+class CombineTruthlessEdgeTest(TmpCase):
+    def _panel(self, text: str) -> Path:
+        panel = self.tmp / "panel"
+        panel.mkdir()
+        (panel / "panel_manifest.tsv").write_text(text)
+        return panel
+
+    def test_no_calls_warns(self):
+        report = self.tmp / "rep"
+        _tsv(report / "per_sample" / "c1" / "NB" / "calls.normalized.tsv", CALL_HEADER, [])
+        _tsv(report / "resources" / "c1" / "NB.tsv", RES_HEADER,
+             [["c1", "NB", "0", "1", "60", "1000"]])
+        panel = self._panel(FIXED_LONG)
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            combine_main(["--report-root", str(report), "--no-truth",
+                          "--panel-root", str(panel), "--read-type", "ont-hq"])
+        self.assertIn("no normalized calls", err.getvalue())
+        # Header kept so the table still has its schema.
+        self.assertEqual(_read(report / "calls.tsv"), [])
+        self.assertTrue((report / "calls.tsv").read_text().startswith("chrom\t"))
+
+    def test_no_calls_files_warns_and_writes_empty(self):
+        report = self.tmp / "rep"
+        _tsv(report / "resources" / "c1" / "s1.tsv", RES_HEADER,
+             [["c1", "s1", "5", "1", "60", "1000"]])
+        panel = self._panel(SHORT)
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            combine_main(["--report-root", str(report), "--no-truth",
+                          "--panel-root", str(panel), "--read-type", "short"])
+        self.assertIn("no normalized calls", err.getvalue())
+        self.assertEqual((report / "calls.tsv").read_text(), "")
+
+    def test_truthless_short_rows_get_read_type_short_and_illumina(self):
+        report = self.tmp / "rep"
+        _tsv(report / "resources" / "c1" / "s1.tsv", RES_HEADER,
+             [["c1", "s1", "5", "1", "60", "1000"]])
+        _tsv(report / "per_sample" / "c1" / "s1" / "calls.normalized.tsv", CALL_HEADER,
+             [["Chr1", "1", "mPing", "TAA", "+", "NA", "c1", "s1"]])
+        panel = self._panel(SHORT)
+        combine_main(["--report-root", str(report), "--no-truth",
+                      "--panel-root", str(panel), "--read-type", "short"])
+        for name in ("samples.tsv", "resources.tsv", "calls.tsv"):
+            with self.subTest(table=name):
+                rows = _read(report / name)
+                self.assertEqual({(r["read_type"], r["platform"]) for r in rows},
+                                 {("short", "illumina")})
+
+    def test_truthless_long_fixed_rows_keep_empty_platform(self):
+        # Only short-read truthless rows get a filled platform; a fixed long
+        # read type has no per-row platform column to invent.
+        report = self.tmp / "rep"
+        _tsv(report / "resources" / "c1" / "NB.tsv", RES_HEADER,
+             [["c1", "NB", "0", "1", "60", "1000"]])
+        panel = self._panel(FIXED_LONG)
+        combine_main(["--report-root", str(report), "--no-truth",
+                      "--panel-root", str(panel), "--read-type", "ont-hq"])
+        rows = _read(report / "samples.tsv")
+        self.assertEqual({r["read_type"] for r in rows}, {"ont-hq"})
+        self.assertNotIn("platform", rows[0])
+
+
 class CombineTruthOutputsUnchangedTest(TmpCase):
     def test_truth_dataset_outputs_byte_identical(self):
         report, samples = _truth_report(self.tmp)
@@ -553,6 +692,95 @@ class AggregateDatasetTest(TmpCase):
             f"scoring/compare_callers.py --correctness {rep}/correctness.tsv --outdir {rep}",
             f"PDF {rep} {rep}/benchmark_report.pdf",
         ])
+
+
+class DatasetEnvEvalGuardTest(unittest.TestCase):
+    def test_aggregate_never_evals_an_unchecked_substitution(self):
+        text = AGGREGATE.read_text()
+        self.assertNotIn('eval "$(', text)
+        lines = text.splitlines()
+        evals = [i for i, ln in enumerate(lines) if ln.strip().startswith('eval "$')]
+        self.assertGreaterEqual(len(evals), 3)
+        for i in evals:
+            with self.subTest(line=lines[i]):
+                self.assertTrue(lines[i - 1].endswith(")\" || exit 1"), lines[i - 1])
+
+    def test_migrate_script_writes_truth_column(self):
+        text = (REPO_ROOT / "scripts" / "migrate_legacy_mping_reports.sh").read_text()
+        self.assertIn(r"printf 'dataset\tlabel\treport_dir\ttruth\n'", text)
+        self.assertIn(r"printf '%s\t%s\tdatasets/%s\ttrue\n'", text)
+
+
+def _write_aligner_config(tmp: Path) -> Path:
+    for name in ("sr", "lr"):
+        panel = tmp / name
+        panel.mkdir(exist_ok=True)
+        (panel / "panel_manifest.tsv").write_text(SHORT)
+    cfg = tmp / "benchmark.toml"
+    datasets = "".join(
+        f"""
+[datasets.{name}]
+panel_root   = "{tmp / name}"
+reference    = "/ref.fa"
+te_library   = "/te.fa"
+repeatmasker = "/rm.out"
+te_name      = "mPing"
+callers      = {callers}
+"""
+        for name, callers in (("sr", '["c_bwa", "c_blat"]'), ("lr", '["c_mm2"]'))
+    )
+    callers = "".join(
+        f"""
+[callers.{name}]
+enabled    = true
+adapter    = "callers/relocate3"
+te_aligner = "{aligner}"
+"""
+        for name, aligner in (("c_bwa", "bwa"), ("c_blat", "blat"), ("c_mm2", "minimap2"),
+                              ("c_bt2", "bowtie2"))
+    )
+    cfg.write_text(
+        f"""
+[benchmark]
+default_dataset = "sr"
+{datasets}
+[run]
+work_root = "runs"
+threads   = 2
+
+[scoring]
+match_window = 10
+{callers}"""
+    )
+    return cfg
+
+
+class SubmitPerDatasetTeIndexTest(TmpCase):
+    def _aligners(self, dataset: str, filter_caller: str = "") -> list[str]:
+        cfg = _write_aligner_config(self.tmp)
+        script = (
+            "set -euo pipefail\n"
+            + _function(SUBMIT, "_csv_has")
+            + _function(SUBMIT, "te_aligners_needing_index")
+            + _function(SUBMIT, "dataset_te_aligners")
+            + f"PY=('{sys.executable}')\nCONFIG='{cfg}'\nFILTER_CALLER='{filter_caller}'\n"
+            + f"dataset_te_aligners {dataset}\n"
+        )
+        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                                cwd=REPO_ROOT, check=True)
+        return result.stdout.split()
+
+    def test_each_dataset_gets_only_its_callers_aligners(self):
+        self.assertEqual(self._aligners("sr"), ["bwa"])
+        self.assertEqual(self._aligners("lr"), ["minimap2"])
+
+    def test_caller_filter_applies(self):
+        self.assertEqual(self._aligners("sr", "c_blat"), [])
+        self.assertEqual(self._aligners("sr", "c_bwa,c_mm2"), ["bwa"])
+
+    def test_index_loop_is_per_dataset(self):
+        text = SUBMIT.read_text()
+        self.assertIn('mapfile -t INDEX_ALIGNERS < <(dataset_te_aligners "$dataset")', text)
 
 
 # --------------------------------------------------------------------------
