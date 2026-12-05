@@ -63,6 +63,7 @@ export_task_reads() {
     unset R1 R2
     export READS READ_TYPE
   else
+    unset READS READ_TYPE
     export R1 R2
   fi
 }

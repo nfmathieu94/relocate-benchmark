@@ -31,6 +31,10 @@ SAMPLE_META_FIELDS = (
     "dataset_id",
     "divergence_percent",
     "divergence_replicate",
+    # Long-read panels only; _join_sample_meta adds a column only when some
+    # sample has a value, so short-read tables are unchanged.
+    "platform",
+    "read_type",
 )
 
 

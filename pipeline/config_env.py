@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.config import load_config
-from lib.panel import panel_path, read_panel_manifest
+from lib.panel import PANEL_READ_TYPES, panel_path, read_panel_manifest
 
 ADAPTER_ENV_MAP: dict[str, dict[str, str]] = {
     "relocate3": {
@@ -103,7 +103,7 @@ def _enabled_callers(cfg: dict) -> list[str]:
     )
 
 
-READ_TYPES = ("short", "ont", "ont-hq", "hifi", "clr", "long")
+READ_TYPES = PANEL_READ_TYPES
 
 
 def dataset_settings(cfg: dict, name: str) -> dict:
@@ -124,6 +124,11 @@ def dataset_settings(cfg: dict, name: str) -> dict:
         raise ValueError(
             f"dataset {name!r}: invalid read_type {read_type!r}; "
             f"expected one of: {', '.join(READ_TYPES)}"
+        )
+    if read_type != "short" and "datasets" not in cfg:
+        raise ValueError(
+            f"read_type {read_type!r} needs a [datasets.<key>] config; the legacy "
+            "single-table [dataset] config supports only read_type = \"short\""
         )
     truth = ds.get("truth", True)
     if not isinstance(truth, bool):
@@ -277,7 +282,9 @@ def _task_records(cfg: dict, dataset_selection: str | None = None) -> list[dict]
                     "replicate": row["replicate"],
                     "divergence": row.get("divergence_percent", ""),
                 }
-                if "reads" in row:
+                # Branch on the dataset's read type, not on the row's columns:
+                # short rows pass every source column through, `reads` included.
+                if settings["read_type"] != "short":
                     record["r1"] = str(panel_path(panel_root, row["reads"]))
                     record["r2"] = LONG_READ_R2
                     record["read_type"] = row["read_type"]

@@ -213,6 +213,137 @@ class LongReadTaskLineTest(unittest.TestCase):
         self.assertIn("DATASET_READ_TYPE='long'", out)
 
 
+class ReviewFixesTest(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def test_short_manifest_with_extra_reads_column_gives_seven_fields(self):
+        text = (
+            "sample\tcoverage\treplicate\tr1\tr2\treads\tread_type\n"
+            "s1\t5\t1\treads/s1/R1.fastq\treads/s1/R2.fastq\tjunk\thifi\n"
+        )
+        panel = _panel(self.tmp, text)
+        cfg = _config(self.tmp, panel, "short")
+        lines = config_env.run(["--config", str(cfg), "tasks"]).splitlines()
+        self.assertEqual(
+            [ln.split("\t") for ln in lines],
+            [["lr", "c1", "s1", "5", "1", str(panel / "reads/s1/R1.fastq"),
+              str(panel / "reads/s1/R2.fastq")]],
+        )
+
+    def test_read_type_lists_are_one_list(self):
+        from lib import panel as panel_mod
+        self.assertIs(config_env.READ_TYPES, panel_mod.PANEL_READ_TYPES)
+
+    def _legacy(self, read_type: str) -> Path:
+        panel = _panel(self.tmp, SHORT if read_type == "short" else FIXED)
+        cfg = self.tmp / "legacy.toml"
+        cfg.write_text(
+            f"""
+[dataset]
+panel_root   = "{panel}"
+reference    = "/ref.fa"
+te_library   = "/te.fa"
+repeatmasker = "/rm.out"
+te_name      = "mPing"
+read_type    = "{read_type}"
+
+[run]
+work_root = "runs"
+threads   = 2
+
+[scoring]
+match_window = 10
+
+[callers.c1]
+enabled = true
+adapter = "callers/relocate3"
+"""
+        )
+        return cfg
+
+    def test_legacy_single_table_rejects_long_read_type(self):
+        cfg = self._legacy("ont")
+        with self.assertRaisesRegex(ValueError, "read_type"):
+            config_env.run(["--config", str(cfg), "tasks"])
+
+    def test_legacy_single_table_short_still_works(self):
+        cfg = self._legacy("short")
+        out = config_env.run(["--config", str(cfg), "tasks"])
+        self.assertEqual(len(out.splitlines()[0].split("\t")), 6)
+
+    def test_export_task_reads_short_branch_clears_stray_reads(self):
+        env = _array_env(
+            "ds\tc\ts1\t5\t1\t/p/R1.fq\t/p/R2.fq",
+            preset="export READS=/stray.fq READ_TYPE=ont\n",
+        )
+        self.assertEqual((env["READS"], env["READ_TYPE"]), ("UNSET", "UNSET"))
+
+
+def _combine(tmp: Path, sample_rows: list[dict], header: list[str]) -> list[dict]:
+    import csv
+    from scoring.combine_reports import main as combine_main
+    report = tmp / "reports"
+    corr = ["caller", "sample", "biological_class", "truth_events",
+            "detected_events", "detection_recall"]
+    prec = ["caller", "sample", "total_calls", "matched_calls"]
+    for row in sample_rows:
+        d = report / "per_sample" / "c1" / row["sample"]
+        d.mkdir(parents=True)
+        (d / "correctness.tsv").write_text(
+            "\t".join(corr) + "\n"
+            + "\t".join(["c1", row["sample"], "homozygous", "1", "1", "1.0"]) + "\n"
+        )
+        (d / "precision.tsv").write_text(
+            "\t".join(prec) + "\n" + "\t".join(["c1", row["sample"], "1", "1"]) + "\n"
+        )
+    samples = tmp / "samples.tsv"
+    samples.write_text(
+        "\t".join(header) + "\n"
+        + "".join("\t".join(r.get(h, "") for h in header) + "\n" for r in sample_rows)
+    )
+    combine_main(["--report-root", str(report), "--samples", str(samples)])
+    out = {}
+    for name in ("correctness", "precision"):
+        with open(report / f"{name}.tsv") as fh:
+            out[name] = list(csv.DictReader(fh, delimiter="\t"))
+    return out
+
+
+class CombinedTablesPlatformTest(unittest.TestCase):
+    def test_platform_and_read_type_reach_combined_tables(self):
+        with tempfile.TemporaryDirectory() as td:
+            header = ["sample", "coverage", "replicate", "platform", "reads", "read_type"]
+            rows = [
+                {"sample": "ont-hq_cov5x_rep1", "coverage": "5", "replicate": "1",
+                 "platform": "ont-hq", "reads": "a.fq.gz", "read_type": "ont-hq"},
+                {"sample": "hifi_cov5x_rep1", "coverage": "5", "replicate": "1",
+                 "platform": "hifi", "reads": "b.fq.gz", "read_type": "hifi"},
+            ]
+            out = _combine(Path(td), rows, header)
+            for name in ("correctness", "precision"):
+                with self.subTest(table=name):
+                    got = {(r["sample"], r["platform"], r["read_type"]) for r in out[name]}
+                    self.assertEqual(got, {
+                        ("ont-hq_cov5x_rep1", "ont-hq", "ont-hq"),
+                        ("hifi_cov5x_rep1", "hifi", "hifi"),
+                    })
+
+    def test_short_tables_gain_no_platform_columns(self):
+        with tempfile.TemporaryDirectory() as td:
+            header = ["sample", "coverage", "replicate", "r1", "r2"]
+            rows = [{"sample": "s1", "coverage": "5", "replicate": "1",
+                     "r1": "a", "r2": "b"}]
+            out = _combine(Path(td), rows, header)
+            for name in ("correctness", "precision"):
+                self.assertNotIn("platform", out[name][0])
+                self.assertNotIn("read_type", out[name][0])
+
+
 class ExportTruthLongReadTest(unittest.TestCase):
     def test_per_sample_truth_uses_platform_prefixed_ids(self):
         with tempfile.TemporaryDirectory() as td:
