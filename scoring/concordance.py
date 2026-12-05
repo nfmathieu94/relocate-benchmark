@@ -7,6 +7,9 @@ config's ``[concordance]`` section:
     long_dataset    dataset key of the long-read run (sample id = line)
     short_dataset   dataset key of the short-read run (sample id = library;
                     line = text before the first ``_``)
+    long_caller     caller key whose calls represent the long dataset
+    short_caller    caller key whose calls represent the short dataset
+                    (each must be listed in its dataset's ``callers``)
     relocate2_calls RelocaTE2 characTErized TXT template with ``{library}``
     windows         match windows in bp, e.g. [10, 100]
     control_lines   lines expected to carry ~0 non-reference calls (e.g. NB)
@@ -16,22 +19,32 @@ Inputs are the combined ``<report_root>/datasets/<ds>/calls.tsv`` tables
 Sample lists come from each dataset's panel manifest. A sample counts as
 present when it has rows in calls.tsv or a ``per_sample/<caller>/<sample>/
 calls.normalized.tsv`` file (a zero-call run); otherwise it is skipped with a
-warning, as is a missing RelocaTE2 file.
+warning, as is a missing RelocaTE2 file. If no sample of either dataset is
+present, nothing is written (existing outputs are kept) and the exit is 0.
 
 Position convention: every caller's position is the first coordinate of the
 characTErized ``chrom:start..end`` field (lib/calls.parse_characterized_txt),
-for RelocaTE2, short-read and long-read RelocaTE3 alike.
+i.e. the start of the TSD span, for RelocaTE2, short-read and long-read
+RelocaTE3 alike. Edge cases: with an empty/unknown TSD start == end (the
+junction itself); a one-sided site supported only by right-junction reads can
+place the start up to one TSD length away from the two-sided coordinate, so
+such sites may shift by <= TSD length (well inside the 10 bp window for mPing's
+3 bp TSD).
 
 Matching (A vs B): same chrom, same family after score_calls._norm,
 |pos_a - pos_b| <= window; 1:1 greedy nearest (all candidate pairs sorted by
 distance, then pos_a, pos_b, input order). shared_same_status counts shared
-pairs whose _norm(status) agrees.
+pairs whose status_key agrees; status_key drops any ``/...`` suffix (e.g.
+RelocaTE2/short-read ``homozygous/excision_no_footprint``, which long-read
+RelocaTE3 never emits) before _norm.
 
-Union of several call sets (per window): calls of the same chrom + family are
-sorted by position; a cluster starts at the leftmost unclustered call and
-takes every call within ``window`` bp of that start. Representative position =
-lower median of member positions; status = most common _norm(status), ties
-alphabetical.
+Union of several call sets (per window), built iteratively: the first set's
+calls seed the union; each next set is matched against the running union with
+the same 1:1 rule (match_sets), matched calls join that union entry and
+unmatched calls are appended. Calls of one set therefore never merge with each
+other. Representative position = the entry's first-seen call (what later sets
+are matched against); status = most common status_key over its members, ties
+alphabetical. Union rows list their input sets in the ``members`` column.
 
 Writes (atomic, LF) ``<report_root>/concordance/pairs.tsv`` and
 ``control.tsv``. ``--configured`` only reports whether the section exists
@@ -59,7 +72,7 @@ from score_calls import _norm  # noqa: E402
 EXIT_UNCONFIGURED = 3
 R2_CALLER = "relocate2"
 PAIRS_FIELDS = ["line", "comparison", "set_a", "set_b", "window", "n_a", "n_b", "shared",
-                "shared_same_status", "a_only", "b_only", "jaccard"]
+                "shared_same_status", "a_only", "b_only", "jaccard", "members"]
 CONTROL_FIELDS = ["line", "set", "caller", "sample", "nonref_calls"]
 
 
@@ -69,6 +82,10 @@ def _warn(msg: str) -> None:
 
 def family_key(te: str) -> str:
     return _norm(te)
+
+
+def status_key(status: str) -> str:
+    return _norm(status.split("/", 1)[0])
 
 
 def line_of_library(library: str) -> str:
@@ -101,52 +118,51 @@ def match_sets(a: list[dict], b: list[dict], window: int):
         used_a.add(i)
         used_b.add(j)
         pairs.append((i, j))
-    same = sum(_norm(a[i]["status"]) == _norm(b[j]["status"]) for i, j in pairs)
+    same = sum(status_key(a[i]["status"]) == status_key(b[j]["status"]) for i, j in pairs)
     return len(pairs), same, pairs
 
 
 def union_calls(sets: list[list[dict]], window: int) -> list[dict]:
-    """Merge call sets, collapsing same chrom+family calls within ``window``."""
-    groups = defaultdict(list)
+    """Merge call sets by iterative 1:1 matching against the running union."""
+    entries: list[dict] = []   # {"rep": first-seen call, "statuses": [...]}
     for calls in sets:
-        for c in calls:
-            groups[(c["chrom"], family_key(c["te_family"]))].append(c)
+        reps = [e["rep"] for e in entries]
+        _, _, pairs = match_sets(calls, reps, window)
+        matched = set()
+        for i, j in pairs:
+            entries[j]["statuses"].append(calls[i]["status"])
+            matched.add(i)
+        for i, c in enumerate(calls):
+            if i not in matched:
+                entries.append({"rep": c, "statuses": [c["status"]]})
     out = []
-    for key in sorted(groups):
-        members = sorted(groups[key], key=lambda c: int(c["position"]))
-        k = 0
-        while k < len(members):
-            start = int(members[k]["position"])
-            end = k
-            while end < len(members) and int(members[end]["position"]) - start <= window:
-                end += 1
-            cluster = members[k:end]
-            positions = [int(c["position"]) for c in cluster]
-            counts = Counter(_norm(c["status"]) for c in cluster)
-            status = min(counts, key=lambda s: (-counts[s], s))
-            out.append({"chrom": key[0], "position": positions[(len(positions) - 1) // 2],
-                        "te_family": cluster[0]["te_family"], "status": status})
-            k = end
+    for e in entries:
+        counts = Counter(status_key(s) for s in e["statuses"])
+        status = min(counts, key=lambda s: (-counts[s], s))
+        rep = e["rep"]
+        out.append({"chrom": rep["chrom"], "position": int(rep["position"]),
+                    "te_family": rep["te_family"], "status": status})
+    out.sort(key=lambda c: (c["chrom"], family_key(c["te_family"]), c["position"]))
     return out
 
 
-def pair_row(line, comparison, set_a, set_b, window, a, b) -> dict:
+def pair_row(line, comparison, set_a, set_b, window, a, b, members=()) -> dict:
     shared, same, _ = match_sets(a, b, window)
     denom = len(a) + len(b) - shared
     return {"line": line, "comparison": comparison, "set_a": set_a, "set_b": set_b,
             "window": window, "n_a": len(a), "n_b": len(b), "shared": shared,
             "shared_same_status": same, "a_only": len(a) - shared, "b_only": len(b) - shared,
-            "jaccard": f"{shared / denom:.6f}" if denom else ""}
+            "jaccard": f"{shared / denom:.6f}" if denom else "",
+            "members": ";".join(members)}
 
 
 def load_r2(path, library: str) -> list[dict]:
     return [_call(r) for r in parse_characterized_txt(path, caller=R2_CALLER, sample=library)]
 
 
-def _load_dataset(cfg: dict, report_root: Path, dataset: str):
-    """Return (caller, ordered sample ids, {present sample: calls})."""
+def _load_dataset(cfg: dict, report_root: Path, dataset: str, caller: str):
+    """Return (ordered sample ids, {present sample: calls}) for ``caller``."""
     table = cfg["datasets"][dataset]
-    caller = table["callers"][0]
     manifest = read_panel_manifest(Path(table["panel_root"]),
                                    read_type=table.get("read_type", "short"))
     samples = [row["sample"] for row in manifest]
@@ -167,7 +183,7 @@ def _load_dataset(cfg: dict, report_root: Path, dataset: str):
             present[s] = calls.get(s, [])
         else:
             _warn(f"{dataset}: no calls for sample {s}; skipping its comparisons")
-    return caller, samples, present
+    return samples, present
 
 
 def _load_r2_sets(template: str, libraries: list[str]) -> dict[str, list[dict]]:
@@ -181,12 +197,29 @@ def _load_r2_sets(template: str, libraries: list[str]) -> dict[str, list[dict]]:
     return out
 
 
-def compute(cfg: dict, report_root: Path):
+def check_callers(cfg: dict) -> None:
     conc = cfg["concordance"]
+    for side in ("long", "short"):
+        dataset, caller = conc[f"{side}_dataset"], conc[f"{side}_caller"]
+        callers = cfg["datasets"][dataset].get("callers", [])
+        if caller not in callers:
+            raise ValueError(f"[concordance] {side}_caller {caller!r} is not a caller of "
+                             f"dataset {dataset!r} (callers: {callers})")
+
+
+def compute(cfg: dict, report_root: Path):
+    """Return (pairs, control), or None when no sample of either dataset is present."""
+    conc = cfg["concordance"]
+    check_callers(cfg)
     windows = [int(w) for w in conc["windows"]]
-    long_caller, long_samples, long_calls = _load_dataset(cfg, report_root, conc["long_dataset"])
-    short_caller, libraries, short_calls = _load_dataset(cfg, report_root,
-                                                         conc["short_dataset"])
+    long_caller, short_caller = conc["long_caller"], conc["short_caller"]
+    long_samples, long_calls = _load_dataset(cfg, report_root, conc["long_dataset"],
+                                             long_caller)
+    libraries, short_calls = _load_dataset(cfg, report_root, conc["short_dataset"],
+                                           short_caller)
+    if not long_calls and not short_calls:
+        _warn("no sample of either dataset has calls yet; concordance outputs left as they are")
+        return None
     r2_calls = _load_r2_sets(conc["relocate2_calls"], libraries)
 
     libs_by_line = defaultdict(list)
@@ -209,14 +242,16 @@ def compute(cfg: dict, report_root: Path):
                 if s_libs:
                     pairs.append(pair_row(
                         line, "long_vs_short_union", la, f"short_union:{line}", w, long_set,
-                        union_calls([short_calls[lib] for lib in s_libs], w)))
+                        union_calls([short_calls[lib] for lib in s_libs], w),
+                        members=[f"short:{lib}" for lib in s_libs]))
                 for lib in r_libs:
                     pairs.append(pair_row(line, "long_vs_r2", la, f"r2:{lib}", w,
                                           long_set, r2_calls[lib]))
                 if r_libs:
                     pairs.append(pair_row(
                         line, "long_vs_r2_union", la, f"r2_union:{line}", w, long_set,
-                        union_calls([r2_calls[lib] for lib in r_libs], w)))
+                        union_calls([r2_calls[lib] for lib in r_libs], w),
+                        members=[f"r2:{lib}" for lib in r_libs]))
             for lib in s_libs:
                 if lib in r2_calls:
                     pairs.append(pair_row(line, "short_vs_r2", f"short:{lib}", f"r2:{lib}", w,
@@ -274,7 +309,14 @@ def main(argv=None) -> int:
     conc = cfg["concordance"]
     print(f"concordance: long={conc['long_dataset']} short={conc['short_dataset']} "
           f"windows={conc['windows']} report_root={report_root}", file=sys.stderr)
-    pairs, control = compute(cfg, report_root)
+    try:
+        result = compute(cfg, report_root)
+    except (KeyError, ValueError) as exc:
+        print(f"ERROR: concordance: {exc}", file=sys.stderr)
+        return 1
+    if result is None:
+        return 0
+    pairs, control = result
     out = report_root / "concordance"
     _write_atomic(out / "pairs.tsv", PAIRS_FIELDS, pairs)
     _write_atomic(out / "control.tsv", CONTROL_FIELDS, control)

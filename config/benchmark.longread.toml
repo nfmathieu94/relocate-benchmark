@@ -101,6 +101,8 @@ label                  = "RelocaTE3 short-read"
 [concordance]
 long_dataset    = "real_ont"
 short_dataset   = "real_illumina"
+long_caller     = "relocate3-longread"
+short_caller    = "relocate3-blat-bwaaln"
 relocate2_calls = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/relocate2_raw_mping_results_trim_new/{library}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
 windows         = [10, 100]
 control_lines   = ["NB"]

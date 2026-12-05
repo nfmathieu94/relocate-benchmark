@@ -85,6 +85,13 @@ class MatchTest(unittest.TestCase):
         shared, same, _ = concordance.match_sets(a, b, 10)
         self.assertEqual((shared, same), (2, 1))
 
+    def test_excision_suffix_agrees_with_plain_status(self):
+        a = [_c(100, status="homozygous/excision_no_footprint")]
+        b = [_c(101, status="homozygous")]
+        self.assertEqual(concordance.match_sets(a, b, 10)[:2], (1, 1))
+        self.assertEqual(concordance.status_key("homozygous/excision_no_footprint"),
+                         concordance.status_key("homozygous"))
+
     def test_empty_sets(self):
         self.assertEqual(concordance.match_sets([], [], 10), (0, 0, []))
 
@@ -97,6 +104,12 @@ class PairRowTest(unittest.TestCase):
             {k: row[k] for k in ("n_a", "n_b", "shared", "a_only", "b_only")},
             {"n_a": 2, "n_b": 3, "shared": 1, "a_only": 1, "b_only": 2})
         self.assertEqual(row["jaccard"], "0.250000")
+        self.assertEqual(row["members"], "")
+
+    def test_members_column(self):
+        row = concordance.pair_row("HEG4", "long_vs_short_union", "a", "u", 10, [], [],
+                                   members=["short:HEG4_1", "short:HEG4_2"])
+        self.assertEqual(row["members"], "short:HEG4_1;short:HEG4_2")
 
     def test_both_empty_jaccard_empty(self):
         row = concordance.pair_row("NB", "long_vs_short", "a", "b", 10, [], [])
@@ -113,11 +126,28 @@ class UnionTest(unittest.TestCase):
         lib2 = [_c(103, status="heterozygous"), _c(9000)]
         lib3 = [_c(101, status="homozygous")]
         union = concordance.union_calls([lib1, lib2, lib3], 10)
-        self.assertEqual([u["position"] for u in union], [101, 5000, 9000])
+        # Representative position = first-seen call of the cluster.
+        self.assertEqual([u["position"] for u in union], [100, 5000, 9000])
         self.assertEqual(union[0]["status"], "homozygous")
 
-    def test_cluster_is_anchored_at_leftmost_call(self):
-        # 100, 108, 116: 116 is 16 from the anchor -> its own cluster.
+    def test_calls_of_one_library_never_merge(self):
+        self.assertEqual(len(concordance.union_calls([[_c(100), _c(105)]], 10)), 2)
+        union = concordance.union_calls([[_c(100), _c(105)], [_c(103)]], 10)
+        self.assertEqual([u["position"] for u in union], [100, 105])
+
+    def test_one_to_one_against_running_union(self):
+        # lib2 has two calls near the single lib1 call: one joins, one is new.
+        union = concordance.union_calls([[_c(100)], [_c(101), _c(104)]], 10)
+        self.assertEqual([u["position"] for u in union], [100, 104])
+
+    def test_status_vote_uses_status_key(self):
+        union = concordance.union_calls(
+            [[_c(100, status="homozygous/excision_no_footprint")],
+             [_c(101, status="homozygous")], [_c(102, status="heterozygous")]], 10)
+        self.assertEqual(union[0]["status"], "homozygous")
+
+    def test_matched_against_first_seen_position(self):
+        # 100, 108, 116: 116 is 16 from the cluster's first call -> its own cluster.
         union = concordance.union_calls([[_c(100)], [_c(108)], [_c(116)]], 10)
         self.assertEqual([u["position"] for u in union], [100, 116])
 
@@ -166,6 +196,7 @@ class EndToEndTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.report = self.tmp / "reports"
         self.r2 = self.tmp / "r2"
+        self.long_caller = "relocate3-longread"
 
     def _panel(self, name, text):
         d = self.tmp / name
@@ -215,6 +246,8 @@ report_root = "{self.report}"
 [concordance]
 long_dataset    = "real_ont"
 short_dataset   = "real_illumina"
+long_caller     = "{self.long_caller}"
+short_caller    = "relocate3-blat-bwaaln"
 relocate2_calls = "{self.r2}/{{library}}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
 windows         = [10, 100]
 control_lines   = ["NB"]
@@ -277,6 +310,15 @@ control_lines   = ["NB"]
                          ("3", "2", "2", "2", "1", "0", "0.666667"))
         self.assertEqual(get("HEG4", "long_vs_r2_union", "long:HEG4", "r2_union:HEG4", 10),
                          ("3", "2", "2", "2", "1", "0", "0.666667"))
+        # Union rows record which sets went in (HEG4_2 has no RelocaTE2 file).
+        self.assertEqual(
+            idx[("HEG4", "long_vs_short_union", "long:HEG4", "short_union:HEG4", "10")]
+            ["members"], "short:HEG4_1;short:HEG4_2")
+        self.assertEqual(
+            idx[("HEG4", "long_vs_r2_union", "long:HEG4", "r2_union:HEG4", "10")]["members"],
+            "r2:HEG4_1")
+        self.assertEqual(
+            idx[("HEG4", "long_vs_r2", "long:HEG4", "r2:HEG4_1", "10")]["members"], "")
         self.assertEqual(get("HEG4", "short_vs_r2", "short:HEG4_1", "r2:HEG4_1", 10),
                          ("2", "2", "1", "1", "1", "1", "0.333333"))
         self.assertEqual(get("HEG4", "short_vs_short", "short:HEG4_1", "short:HEG4_2", 10),
@@ -310,13 +352,34 @@ control_lines   = ["NB"]
             self.assertNotIn(b"\r", (out / name).read_bytes())
         self.assertEqual(sorted(p.name for p in out.iterdir()), ["control.tsv", "pairs.tsv"])
 
-    def test_missing_dataset_calls_warns_and_still_writes(self):
+    def test_no_sample_present_warns_and_keeps_old_outputs(self):
         self._panel("ont", "sample\tcoverage\treplicate\treads\nHEG4\t0\t1\tr\n")
         self._panel("ill", "sample\tcoverage\treplicate\tr1\tr2\nHEG4_1\t0\t1\ta\tb\n")
+        out = self.report / "concordance"
+        out.mkdir(parents=True)
+        (out / "pairs.tsv").write_text("old\n")
         rc, err = self._run()
         self.assertEqual(rc, 0, err)
         self.assertIn("WARNING", err)
-        self.assertEqual(_read(self.report / "concordance" / "pairs.tsv"), [])
+        self.assertEqual((out / "pairs.tsv").read_text(), "old\n")
+        self.assertFalse((out / "control.tsv").exists())
+
+    def test_caller_not_in_dataset_is_an_error(self):
+        self._build()
+        self.long_caller = "relocate3-nope"
+        rc, err = self._run()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("relocate3-nope", err)
+        self.assertFalse((self.report / "concordance").exists())
+
+    def test_rows_of_other_callers_ignored(self):
+        self._build()
+        with open(self.report / "datasets" / "real_ont" / "calls.tsv", "a") as fh:
+            fh.write("Chr9\t1\tmPing\tTAA\t+\thomozygous\tother\tNB\n")
+        rc, err = self._run()
+        self.assertEqual(rc, 0, err)
+        control = _read(self.report / "concordance" / "control.tsv")
+        self.assertEqual(control[0]["nonref_calls"], "0")
 
     def test_configured_flag(self):
         self.assertEqual(concordance.main(["--config", str(self._config()), "--configured"]), 0)
@@ -334,6 +397,8 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(cfg["short_dataset"], "real_illumina")
         self.assertEqual(cfg["windows"], [10, 100])
         self.assertEqual(cfg["control_lines"], ["NB"])
+        self.assertEqual(cfg["long_caller"], "relocate3-longread")
+        self.assertEqual(cfg["short_caller"], "relocate3-blat-bwaaln")
         self.assertIn("{library}", cfg["relocate2_calls"])
         self.assertEqual(str(R2_HEG4_1), cfg["relocate2_calls"].format(library="HEG4_1"))
 
@@ -361,7 +426,7 @@ class AggregateHookTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
 
-    def _run(self, config_text):
+    def _run(self, config_text, call="run_concordance"):
         cfg = self.tmp / "c.toml"
         cfg.write_text(config_text)
         log = self.tmp / "py_calls.txt"
@@ -371,7 +436,7 @@ class AggregateHookTest(unittest.TestCase):
                            f'exec "{sys.executable}" "$@"\n')
         wrapper.chmod(0o755)
         script = ("set -euo pipefail\n" + _function(AGGREGATE, "run_concordance")
-                  + f'PY=("{wrapper}")\nCONFIG="{cfg}"\nrun_concordance\n')
+                  + f'PY=("{wrapper}")\nCONFIG="{cfg}"\n{call}\n')
         result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
                                 cwd=REPO_ROOT)
         calls = log.read_text().splitlines() if log.exists() else []
@@ -391,7 +456,32 @@ class AggregateHookTest(unittest.TestCase):
             "sample\tcoverage\treplicate\treads\nNB\t0\t1\tr\n")
         (self.tmp / "ill" / "panel_manifest.tsv").write_text(
             "sample\tcoverage\treplicate\tr1\tr2\nNB_1\t0\t1\ta\tb\n")
-        result, calls = self._run(f"""
+        nb = self.tmp / "rep" / "datasets" / "lo" / "per_sample" / "c1" / "NB"
+        nb.mkdir(parents=True)
+        (nb / "calls.normalized.tsv").write_text("chrom\tposition\n")
+        result, calls = self._run(self._section_config("c1"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue((self.tmp / "rep" / "concordance" / "pairs.tsv").is_file())
+
+    def test_failure_is_a_warning_in_aggregate(self):
+        for name in ("ont", "ill"):
+            (self.tmp / name).mkdir()
+        result, calls = self._run(self._section_config("not-a-caller"),
+                                  call=self._aggregate_call() + "\necho after")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("WARN: concordance failed", result.stderr)
+        self.assertIn("after", result.stdout)
+
+    def _aggregate_call(self):
+        lines = [ln for ln in AGGREGATE.read_text().splitlines()
+                 if ln.startswith("run_concordance ||")]
+        self.assertEqual(len(lines), 1)
+        return lines[0]
+
+    def _section_config(self, long_caller):
+        return (f"""
 [datasets.lo]
 panel_root = "{self.tmp / 'ont'}"
 read_type = "ont-hq"
@@ -404,13 +494,12 @@ report_root = "{self.tmp / 'rep'}"
 [concordance]
 long_dataset = "lo"
 short_dataset = "sh"
+long_caller = "{long_caller}"
+short_caller = "c2"
 relocate2_calls = "{self.tmp}/{{library}}.txt"
 windows = [10]
 control_lines = ["NB"]
 """)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(calls), 2)
-        self.assertTrue((self.tmp / "rep" / "concordance" / "pairs.tsv").is_file())
 
     def test_invalid_config_fails_loudly(self):
         result, _ = self._run("this is = = not toml\n")
@@ -419,7 +508,7 @@ control_lines = ["NB"]
     def test_hook_called_after_dataset_loop(self):
         text = AGGREGATE.read_text()
         loop_end = text.index('done <<< "$DATASET_ROWS"')
-        call = text.index("\nrun_concordance\n")
+        call = text.index("\nrun_concordance ||")
         self.assertGreater(call, loop_end)
 
 

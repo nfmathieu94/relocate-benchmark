@@ -86,6 +86,7 @@ dataset_manifest_row() {
 # Real-line concordance (scoring/concordance.py) runs only for a profile whose
 # config has a [concordance] section; any other profile is left untouched.
 # --configured exits 0 (present) or 3 (absent); anything else is an error.
+# A failure only warns, so the dashboard manifest below is still rebuilt.
 run_concordance() {
   local rc=0
   "${PY[@]}" scoring/concordance.py --config "$CONFIG" --configured || rc=$?
@@ -109,7 +110,7 @@ while IFS=$'\t' read -r dataset label panel_root; do
   aggregate_dataset
 done <<< "$DATASET_ROWS"
 
-run_concordance
+run_concordance || echo "WARN: concordance failed" >&2
 
 # Include every complete dataset report, not only the latest selection, so a
 # riceTElib-only refresh does not remove a prior mPing tab from the dashboard.
