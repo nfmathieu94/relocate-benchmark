@@ -103,6 +103,54 @@ def _enabled_callers(cfg: dict) -> list[str]:
     )
 
 
+READ_TYPES = ("short", "ont", "ont-hq", "hifi", "clr", "long")
+
+
+def dataset_settings(cfg: dict, name: str) -> dict:
+    """Validated per-dataset ``read_type``, ``callers`` and ``truth``.
+
+    ``read_type`` defaults to ``short`` (``long`` = per-row platform from the
+    manifest); ``callers`` defaults to every enabled caller; ``truth`` defaults
+    to true. A listed caller that is unknown or disabled is an error: it means
+    the profile is misconfigured, not that the pair should be silently dropped.
+    """
+    tables = _dataset_tables(cfg)
+    if name not in tables:
+        raise ValueError(f"unknown dataset: {name}")
+    ds = tables[name]
+    read_type = ds.get("read_type", "short")
+    if read_type not in READ_TYPES:
+        raise ValueError(
+            f"dataset {name!r}: invalid read_type {read_type!r}; "
+            f"expected one of: {', '.join(READ_TYPES)}"
+        )
+    truth = ds.get("truth", True)
+    if not isinstance(truth, bool):
+        raise ValueError(f"dataset {name!r}: truth must be true or false, got {truth!r}")
+    enabled = _enabled_callers(cfg)
+    if "callers" in ds:
+        listed = ds["callers"]
+        if not isinstance(listed, list) or not all(isinstance(c, str) for c in listed):
+            raise ValueError(f"dataset {name!r}: callers must be a list of caller keys")
+        configured = cfg.get("callers", {})
+        unknown = [c for c in listed if c not in configured]
+        if unknown:
+            raise ValueError(
+                f"dataset {name!r}: unknown caller(s) in callers: {', '.join(unknown)}; "
+                f"configured: {', '.join(sorted(configured))}"
+            )
+        disabled = [c for c in listed if c not in enabled]
+        if disabled:
+            raise ValueError(
+                f"dataset {name!r}: disabled caller(s) listed in callers: "
+                f"{', '.join(disabled)}; enable them or remove them from the list"
+            )
+        callers = [c for c in enabled if c in listed]
+    else:
+        callers = enabled
+    return {"read_type": read_type, "truth": truth, "callers": callers}
+
+
 def _manifest_rows(panel_root: Path) -> list[dict]:
     return read_panel_manifest(panel_root)
 
@@ -213,8 +261,9 @@ def _task_records(cfg: dict, dataset_selection: str | None = None) -> list[dict]
     tables = _dataset_tables(cfg)
     for dataset in _select_datasets(cfg, dataset_selection):
         panel_root = Path(tables[dataset]["panel_root"])
+        callers = dataset_settings(cfg, dataset)["callers"]
         rows = _manifest_rows(panel_root)
-        for caller in _enabled_callers(cfg):
+        for caller in callers:
             for row in rows:
                 records.append(
                     {
