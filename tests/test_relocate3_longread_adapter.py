@@ -40,6 +40,9 @@ with open(os.environ["STUB_LOG"], "a") as log:
 if args[:1] in (["--version"], ["-V"]):
     print("relocaTE3 9.9.9-stub")
     sys.exit(0)
+if args == ["run-all", "--help"]:
+    print(os.environ.get("STUB_HELP", "usage: relocaTE3 run-all [--read-type {short,ont}]"))
+    sys.exit(0)
 if args[:1] == ["run-all"]:
     out = Path(args[args.index("-o") + 1]) / "results"
     out.mkdir(parents=True, exist_ok=True)
@@ -120,7 +123,8 @@ class LongReadAdapterRunTest(unittest.TestCase):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
     def run_all_calls(self):
-        return [c for c in self.calls() if c[:1] == ["run-all"]]
+        return [c for c in self.calls()
+                if c[:1] == ["run-all"] and c != ["run-all", "--help"]]
 
     def test_run_all_argument_list_is_exact(self):
         result = self.run_adapter()
@@ -172,6 +176,39 @@ class LongReadAdapterRunTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("skipping", result.stdout)
         self.assertEqual(self.calls(), [])
+
+    def test_refuses_incomplete_non_empty_run_dir(self):
+        # A resumed run would be timed (time -v) for its remaining stages
+        # only, and run-all would reuse stages made with other options.
+        (self.outdir / "raw" / "longread").mkdir(parents=True)
+        (self.outdir / "raw" / "longread" / "LR1.lr.bam").write_text("partial")
+        result = self.run_adapter()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing incomplete non-empty run dir", result.stderr)
+        self.assertIn(str(self.outdir), result.stderr)
+        self.assertEqual(self.run_all_calls(), [])
+        self.assertFalse((self.outdir / "provenance.txt").exists())
+
+    def test_empty_existing_run_dir_is_fine(self):
+        self.outdir.mkdir(parents=True)
+        result = self.run_adapter()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.run_all_calls()), 1)
+
+    def test_refuses_without_pixi(self):
+        (self.root / "stub" / "pixi").unlink()
+        result = self.run_adapter()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pixi", result.stderr)
+        self.assertEqual(self.run_all_calls(), [])
+
+    def test_refuses_relocate3_without_long_read_support(self):
+        result = self.run_adapter(
+            STUB_HELP="usage: relocaTE3 run-all [-1 R1] [-2 R2] [--tsd TSD]")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--read-type", result.stderr)
+        self.assertEqual(self.run_all_calls(), [])
+        self.assertFalse((self.outdir / ".run_complete").exists())
 
     def test_refuses_short_or_missing_read_type(self):
         for value in ("short", "", None):
@@ -296,6 +333,18 @@ class LongReadWiringTest(unittest.TestCase):
                 self.assertEqual(fn("relocate3-longread"), "RelocaTE3 long-read")
                 self.assertEqual(fn("relocate3"), "RelocaTE3")
                 self.assertEqual(fn("relocate3-bwa-bwa"), "RelocaTE3-bwa/bwa")
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript not on PATH")
+    def test_r_report_label_matches(self):
+        out = subprocess.run(
+            ["Rscript", "-e",
+             'source("scoring/report_lib.R"); '
+             'cat(pretty_caller(c("relocate3-longread", "relocate3", '
+             '"relocate3-bwa-bwa", "relocate2")), sep = "\\n")'],
+            cwd=REPO_ROOT, capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+        self.assertEqual(out, ["RelocaTE3 long-read", "RelocaTE3",
+                               "RelocaTE3-bwa/bwa", "RelocaTE2"])
 
     def test_array_partition_is_avx2_epyc_and_submit_does_not_override(self):
         # abPOA needs AVX2: every array task runs on epyc (AMD Milan) through

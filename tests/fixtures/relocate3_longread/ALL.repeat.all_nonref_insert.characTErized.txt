@@ -1,4 +1,4 @@
 strain	TE	TSD	chromosome.pos	strand	avg_flankers	spanners	status	TE_family_support	TE_family_confidence	TE_family_status	TE_supporting_family_support	TE_supporting_family_confidence	TE_supporting_family_status	TE_family_concordance	TE_family_candidate_support	TE_family_ambiguous_reads	TE_family_resolution
-LR1	mPing	TAA	Chr3:10001..10003	+	0	12	homozygous	mPing:12	1.0	unique	mPing:12	1.0	unique	concordant	mPing:12	0	resolved
-LR1	Ping	TTA	Chr3:250001..250003	-	0	5	heterozygous	Ping:5	1.0	unique	Ping:5	1.0	unique	concordant	Ping:5	0	resolved
-LR1	mPing	UNK	Chr3:500101..500101	+	0	3	somatic_insertion	mPing:2	0.6667	dominant	mPing:2	0.6667	dominant	concordant	mPing:2,Ping:1	1	resolved
+LR1	mPing	TAA	Chr3:10001..10003	+	12	0	homozygous	mPing=12	1.000000	unique		0.000000	unassigned	junction_only		0	selected_votes
+LR1	Ping	TTA	Chr3:250001..250003	-	6	5	heterozygous	Ping=6	1.000000	unique		0.000000	unassigned	junction_only		0	selected_votes
+LR1	mPing	UNK	Chr3:500101..500101	+	2	18	somatic_insertion	mPing=2	0.666667	dominant		0.000000	unassigned	junction_only		0	selected_votes

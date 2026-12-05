@@ -57,15 +57,19 @@ for f in "$READS" "$REFERENCE" "$TE_LIBRARY" ${REPEATMASKER:+"$REPEATMASKER"}; d
 done
 
 # ---------------------------------------------------------------------------
-# 2. Idempotency. An incomplete run dir is resumed, not refused: run-all skips
-#    stages whose done markers are current and redoes the rest.
+# 2. Idempotency / run-dir safety, as the short adapter. An incomplete run is
+#    refused, not resumed: the array's /usr/bin/time -v would then measure
+#    only the remaining stages and record them as the sample's wall time and
+#    RSS, and run-all reuses finished stages without checking their options.
 # ---------------------------------------------------------------------------
 if [[ -f "$OUTDIR/.run_complete" ]]; then
   echo "[$(date)] RelocaTE3 long-read run already complete for '$SAMPLE' ($OUTDIR/.run_complete); skipping."
   exit 0
 fi
-if [[ -d "$OUTDIR/raw" ]] && [[ -n "$(ls -A "$OUTDIR/raw" 2>/dev/null)" ]]; then
-  echo "[$(date)] NOTE: resuming incomplete run in $OUTDIR/raw (run-all skips finished stages)"
+if [[ -d "$OUTDIR" ]] && [[ -n "$(ls -A "$OUTDIR" 2>/dev/null)" ]]; then
+  echo "ERROR: refusing incomplete non-empty run dir: $OUTDIR; remove it or move it aside" >&2
+  echo "       (e.g. $OUTDIR.failed-$(date +%Y%m%d)) before re-running." >&2
+  exit 1
 fi
 
 # ---------------------------------------------------------------------------
@@ -85,6 +89,11 @@ fi
 # 4. Activate the RelocaTE3 pixi env. The long-read pipeline exists only in the
 #    configured checkout, so the short adapter's frozen-env fallback is refused.
 # ---------------------------------------------------------------------------
+if ! command -v pixi >/dev/null 2>&1; then
+  echo "ERROR: pixi not on PATH; it is needed to activate the RelocaTE3 env in $RT3_REPO" >&2
+  echo "       (the short adapter's frozen fallback env has no long-read pipeline)." >&2
+  exit 1
+fi
 if [[ ! -f "$RT3_REPO/pixi.toml" ]]; then
   echo "ERROR: $RT3_REPO/pixi.toml not found; RT3_REPO must be a RelocaTE3 checkout" >&2
   echo "       with long-read support (the frozen fallback env has none)." >&2
@@ -100,6 +109,11 @@ ADAPTER_DIR="$SHORT_ADAPTER_DIR"
 # shellcheck source=../relocate3/env.sh
 source "$SHORT_ADAPTER_DIR/env.sh"
 ADAPTER_DIR="$_saved_adapter_dir"
+if ! relocaTE3 run-all --help 2>/dev/null | grep -q -- '--read-type'; then
+  echo "ERROR: relocaTE3 on PATH ($(command -v relocaTE3)) has no 'run-all --read-type';" >&2
+  echo "       RT3_REPO=$RT3_REPO is not a RelocaTE3 checkout with long-read support." >&2
+  exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # 5. Provenance.

@@ -25,11 +25,15 @@ read_tsv <- function(p) read.delim(p, sep = "\t", stringsAsFactors = FALSE, chec
 # Pretty caller labels without hardcoding the set:
 #   relocate3-<te>-<genome> -> RelocaTE3-<te>/<genome>
 #   relocate2               -> RelocaTE2
+# Keys in caller_labels take their explicit label (mirrors CALLER_LABELS in
+# pipeline/config_env.py and dashboard/data/loaders.py).
+caller_labels <- c("relocate3-longread" = "RelocaTE3 long-read")
 pretty_caller <- function(x) {
-  ifelse(grepl("^relocate3-", x),
+  derived <- ifelse(grepl("^relocate3-", x),
          sub("^relocate3-([^-]+)-(.+)$", "RelocaTE3-\\1/\\2", x),
          ifelse(grepl("^relocate", x, ignore.case = TRUE),
                 sub("relocate", "RelocaTE", x, ignore.case = TRUE), x))
+  ifelse(x %in% names(caller_labels), unname(caller_labels[x]), derived)
 }
 class_levels <- c("homozygous", "heterozygous", "somatic_insertion")
 class_labs <- c(homozygous = "Homozygous", heterozygous = "Heterozygous",
