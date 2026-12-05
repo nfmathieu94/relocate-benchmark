@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 REPORT_DIR_ENV = "RELOCATE_REPORT_DIR"
@@ -29,7 +30,6 @@ def report_dir_from_args(
     return Path(env.get(REPORT_DIR_ENV, "reports"))
 
 
-
 # --- Long vs short reads tab -------------------------------------------------
 
 LONGREAD_CONFIG_ENV = "RELOCATE_LONGREAD_CONFIG"
@@ -51,6 +51,29 @@ class LongReadLocations:
     report_root: Path | None
     short_baseline: Path | None
     short_baseline_caller: str
+    #: caller key -> commit taken from its pinned checkout name
+    #: (``.../RelocaTE3-bench-<sha>``); callers without one are left out.
+    caller_commits: dict[str, str] = field(default_factory=dict)
+
+
+_COMMIT_SUFFIX = re.compile(r"(?:^|[-_])([0-9a-f]{7,40})$")
+
+
+def commit_tag(path: str | Path | None) -> str | None:
+    """Commit named by a path component ending in ``-<sha>``, else ``None``.
+
+    The benchmark names frozen artifacts after their commit
+    (``reports/checkpoint-213a0df``, ``RelocaTE3-bench-2dcbaac``); the last
+    such component wins.
+    """
+    if path is None:
+        return None
+    found = None
+    for part in Path(path).parts:
+        match = _COMMIT_SUFFIX.search(part)
+        if match:
+            found = match.group(1)
+    return found
 
 
 def longread_config_path(environ: Mapping[str, str] | None = None) -> Path:
@@ -71,6 +94,11 @@ def longread_locations(config_path: str | Path) -> LongReadLocations | None:
     dashboard = config.get("dashboard", {})
     report_root = run.get("report_root")
     baseline = dashboard.get("short_baseline")
+    commits = {}
+    for caller, settings in config.get("callers", {}).items():
+        tag = commit_tag(settings.get("repo")) if isinstance(settings, dict) else None
+        if tag:
+            commits[caller] = tag
     return LongReadLocations(
         config_path=config_path,
         report_root=Path(report_root) if report_root else None,
@@ -78,4 +106,5 @@ def longread_locations(config_path: str | Path) -> LongReadLocations | None:
         short_baseline_caller=str(
             dashboard.get("short_baseline_caller", "relocate3-blat-bwaaln")
         ),
+        caller_commits=commits,
     )

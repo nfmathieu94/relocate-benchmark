@@ -91,13 +91,18 @@ substantial benchmark analyses still belong in SLURM jobs.
   `[dashboard].short_baseline` / `short_baseline_caller` (the frozen
   `reports/checkpoint-213a0df/datasets/ricetelib`, caller
   `relocate3-blat-bwaaln` only). Simulated riceTElib section: recall and
-  precision vs coverage (short R3 @213a0df, ONT-HQ, HiFi; points = replicates,
-  line = mean), recall by hom/het/somatic and by TE group, wall time and peak
-  RSS vs coverage (short-read memory is pre trim-step fix), summary table.
+  precision vs coverage (short R3 labeled with the commit in the baseline path,
+  ONT-HQ, HiFi; points = replicates, line = mean), recall by hom/het/somatic
+  (somatic label lists the pooled cellular fractions), somatic recall by
+  cellular fraction, recall by TE group, wall time and peak RSS vs coverage
+  (short-read memory is pre trim-step fix for 213a0df), summary table.
   Real lines section (no truth): shared / long-only / short-only (or
-  RelocaTE2-only) calls per line at 10 or 100 bp, per-library Jaccard ranges,
-  status agreement on shared calls, NB control, time and RSS per job (ONT per
-  line, Illumina per library). Every table is optional
+  RelocaTE2-only) calls per line at 10 or 100 bp with the libraries in each
+  union, per-library Jaccard ranges (long vs short, long vs RelocaTE2, short
+  R3 vs RelocaTE2, short vs short), a per-library short R3 vs RelocaTE2 table
+  (the real-data parity check), status agreement on shared calls, NB control,
+  time and RSS per job (ONT per line, Illumina per library; commits from the
+  callers' pinned checkout names). Every table is optional
   (`load_longread_bundle`); a missing or header-only table shows an info
   message, a malformed one the standard validation error.
 

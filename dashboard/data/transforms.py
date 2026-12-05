@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
+
+from dashboard.config import commit_tag
 
 from .loaders import BenchmarkSuite, ReportBundle, pretty_caller
 
@@ -280,6 +283,8 @@ CONCORDANCE_LABELS = {
     "short_vs_r2": "Short-read R3 vs RelocaTE2 (same library)",
     "short_vs_short": "Short-read library vs library",
 }
+#: Per-library comparisons summarised in the Jaccard-range table, in order.
+JACCARD_COMPARISONS = ("long_vs_short", "long_vs_r2", "short_vs_r2", "short_vs_short")
 CONTROL_SET_LABELS = {"long": "Long-read R3", "short": "Short-read R3", "r2": "RelocaTE2"}
 
 
@@ -293,19 +298,32 @@ def _long_platform(frame: pd.DataFrame) -> pd.Series:
     return platform.where(platform != "", prefix).str.lower()
 
 
+def short_tech_label(baseline: Path | str | None) -> str:
+    """Technology label for the short-read baseline, tagged with its commit.
+
+    The commit comes from the baseline report path
+    (``reports/checkpoint-<sha>/...``); without one it reads "baseline".
+    """
+    tag = commit_tag(baseline)
+    return f"Short-read R3 ({tag or 'baseline'})"
+
+
 def lr_technology_frame(
-    short: pd.DataFrame | None, long: pd.DataFrame | None, short_caller: str
+    short: pd.DataFrame | None,
+    long: pd.DataFrame | None,
+    short_caller: str,
+    short_label: str = TECH_SHORT,
 ) -> pd.DataFrame:
     """Stack the short-read baseline (one caller only) and long-read rows.
 
-    Adds a ``technology`` column: ``TECH_SHORT`` for the baseline caller,
+    Adds a ``technology`` column: ``short_label`` for the baseline caller,
     ONT-HQ / HiFi for long reads by platform. Long rows of any other
     platform keep a generic ``Long-read R3 <platform>`` label.
     """
     frames = []
     if short is not None:
         rows = short[short["caller"] == short_caller].copy()
-        rows["technology"] = TECH_SHORT
+        rows["technology"] = short_label
         frames.append(rows)
     if long is not None:
         rows = long.copy()
@@ -350,10 +368,20 @@ def lr_sample_resources(resources: pd.DataFrame) -> pd.DataFrame:
     return data
 
 
-def _class_label(value: str) -> str:
-    if "somatic" in str(value).lower():
+def _is_somatic(values: pd.Series) -> pd.Series:
+    return values.astype("string").str.contains("somatic", case=False, na=False)
+
+
+def _fraction_text(value: float) -> str:
+    return f"{float(value):g}"
+
+
+def somatic_label(fractions) -> str:
+    """``somatic (CF 0.1/0.2/0.4 pooled)``: the cellular fractions pooled."""
+    values = sorted({float(v) for v in fractions if not pd.isna(v)})
+    if not values:
         return "somatic"
-    return CLASS_LABELS.get(str(value), str(value))
+    return f"somatic (CF {'/'.join(_fraction_text(v) for v in values)} pooled)"
 
 
 def _pooled_recall(correctness: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
@@ -369,8 +397,20 @@ def _pooled_recall(correctness: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
 def lr_class_recall(correctness: pd.DataFrame) -> pd.DataFrame:
     """Recall pooled over replicates by technology, coverage, hom/het/somatic."""
     data = correctness.copy()
-    data["class_label"] = data["biological_class"].map(_class_label)
+    somatic = _is_somatic(data["biological_class"])
+    labels = data["biological_class"].astype("string").map(
+        lambda value: CLASS_LABELS.get(str(value), str(value))
+    )
+    labels[somatic] = somatic_label(data.loc[somatic, "cellular_fraction"])
+    data["class_label"] = labels
     return _pooled_recall(data, ["technology", "coverage", "class_label"])
+
+
+def lr_somatic_fraction_recall(correctness: pd.DataFrame) -> pd.DataFrame:
+    """Somatic-only recall by technology, coverage and cellular fraction."""
+    somatic = correctness[_is_somatic(correctness["biological_class"])].copy()
+    somatic["cellular_fraction"] = somatic["cellular_fraction"].astype(float)
+    return _pooled_recall(somatic, ["technology", "coverage", "cellular_fraction"])
 
 
 def lr_te_group_recall(correctness: pd.DataFrame) -> pd.DataFrame:
@@ -378,6 +418,14 @@ def lr_te_group_recall(correctness: pd.DataFrame) -> pd.DataFrame:
     if "te_group" not in correctness.columns:
         return pd.DataFrame(columns=["technology", "coverage", "te_group", "recall"])
     return _pooled_recall(correctness, ["technology", "coverage", "te_group"])
+
+
+def _tech_rank(tech: str) -> int:
+    """Short-read (any commit tag) first, then ONT-HQ, HiFi, other platforms."""
+    if str(tech).startswith("Short-read"):
+        return 0
+    order = {TECH_ONT: 1, TECH_HIFI: 2}
+    return order.get(tech, len(order) + 1)
 
 
 def lr_sim_summary(
@@ -406,8 +454,7 @@ def lr_sim_summary(
     summary = parts[0]
     for part in parts[1:]:
         summary = summary.merge(part, on=keys, how="outer")
-    order = {tech: i for i, tech in enumerate(TECH_ORDER)}
-    summary["_order"] = summary["technology"].map(lambda t: order.get(t, len(order)))
+    summary["_order"] = summary["technology"].map(_tech_rank)
     return (
         summary.sort_values(["_order", "coverage"])
         .drop(columns="_order")
@@ -415,11 +462,24 @@ def lr_sim_summary(
     )
 
 
+def _union_members(pairs: pd.DataFrame) -> pd.Series:
+    """Libraries merged into a union set: ``members`` count (``;``-joined).
+
+    ``<NA>`` when the column is absent or empty.
+    """
+    if "members" not in pairs.columns:
+        return pd.Series(pd.NA, index=pairs.index, dtype="Int64")
+    members = pairs["members"].astype("string").fillna("").str.strip()
+    counts = members.str.count(";") + 1
+    return counts.where(members != "").astype("Int64")
+
+
 def lr_concordance_bars(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
     """Shared / long-only / other-only call counts per line for the union pairs."""
     rows = pairs[
         (pairs["window"] == window) & pairs["comparison"].isin(CONCORDANCE_UNIONS)
-    ]
+    ].copy()
+    rows["libraries"] = _union_members(rows)
     records = []
     for row in rows.to_dict("records"):
         for category, column in (
@@ -434,19 +494,40 @@ def lr_concordance_bars(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
                     "comparison_label": CONCORDANCE_LABELS[row["comparison"]],
                     "category": category,
                     "calls": int(row[column]),
+                    "libraries": row["libraries"],
                 }
             )
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         records,
-        columns=["line", "comparison", "comparison_label", "category", "calls"],
+        columns=["line", "comparison", "comparison_label", "category", "calls", "libraries"],
     )
+    frame["libraries"] = frame["libraries"].astype("Int64")
+    return frame
+
+
+def lr_union_table(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
+    """One row per line x union comparison: libraries, shared, private calls."""
+    rows = pairs[
+        (pairs["window"] == window) & pairs["comparison"].isin(CONCORDANCE_UNIONS)
+    ].copy()
+    rows["libraries"] = _union_members(rows)
+    rows["comparison_label"] = rows["comparison"].map(CONCORDANCE_LABELS)
+    rows["other_label"] = rows["comparison"].map(CONCORDANCE_UNIONS)
+    rows = rows.rename(columns={"a_only": "long_only", "b_only": "other_only"})
+    columns = ["line", "comparison", "comparison_label", "libraries", "n_a", "n_b",
+               "shared", "long_only", "other_only", "other_label", "jaccard"]
+    return rows[columns].sort_values(["line", "comparison"]).reset_index(drop=True)
 
 
 def lr_jaccard_ranges(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Per-library Jaccard spread per line: long vs each library, library vs library."""
+    """Per-library Jaccard spread per line.
+
+    Long vs each short-read library, long vs each RelocaTE2 library, short R3
+    vs RelocaTE2 on the same library (the real-data parity check), and
+    library vs library (the short-read baseline spread).
+    """
     rows = pairs[
-        (pairs["window"] == window)
-        & pairs["comparison"].isin(("long_vs_short", "short_vs_short"))
+        (pairs["window"] == window) & pairs["comparison"].isin(JACCARD_COMPARISONS)
     ].copy()
     rows["jaccard"] = rows["jaccard"].astype(float)
     grouped = rows.groupby(["line", "comparison"], as_index=False, observed=True).agg(
@@ -456,14 +537,31 @@ def lr_jaccard_ranges(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
         max_jaccard=("jaccard", "max"),
     )
     grouped["comparison_label"] = grouped["comparison"].map(CONCORDANCE_LABELS)
-    return grouped
+    order = {name: i for i, name in enumerate(JACCARD_COMPARISONS)}
+    grouped["_order"] = grouped["comparison"].map(order)
+    return (
+        grouped.sort_values(["line", "_order"]).drop(columns="_order").reset_index(drop=True)
+    )
+
+
+def lr_short_vs_r2(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
+    """Short-read R3 vs RelocaTE2 on each library: shared and private calls."""
+    rows = pairs[
+        (pairs["window"] == window) & (pairs["comparison"] == "short_vs_r2")
+    ].copy()
+    rows["library"] = rows["set_a"].astype("string").str.removeprefix("short:")
+    rows["jaccard"] = rows["jaccard"].astype(float)
+    columns = ["line", "library", "n_a", "n_b", "shared", "a_only", "b_only", "jaccard"]
+    return rows[columns].sort_values(["line", "library"]).reset_index(drop=True)
 
 
 def lr_status_agreement(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
     """Share of shared calls with the same status, for the union comparisons."""
     rows = pairs[
         (pairs["window"] == window) & pairs["comparison"].isin(CONCORDANCE_UNIONS)
-    ][["line", "comparison", "shared", "shared_same_status"]].copy()
+    ].copy()
+    rows["libraries"] = _union_members(rows)
+    rows = rows[["line", "comparison", "libraries", "shared", "shared_same_status"]]
     shared = rows["shared"].astype(float)
     rows["same_status_share"] = (
         rows["shared_same_status"].astype(float) / shared.where(shared != 0)

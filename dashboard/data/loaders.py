@@ -6,9 +6,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from dashboard.config import LongReadLocations
-
 import pandas as pd
 
 from .validation import (
@@ -18,6 +15,9 @@ from .validation import (
     ReportValidationError,
     validate_report,
 )
+
+if TYPE_CHECKING:
+    from dashboard.config import LongReadLocations
 
 
 # Keys whose key-derived label reads badly (mirrors pipeline/config_env.py).

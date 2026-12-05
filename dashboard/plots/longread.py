@@ -34,14 +34,41 @@ CATEGORY_COLORS = {
     "Short-read only": "#4C78A8",
     "RelocaTE2 only": "#B279A2",
 }
-CLASS_ORDER = ["hom", "het", "somatic"]
 _FRACTION_METRICS = {"recall", "precision", "same_status_share"}
+_SHORT_PREFIX = "Short-read R3"
 
 
 def _technologies(data: pd.DataFrame) -> list[str]:
+    """Short-read first (whatever its commit tag), then ONT-HQ, HiFi, others."""
     present = list(dict.fromkeys(data["technology"].dropna().tolist()))
-    ordered = [tech for tech in TECH_ORDER if tech in present]
+    short = [tech for tech in present if str(tech).startswith(_SHORT_PREFIX)]
+    ordered = short + [tech for tech in TECH_ORDER if tech in present and tech not in short]
     return ordered + [tech for tech in present if tech not in ordered]
+
+
+def _color(tech: str) -> str | None:
+    if tech in TECH_COLORS:
+        return TECH_COLORS[tech]
+    if str(tech).startswith(_SHORT_PREFIX):
+        return TECH_COLORS[TECH_SHORT]
+    return None
+
+
+def _color_map(data: pd.DataFrame) -> dict[str, str]:
+    return {
+        tech: color
+        for tech in data["technology"].dropna().unique()
+        if (color := _color(tech)) is not None
+    }
+
+
+def _class_order(labels) -> list[str]:
+    """hom, het, then the (pooled) somatic label, then anything else."""
+    rank = {"hom": 0, "het": 1}
+    return sorted(
+        dict.fromkeys(labels),
+        key=lambda label: (rank.get(label, 2 if str(label).startswith("somatic") else 3), label),
+    )
 
 
 def coverage_points_figure(data: pd.DataFrame, metric: str, y_label: str) -> go.Figure:
@@ -49,7 +76,7 @@ def coverage_points_figure(data: pd.DataFrame, metric: str, y_label: str) -> go.
     fig = go.Figure()
     for tech in _technologies(data):
         rows = data[data["technology"] == tech].sort_values("coverage")
-        color = TECH_COLORS.get(tech)
+        color = _color(tech)
         mean = rows.groupby("coverage", as_index=False, observed=True)[metric].mean()
         fig.add_trace(
             go.Scatter(
@@ -93,8 +120,11 @@ def class_recall_figure(data: pd.DataFrame) -> go.Figure:
         color="technology",
         barmode="group",
         facet_col="coverage",
-        category_orders={"class_label": CLASS_ORDER, "technology": _technologies(data)},
-        color_discrete_map=TECH_COLORS,
+        category_orders={
+            "class_label": _class_order(data["class_label"]),
+            "technology": _technologies(data),
+        },
+        color_discrete_map=_color_map(data),
         labels={
             "class_label": "Insertion class",
             "recall": "Detection recall",
@@ -102,8 +132,35 @@ def class_recall_figure(data: pd.DataFrame) -> go.Figure:
             "coverage": "Coverage (x)",
         },
     )
-    fig.update_yaxes(range=[0, 1], tickformat=".0%")
+    fig.update_yaxes(range=[0, 1.02], tickformat=".0%")
     _use_shared_x_title(fig, "Insertion class")
+    return fig
+
+
+def somatic_fraction_figure(data: pd.DataFrame) -> go.Figure:
+    """Somatic recall against cellular fraction per technology, one facet per coverage."""
+    fig = px.line(
+        data.sort_values("cellular_fraction"),
+        x="cellular_fraction",
+        y="recall",
+        color="technology",
+        markers=True,
+        facet_col="coverage",
+        category_orders={"technology": _technologies(data)},
+        color_discrete_map=_color_map(data),
+        labels={
+            "cellular_fraction": "Cellular fraction",
+            "recall": "Detection recall",
+            "technology": "Technology",
+            "coverage": "Coverage (x)",
+        },
+    )
+    fig.update_yaxes(range=[0, 1.02], tickformat=".0%")
+    fig.update_xaxes(
+        tickmode="array",
+        tickvals=sorted(data["cellular_fraction"].dropna().unique().tolist()),
+    )
+    _use_shared_x_title(fig, "Cellular fraction")
     return fig
 
 
@@ -116,14 +173,14 @@ def te_group_recall_figure(data: pd.DataFrame) -> go.Figure:
         color="technology",
         barmode="group",
         category_orders={"technology": _technologies(data)},
-        color_discrete_map=TECH_COLORS,
+        color_discrete_map=_color_map(data),
         labels={
             "te_group": "TE group",
             "recall": "Detection recall",
             "technology": "Technology",
         },
     )
-    fig.update_yaxes(range=[0, 1], tickformat=".0%")
+    fig.update_yaxes(range=[0, 1.02], tickformat=".0%")
     return fig
 
 
@@ -138,11 +195,13 @@ def concordance_figure(data: pd.DataFrame) -> go.Figure:
         facet_col="comparison_label",
         color_discrete_map=CATEGORY_COLORS,
         category_orders={"category": list(CATEGORY_COLORS)},
+        hover_data=["libraries"],
         labels={
             "line": "Line",
             "calls": "Non-reference calls",
             "category": "Calls",
             "comparison_label": "Comparison",
+            "libraries": "Libraries in union",
         },
     )
     _use_shared_x_title(fig, "Line")
@@ -157,13 +216,16 @@ def status_agreement_figure(data: pd.DataFrame) -> go.Figure:
         y="same_status_share",
         color="comparison_label",
         barmode="group",
+        hover_data=["libraries", "shared"],
         labels={
             "line": "Line",
             "same_status_share": "Shared calls with the same status",
             "comparison_label": "Comparison",
+            "libraries": "Libraries in union",
+            "shared": "Shared calls",
         },
     )
-    fig.update_yaxes(range=[0, 1], tickformat=".0%")
+    fig.update_yaxes(range=[0, 1.02], tickformat=".0%")
     return fig
 
 

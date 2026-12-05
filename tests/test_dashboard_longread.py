@@ -9,6 +9,7 @@ import pandas as pd
 
 from dashboard.config import (
     LONGREAD_CONFIG_ENV,
+    commit_tag,
     longread_config_path,
     longread_locations,
 )
@@ -25,10 +26,14 @@ from dashboard.data.transforms import (
     lr_sample_precision,
     lr_sample_recall,
     lr_sample_resources,
+    lr_short_vs_r2,
     lr_sim_summary,
+    lr_somatic_fraction_recall,
+    short_tech_label,
     lr_status_agreement,
     lr_te_group_recall,
     lr_technology_frame,
+    lr_union_table,
 )
 from dashboard.data.validation import ReportValidationError
 
@@ -67,6 +72,26 @@ class TestLongReadLocations(unittest.TestCase):
             loc.short_baseline, Path("tests/fixtures/longread_reports/checkpoint_ricetelib")
         )
         self.assertEqual(loc.short_baseline_caller, "relocate3-blat-bwaaln")
+
+    def test_commit_tag_from_path_names(self):
+        self.assertEqual(commit_tag("reports/checkpoint-213a0df/datasets/ricetelib"), "213a0df")
+        self.assertEqual(commit_tag("/x/RelocaTE3-bench-2dcbaac"), "2dcbaac")
+        self.assertIsNone(commit_tag("reports/longread"))
+        self.assertIsNone(commit_tag(None))
+
+    def test_profile_caller_commits(self):
+        loc = longread_locations(Path("config/benchmark.longread.toml"))
+        self.assertEqual(
+            loc.caller_commits,
+            {"relocate3-longread": "2dcbaac", "relocate3-blat-bwaaln": "2dcbaac"},
+        )
+        self.assertEqual(longread_locations(CONFIG).caller_commits, {})
+
+    def test_short_tech_label_from_baseline_path(self):
+        self.assertEqual(short_tech_label(Path("r/checkpoint-213a0df/datasets/x")), TECH_SHORT)
+        self.assertEqual(short_tech_label(Path("r/checkpoint-abc1234/x")), "Short-read R3 (abc1234)")
+        self.assertEqual(short_tech_label(Path("tests/plain")), "Short-read R3 (baseline)")
+        self.assertEqual(short_tech_label(None), "Short-read R3 (baseline)")
 
     def test_missing_config_is_none(self):
         self.assertIsNone(longread_locations(Path("does/not/exist.toml")))
@@ -182,11 +207,43 @@ class TestLongReadTransforms(unittest.TestCase):
 
     def test_class_recall_pools_replicates(self):
         data = lr_class_recall(self._tech("correctness"))
-        self.assertEqual(set(data["class_label"]), {"hom", "het", "somatic"})
+        self.assertEqual(
+            set(data["class_label"]), {"hom", "het", "somatic (CF 0.2 pooled)"}
+        )
         row = data.query(
             "technology == @TECH_ONT and coverage == 5 and class_label == 'hom'"
         )
         self.assertAlmostEqual(row["recall"].iloc[0], (8 + 6 + 9 + 7) / 40)
+
+    def test_somatic_label_names_pooled_fractions(self):
+        frame = self._tech("correctness")
+        self.assertIn("somatic (CF 0.2 pooled)", set(lr_class_recall(frame)["class_label"]))
+        multi = frame.copy()
+        somatic = multi["biological_class"] == "somatic_insertion"
+        multi.loc[somatic & (multi["te_group"] == "hAT"), "cellular_fraction"] = 0.4
+        multi.loc[somatic & (multi["te_group"] == "LTR_Gypsy"), "cellular_fraction"] = 0.1
+        labels = set(lr_class_recall(multi)["class_label"])
+        self.assertIn("somatic (CF 0.1/0.4 pooled)", labels)
+        self.assertTrue({"hom", "het"} <= labels)
+
+    def test_somatic_recall_by_cellular_fraction(self):
+        frame = self._tech("correctness").copy()
+        somatic = frame["biological_class"] == "somatic_insertion"
+        frame.loc[somatic & (frame["te_group"] == "hAT"), "cellular_fraction"] = 0.4
+        data = lr_somatic_fraction_recall(frame)
+        self.assertEqual(set(data["cellular_fraction"]), {0.2, 0.4})
+        row = data.query(
+            "technology == @TECH_ONT and coverage == 5 and cellular_fraction == 0.4"
+        )
+        self.assertAlmostEqual(row["recall"].iloc[0], (1 + 2) / 20)
+        # Somatic rows only: one row per fraction, never the hom/het CF of 1.0.
+        self.assertEqual(len(data.query("technology == @TECH_ONT and coverage == 5")), 2)
+
+    def test_short_label_override(self):
+        frame = lr_technology_frame(
+            self.bundle.short_correctness, None, self.caller, short_label="Short-read R3 (x)"
+        )
+        self.assertEqual(set(frame["technology"]), {"Short-read R3 (x)"})
 
     def test_te_group_recall(self):
         data = lr_te_group_recall(self._tech("correctness"))
@@ -232,6 +289,46 @@ class TestLongReadTransforms(unittest.TestCase):
         self.assertAlmostEqual(row["max_jaccard"], 0.727273)
         self.assertAlmostEqual(table.loc[("HEG4", "short_vs_short"), "min_jaccard"], 0.7)
         self.assertNotIn(("NB", "short_vs_short"), table.index)
+        # R2 parity rows: short R3 vs R2 on the same library, long vs each R2 library.
+        self.assertAlmostEqual(table.loc[("HEG4", "short_vs_r2"), "median_jaccard"], 0.85)
+        self.assertEqual(table.loc[("HEG4", "long_vs_r2"), "pairs"], 1)
+
+    def test_short_vs_r2_per_library(self):
+        data = lr_short_vs_r2(self.bundle.pairs, 100).set_index("library")
+        self.assertEqual(list(data.index), ["HEG4_1"])
+        row = data.loc["HEG4_1"]
+        self.assertEqual(row["line"], "HEG4")
+        self.assertEqual((row["shared"], row["a_only"], row["b_only"]), (87, 3, 8))
+        self.assertAlmostEqual(row["jaccard"], 87 / 98, places=5)
+
+    def test_union_table(self):
+        table = lr_union_table(self.bundle.pairs, 10).set_index(["line", "comparison"])
+        row = table.loc[("HEG4", "long_vs_short_union")]
+        self.assertEqual(
+            (row["libraries"], row["shared"], row["long_only"], row["other_only"]),
+            (2, 85, 15, 25),
+        )
+        self.assertEqual(row["other_label"], "Short-read only")
+        self.assertEqual(table.loc[("HEG4", "long_vs_r2_union"), "other_label"], "RelocaTE2 only")
+
+    def test_summary_puts_derived_short_label_first(self):
+        tech = lr_technology_frame(
+            self.bundle.short_correctness, self.bundle.sim_correctness, self.caller,
+            short_label="Short-read R3 (baseline)",
+        )
+        summary = lr_sim_summary(lr_sample_recall(tech), None, None)
+        self.assertEqual(summary["technology"].iloc[0], "Short-read R3 (baseline)")
+        self.assertEqual(summary["technology"].iloc[-1], TECH_HIFI)
+
+    def test_union_member_counts(self):
+        bars = lr_concordance_bars(self.bundle.pairs, 10)
+        libs = bars.groupby(["line", "comparison"])["libraries"].first()
+        self.assertEqual(libs[("HEG4", "long_vs_short_union")], 2)
+        self.assertEqual(libs[("HEG4", "long_vs_r2_union")], 1)
+        agree = lr_status_agreement(self.bundle.pairs, 10).set_index(["line", "comparison"])
+        self.assertEqual(agree.loc[("NB", "long_vs_short_union"), "libraries"], 1)
+        no_members = self.bundle.pairs.drop(columns=["members"])
+        self.assertTrue(lr_concordance_bars(no_members, 10)["libraries"].isna().all())
 
     def test_status_agreement_share(self):
         data = lr_status_agreement(self.bundle.pairs, 10).set_index(["line", "comparison"])
@@ -273,6 +370,7 @@ class TestLongReadPlots(unittest.TestCase):
         names = {trace.name for trace in fig.data}
         self.assertTrue({TECH_SHORT, TECH_ONT, TECH_HIFI} <= names)
         plots.class_recall_figure(lr_class_recall(tech))
+        plots.somatic_fraction_figure(lr_somatic_fraction_recall(tech))
         plots.te_group_recall_figure(lr_te_group_recall(tech).query("coverage == 30"))
         plots.concordance_figure(lr_concordance_bars(bundle.pairs, 10))
         plots.status_agreement_figure(lr_status_agreement(bundle.pairs, 10))

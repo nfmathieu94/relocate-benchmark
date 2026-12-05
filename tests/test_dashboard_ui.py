@@ -68,6 +68,22 @@ class TestDashboardUI(unittest.TestCase):
             app.radio(key="lr_window").set_value(100).run()
             self.assertEqual(list(app.exception), [])
 
+    def test_long_vs_short_page_baseline_without_caller_rows_shows_info(self):
+        from streamlit.testing.v1 import AppTest
+
+        text = LONGREAD_CONFIG.read_text().replace(
+            '"relocate3-blat-bwaaln"', '"relocate3-not-run"'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "benchmark.longread.toml"
+            config.write_text(text)
+            app = AppTest.from_file(LONGREAD_PAGE, default_timeout=30)
+            with patch.dict(os.environ, {"RELOCATE_LONGREAD_CONFIG": str(config)}):
+                app.run()
+        self.assertEqual(list(app.exception), [])
+        infos = " ".join(message.value for message in app.info)
+        self.assertIn("no rows for caller `relocate3-not-run`", infos)
+
     def test_long_vs_short_page_without_long_read_data_shows_info(self):
         from streamlit.testing.v1 import AppTest
 

@@ -22,6 +22,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from dashboard.components.messages import show_empty
+from dashboard.config import LongReadLocations, commit_tag
 from dashboard.data.loaders import LongReadBundle
 from dashboard.data.transforms import (
     lr_class_recall,
@@ -32,10 +33,14 @@ from dashboard.data.transforms import (
     lr_sample_precision,
     lr_sample_recall,
     lr_sample_resources,
+    lr_short_vs_r2,
     lr_sim_summary,
+    lr_somatic_fraction_recall,
     lr_status_agreement,
     lr_te_group_recall,
     lr_technology_frame,
+    lr_union_table,
+    short_tech_label,
 )
 from dashboard.plots.longread import (
     class_recall_figure,
@@ -43,6 +48,7 @@ from dashboard.plots.longread import (
     control_figure,
     coverage_points_figure,
     real_resource_figure,
+    somatic_fraction_figure,
     status_agreement_figure,
     te_group_recall_figure,
 )
@@ -78,6 +84,10 @@ GLOSSARY = """
   213a0df. *Long-read R3 ONT-HQ / HiFi* is RelocaTE3 `run-all --read-type
   <platform>` on reads simulated from the same genomes, so all three are scored
   against the same 500 truth insertions with the same scoring settings.
+- **Somatic class.** The simulated somatic insertions come at several
+  cellular fractions (CF 0.1, 0.2 and 0.4, i.e. expected VAF 0.05-0.2). The
+  class bar pools them (its label lists the fractions pooled); the
+  cellular-fraction chart below it splits them.
 - **Recall** is matched truth insertions / truth insertions, summed over the
   class rows of a sample. **Precision** comes from `precision.tsv` only.
 - **Status.** A long-read call whose status is `other` (neither homozygous,
@@ -94,6 +104,8 @@ GLOSSARY = """
 - **Jaccard** = shared / (long + short - shared): 1 means identical sets.
   Library-vs-library Jaccard shows how much short-read runs of the same line
   already disagree, the baseline against which long-vs-short is read.
+  Short-read R3 vs RelocaTE2 on the same library is the real-data parity
+  check: the same reads through both short-read callers.
 - **Control line.** NB (Nipponbare) is the reference genome's own line, so
   every non-reference call on it is suspect.
 """
@@ -103,14 +115,25 @@ def _simulated(bundle: LongReadBundle) -> None:
     st.subheader(SIM_TITLE)
     if bundle.sim_correctness is None:
         show_empty(NO_SIM_LONG)
+    caller = bundle.short_baseline_caller
     if bundle.short_correctness is None:
         show_empty(NO_SIM_SHORT)
-    caller = bundle.short_baseline_caller
+    elif not (bundle.short_correctness["caller"] == caller).any():
+        show_empty(
+            f"The short-read baseline `{bundle.short_baseline}` has no rows for "
+            f"caller `{caller}`: check `[dashboard].short_baseline_caller` in the "
+            "long-read profile."
+        )
+    label = short_tech_label(bundle.short_baseline)
     correctness = lr_technology_frame(
-        bundle.short_correctness, bundle.sim_correctness, caller
+        bundle.short_correctness, bundle.sim_correctness, caller, label
     )
-    precision = lr_technology_frame(bundle.short_precision, bundle.sim_precision, caller)
-    resources = lr_technology_frame(bundle.short_resources, bundle.sim_resources, caller)
+    precision = lr_technology_frame(
+        bundle.short_precision, bundle.sim_precision, caller, label
+    )
+    resources = lr_technology_frame(
+        bundle.short_resources, bundle.sim_resources, caller, label
+    )
 
     recall = lr_sample_recall(correctness) if not correctness.empty else None
     prec = lr_sample_precision(precision) if not precision.empty else None
@@ -135,6 +158,11 @@ def _simulated(bundle: LongReadBundle) -> None:
     if recall is not None:
         st.markdown("**Recall by insertion class** (pooled over replicates)")
         st.plotly_chart(class_recall_figure(lr_class_recall(correctness)), width="stretch")
+
+        somatic = lr_somatic_fraction_recall(correctness)
+        if not somatic.empty:
+            st.markdown("**Somatic recall by cellular fraction** (pooled over replicates)")
+            st.plotly_chart(somatic_fraction_figure(somatic), width="stretch")
 
         groups = lr_te_group_recall(correctness)
         if not groups.empty:
@@ -162,7 +190,10 @@ def _simulated(bundle: LongReadBundle) -> None:
         right.plotly_chart(
             coverage_points_figure(res, "rss_gib", "Peak RSS (GiB)"), width="stretch"
         )
-        st.caption(MEMORY_CAPTION)
+        # The caption is a fact about checkpoint 213a0df; another baseline
+        # commit gets no memory-fix claim.
+        if commit_tag(bundle.short_baseline) == "213a0df":
+            st.caption(MEMORY_CAPTION)
 
     summary = lr_sim_summary(recall, prec, res)
     if not summary.empty:
@@ -189,7 +220,18 @@ def _simulated(bundle: LongReadBundle) -> None:
         )
 
 
-def _real(bundle: LongReadBundle) -> None:
+def _commit_caption(locations: LongReadLocations) -> str:
+    """Which RelocaTE3 commit each real-data caller ran, from its checkout name."""
+    commits = sorted(set(locations.caller_commits.values()))
+    if len(commits) == 1:
+        return f"; both run RelocaTE3 at {commits[0]}."
+    if commits:
+        pairs = ", ".join(f"{c} at {s}" for c, s in sorted(locations.caller_commits.items()))
+        return f"; RelocaTE3 commits: {pairs}."
+    return "."
+
+
+def _real(bundle: LongReadBundle, locations: LongReadLocations) -> None:
     st.divider()
     st.subheader(REAL_TITLE)
     pairs = bundle.pairs
@@ -210,6 +252,27 @@ def _real(bundle: LongReadBundle) -> None:
             show_empty("No union comparisons at this window.")
         else:
             st.plotly_chart(concordance_figure(bars), width="stretch")
+            union = lr_union_table(pairs, window)
+            st.dataframe(
+                union[
+                    ["line", "comparison_label", "libraries", "shared", "long_only",
+                     "other_only", "other_label", "jaccard"]
+                ].rename(
+                    columns={
+                        "line": "Line",
+                        "comparison_label": "Comparison",
+                        "libraries": "Libraries in union",
+                        "shared": "Shared",
+                        "long_only": "Long-read only",
+                        "other_only": "Other only",
+                        "other_label": "Other set",
+                        "jaccard": "Jaccard",
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                column_config={"Jaccard": st.column_config.NumberColumn(format="%.3f")},
+            )
 
         ranges = lr_jaccard_ranges(pairs, window)
         st.markdown("**Per-library Jaccard per line** (spread across libraries)")
@@ -238,12 +301,55 @@ def _real(bundle: LongReadBundle) -> None:
                 },
             )
 
+        parity = lr_short_vs_r2(pairs, window)
+        st.markdown("**Short-read R3 vs RelocaTE2, per library** (real-data parity check)")
+        if parity.empty:
+            show_empty("No short-read R3 vs RelocaTE2 comparisons at this window.")
+        else:
+            st.dataframe(
+                parity.rename(
+                    columns={
+                        "line": "Line",
+                        "library": "Library",
+                        "n_a": "Short-read R3 calls",
+                        "n_b": "RelocaTE2 calls",
+                        "shared": "Shared",
+                        "a_only": "Short-read R3 only",
+                        "b_only": "RelocaTE2 only",
+                        "jaccard": "Jaccard",
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                column_config={"Jaccard": st.column_config.NumberColumn(format="%.3f")},
+            )
+
         agreement = lr_status_agreement(pairs, window)
         st.markdown("**Status agreement on shared calls**")
         if agreement.empty:
             show_empty("No union comparisons at this window.")
         else:
             st.plotly_chart(status_agreement_figure(agreement), width="stretch")
+            st.dataframe(
+                agreement[
+                    ["line", "comparison_label", "libraries", "shared",
+                     "shared_same_status", "same_status_share"]
+                ].rename(
+                    columns={
+                        "line": "Line",
+                        "comparison_label": "Comparison",
+                        "libraries": "Libraries in union",
+                        "shared": "Shared calls",
+                        "shared_same_status": "Same status",
+                        "same_status_share": "Same-status share",
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "Same-status share": st.column_config.NumberColumn(format="percent")
+                },
+            )
 
     st.markdown("**Reference-line control (NB)**")
     if bundle.control is None:
@@ -261,8 +367,8 @@ def _real(bundle: LongReadBundle) -> None:
         show_empty(NO_REAL_RESOURCES)
     else:
         st.caption(
-            "One ONT job per line against one Illumina job per library; both "
-            "run RelocaTE3 at main 2dcbaac."
+            "One ONT job per line against one Illumina job per library"
+            + _commit_caption(locations)
         )
         left, right = st.columns(2)
         left.plotly_chart(
@@ -296,7 +402,7 @@ def main() -> None:
     st.sidebar.caption(f"Long-read reports: `{locations.report_root}`")
 
     _simulated(bundle)
-    _real(bundle)
+    _real(bundle, locations)
 
 
 if __name__ == "__main__":
