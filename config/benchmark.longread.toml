@@ -93,3 +93,14 @@ te_aligner             = "blat"
 genome_aligner         = "bwaaln"
 require_both_junctions = 1
 label                  = "RelocaTE3 short-read"
+
+# Real-line concordance (scoring/concordance.py, run by pipeline/aggregate.sh
+# only when this section exists). Long-read lines vs the short-read libraries
+# of the same line and vs the existing RelocaTE2 per-library calls (read in
+# place). Library line = text before the first "_".
+[concordance]
+long_dataset    = "real_ont"
+short_dataset   = "real_illumina"
+relocate2_calls = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/relocate2_raw_mping_results_trim_new/{library}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
+windows         = [10, 100]
+control_lines   = ["NB"]

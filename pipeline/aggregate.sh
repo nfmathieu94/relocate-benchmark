@@ -83,6 +83,20 @@ dataset_manifest_row() {
   fi
 }
 
+# Real-line concordance (scoring/concordance.py) runs only for a profile whose
+# config has a [concordance] section; any other profile is left untouched.
+# --configured exits 0 (present) or 3 (absent); anything else is an error.
+run_concordance() {
+  local rc=0
+  "${PY[@]}" scoring/concordance.py --config "$CONFIG" --configured || rc=$?
+  case "$rc" in
+    0) echo "[$(date)] real-line concordance"
+       "${PY[@]}" scoring/concordance.py --config "$CONFIG" ;;
+    3) return 0 ;;
+    *) echo "ERROR: concordance config check failed (exit $rc)" >&2; return "$rc" ;;
+  esac
+}
+
 DATASET_ROWS="$(
   "${PY[@]}" pipeline/config_env.py --config "$CONFIG" \
     --dataset "$DATASET_SELECTION" datasets
@@ -94,6 +108,8 @@ while IFS=$'\t' read -r dataset label panel_root; do
   eval "$dataset_env"
   aggregate_dataset
 done <<< "$DATASET_ROWS"
+
+run_concordance
 
 # Include every complete dataset report, not only the latest selection, so a
 # riceTElib-only refresh does not remove a prior mPing tab from the dashboard.
