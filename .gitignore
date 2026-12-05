@@ -56,3 +56,8 @@ callers/relocate2/images/
 
 # Stray samtools/bwa temp files left by interrupted pipes (e.g. STDIN.tmp.0024.bam)
 STDIN.tmp.*
+
+# Real-data long-read panels: read symlinks + generated manifests, rebuilt by
+# scripts/build_longread_panels.py (see panels/README.md).
+panels/*
+!panels/README.md

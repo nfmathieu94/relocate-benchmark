@@ -1,0 +1,95 @@
+# relocate-benchmark long-read profile (2026-12-05).
+# Long-read RelocaTE3 on the simulated riceTElib long-read panel and on real
+# ONT data, plus short-read RelocaTE3 on the matching real Illumina libraries.
+# Design: docs/plans/2026-12-05-longread-benchmark-design.md.
+#
+# Own work/report/truth roots, so submitting with this profile never
+# re-dispatches (and overwrites the resources of) any existing short-read task.
+# Relative paths (panels/, cache/, runs/...) resolve from the repo root, where
+# every pipeline script runs.
+# Literal values only (no ${...}): the provenance page shows the raw file.
+
+[benchmark]
+default_dataset = "ricetelib_lr"
+
+# Simulated: 18 samples (ont-hq, hifi x 5/15/30x x 3 reps); sample ids are
+# <platform>_<sample> (lib/panel.py). Same reference, TE library and
+# annotation as [datasets.ricetelib] in config/benchmark.toml, so long and
+# short reads are scored on identical inputs and the same 500 truth events.
+[datasets.ricetelib_lr]
+enabled          = true
+label            = "riceTElib long-read"
+read_type        = "long"
+callers          = ["relocate3-longread"]
+truth            = true
+panel_root       = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/results/riceTElib_lr_benchmark"
+reference        = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/input/ref_genome/MSU_r7.fa"
+te_library       = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/results/riceTElib_benchmark/selected_te_library.fa"
+repeatmasker     = "cache/reference_annotations/MSU_r7.full.repeatmasker.out"
+repeatmasker_gff = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/input/ref_genome/MSU_r7.fa.RepeatMasker.out.gff"
+te_name          = "riceTElib"
+
+# Real ONT parents (HEG4, A119, A123, EG4) + NB (reference line, negative
+# control). No truth: run, normalize and measure resources only. Panel built
+# by scripts/build_longread_panels.py (symlinks; see panels/README.md).
+# Reference/annotation/library as used by the RelocaTE2 find_TE runs.
+[datasets.real_ont]
+enabled      = true
+label        = "Real ONT lines"
+read_type    = "ont-hq"
+callers      = ["relocate3-longread"]
+truth        = false
+panel_root   = "panels/real_ont"
+reference    = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/genome/MSU_r7.fa"
+te_library   = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/input/TE_lib/mping_superfam_header.fa"
+repeatmasker = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/repeatmasker/test2_5.11.25/MSU_r7.fa.out"
+te_name      = "mPing"
+
+# Real Illumina: the 22 trimmed libraries of the same five lines, each run
+# separately (as the RelocaTE2 find_TE runs were).
+[datasets.real_illumina]
+enabled      = true
+label        = "Real Illumina libraries"
+read_type    = "short"
+callers      = ["relocate3-blat-bwaaln"]
+truth        = false
+panel_root   = "panels/real_illumina"
+reference    = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/genome/MSU_r7.fa"
+te_library   = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/input/TE_lib/mping_superfam_header.fa"
+repeatmasker = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/repeatmasker/test2_5.11.25/MSU_r7.fa.out"
+te_name      = "mPing"
+
+[run]
+work_root   = "runs/longread"
+report_root = "reports/longread"
+truth_root  = "truth/longread"
+threads     = 8
+
+# Same scoring as config/benchmark.checkpoint-213a0df.toml (match_window 10,
+# tsd-interval), so long-read sim scores are comparable with the frozen
+# short-read riceTElib baseline in reports/checkpoint-213a0df. The policy only
+# widens each truth anchor to its TSD interval; it reads nothing from calls.
+[scoring]
+match_window      = 10
+coordinate_policy = "tsd-interval"
+
+# Both callers run RelocaTE3 from a dedicated detached checkout at main
+# 2dcbaac with its own pixi env (not the dev tree).
+[callers.relocate3-longread]
+enabled          = true
+adapter          = "callers/relocate3-longread"
+repo             = "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-2dcbaac"
+consensus_engine = "abpoa"
+label            = "RelocaTE3 long-read"
+
+# Same settings as [callers.relocate3-blat-bwaaln] in config/benchmark.toml
+# (R2-parity BLAT + bwa aln, two-sided junctions), pinned checkout.
+[callers.relocate3-blat-bwaaln]
+enabled                = true
+adapter                = "callers/relocate3"
+repo                   = "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-2dcbaac"
+tsd                    = "UNK"
+te_aligner             = "blat"
+genome_aligner         = "bwaaln"
+require_both_junctions = 1
+label                  = "RelocaTE3 short-read"
