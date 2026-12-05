@@ -1,0 +1,3 @@
+caller	sample	coverage	replicate	platform	read_type	wall_seconds	max_rss_kb	user_seconds	system_seconds	percent_cpu
+relocate3-longread	HEG4	0	1	ont-hq	ont-hq	86400	33554432	345600	10	400%
+relocate3-longread	NB	0	1	ont-hq	ont-hq	43200	16777216	172800	10	400%

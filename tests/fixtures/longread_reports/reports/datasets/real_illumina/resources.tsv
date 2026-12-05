@@ -1,0 +1,4 @@
+caller	sample	coverage	replicate	platform	read_type	wall_seconds	max_rss_kb	user_seconds	system_seconds	percent_cpu
+relocate3-blat-bwaaln	HEG4_1	0	1	illumina	short	3600	4194304	14400	10	400%
+relocate3-blat-bwaaln	HEG4_2	0	1	illumina	short	5400	6291456	21600	10	400%
+relocate3-blat-bwaaln	NB_1	0	1	illumina	short	1800	2097152	7200	10	400%

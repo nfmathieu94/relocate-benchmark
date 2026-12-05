@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 HAS_STREAMLIT = importlib.util.find_spec("streamlit") is not None
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "dashboard_reports"
+LONGREAD_CONFIG = Path(__file__).parent / "fixtures" / "longread_reports" / "benchmark.longread.toml"
+LONGREAD_PAGE = Path("dashboard/pages/06_long_vs_short.py")
 # path -> (expected title, renders the shared sidebar data filters). The
 # Information page is a static glossary and intentionally has no data filters.
 ENTRYPOINTS = {
@@ -23,6 +25,8 @@ ENTRYPOINTS = {
     Path("dashboard/pages/04_te_groups.py"): ("Performance by TE group", True),
     Path("dashboard/pages/04_resources.py"): ("Computational resources", True),
     Path("dashboard/pages/05_provenance.py"): ("Provenance and interpretation", True),
+    # Reads the long-read profile's report root, not the sidebar dataset.
+    LONGREAD_PAGE: ("Long vs short reads", False),
 }
 
 
@@ -36,7 +40,10 @@ class TestDashboardUI(unittest.TestCase):
                 app = AppTest.from_file(path, default_timeout=20)
                 with patch.dict(
                     os.environ,
-                    {"RELOCATE_REPORT_DIR": str(FIXTURE_DIR)},
+                    {
+                        "RELOCATE_REPORT_DIR": str(FIXTURE_DIR),
+                        "RELOCATE_LONGREAD_CONFIG": str(LONGREAD_CONFIG),
+                    },
                 ):
                     app.run()
                 self.assertEqual(list(app.exception), [])
@@ -44,6 +51,39 @@ class TestDashboardUI(unittest.TestCase):
                 if has_filters:
                     self.assertEqual(len(app.sidebar.multiselect), 6)
                     self.assertEqual(len(app.sidebar.button), 1)
+
+    def test_long_vs_short_page_with_fixtures_has_no_missing_data_info(self):
+        from streamlit.testing.v1 import AppTest
+
+        app = AppTest.from_file(LONGREAD_PAGE, default_timeout=30)
+        with patch.dict(os.environ, {"RELOCATE_LONGREAD_CONFIG": str(LONGREAD_CONFIG)}):
+            app.run()
+            self.assertEqual(list(app.exception), [])
+            infos = " ".join(message.value for message in app.info)
+            self.assertNotIn("not found", infos)
+            subheaders = [header.value for header in app.subheader]
+            self.assertIn("Simulated riceTElib (same 500-insertion truth)", subheaders)
+            self.assertIn("Real rice lines (no truth)", subheaders)
+            # Switch the concordance window; the page must re-render cleanly.
+            app.radio(key="lr_window").set_value(100).run()
+            self.assertEqual(list(app.exception), [])
+
+    def test_long_vs_short_page_without_long_read_data_shows_info(self):
+        from streamlit.testing.v1 import AppTest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "benchmark.longread.toml"
+            config.write_text(f'[run]\nreport_root = "{Path(tmp) / "absent"}"\n')
+            for env_config in (config, Path(tmp) / "no_such_profile.toml"):
+                with self.subTest(config=env_config.name):
+                    app = AppTest.from_file(LONGREAD_PAGE, default_timeout=30)
+                    with patch.dict(
+                        os.environ, {"RELOCATE_LONGREAD_CONFIG": str(env_config)}
+                    ):
+                        app.run()
+                    self.assertEqual(list(app.exception), [])
+                    self.assertIn("Long vs short reads", [t.value for t in app.title])
+                    self.assertTrue(app.info, "expected an info message for missing data")
 
     def test_switching_dataset_does_not_leak_stale_sample_filter(self):
         # Regression: two datasets with disjoint sample names. The sidebar

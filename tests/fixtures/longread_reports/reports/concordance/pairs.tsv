@@ -1,0 +1,21 @@
+line	comparison	set_a	set_b	window	n_a	n_b	shared	shared_same_status	a_only	b_only	jaccard	members
+HEG4	long_vs_short	long:HEG4	short:HEG4_1	10	100	90	80	70	20	10	0.727273	
+HEG4	long_vs_short	long:HEG4	short:HEG4_2	10	100	80	60	50	40	20	0.500000	
+HEG4	long_vs_short_union	long:HEG4	short_union:HEG4	10	100	110	85	80	15	25	0.680000	short:HEG4_1;short:HEG4_2
+HEG4	long_vs_r2	long:HEG4	r2:HEG4_1	10	100	95	75	70	25	20	0.625000	
+HEG4	long_vs_r2_union	long:HEG4	r2_union:HEG4	10	100	105	82	78	18	23	0.666667	r2:HEG4_1
+HEG4	short_vs_r2	short:HEG4_1	r2:HEG4_1	10	90	95	85	85	5	10	0.850000	
+HEG4	short_vs_short	short:HEG4_1	short:HEG4_2	10	90	80	70	65	20	10	0.700000	
+NB	long_vs_short	long:NB	short:NB_1	10	3	5	1	1	2	4	0.142857	
+NB	long_vs_short_union	long:NB	short_union:NB	10	3	5	1	1	2	4	0.142857	short:NB_1
+NB	long_vs_r2_union	long:NB	r2_union:NB	10	3	4	0	0	3	4	0.000000	r2:NB_1
+HEG4	long_vs_short	long:HEG4	short:HEG4_1	100	100	90	82	70	18	8	0.759259	
+HEG4	long_vs_short	long:HEG4	short:HEG4_2	100	100	80	62	50	38	18	0.525424	
+HEG4	long_vs_short_union	long:HEG4	short_union:HEG4	100	100	110	87	80	13	23	0.707317	short:HEG4_1;short:HEG4_2
+HEG4	long_vs_r2	long:HEG4	r2:HEG4_1	100	100	95	77	70	23	18	0.652542	
+HEG4	long_vs_r2_union	long:HEG4	r2_union:HEG4	100	100	105	84	78	16	21	0.694215	r2:HEG4_1
+HEG4	short_vs_r2	short:HEG4_1	r2:HEG4_1	100	90	95	87	85	3	8	0.887755	
+HEG4	short_vs_short	short:HEG4_1	short:HEG4_2	100	90	80	72	65	18	8	0.734694	
+NB	long_vs_short	long:NB	short:NB_1	100	3	5	1	1	2	4	0.142857	
+NB	long_vs_short_union	long:NB	short_union:NB	100	3	5	1	1	2	4	0.142857	short:NB_1
+NB	long_vs_r2_union	long:NB	r2_union:NB	100	3	4	1	1	2	3	0.166667	r2:NB_1

@@ -106,3 +106,11 @@ short_caller    = "relocate3-blat-bwaaln"
 relocate2_calls = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/relocate2_raw_mping_results_trim_new/{library}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
 windows         = [10, 100]
 control_lines   = ["NB"]
+
+# Dashboard tab "Long vs short reads" (dashboard/pages/06_long_vs_short.py):
+# the simulated short-read baseline is the frozen checkpoint riceTElib report,
+# restricted to this caller (R2-parity BLAT + bwa aln, 213a0df, before the
+# 2026-10-29 trim-step memory fix). Read-only; never re-run.
+[dashboard]
+short_baseline        = "reports/checkpoint-213a0df/datasets/ricetelib"
+short_baseline_caller = "relocate3-blat-bwaaln"

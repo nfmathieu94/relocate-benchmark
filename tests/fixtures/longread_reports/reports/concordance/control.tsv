@@ -1,0 +1,4 @@
+line	set	caller	sample	nonref_calls
+NB	long	relocate3-longread	NB	3
+NB	short	relocate3-blat-bwaaln	NB_1	5
+NB	r2	relocate2	NB_1	4

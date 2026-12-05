@@ -1,0 +1,4 @@
+caller	sample	coverage	replicate	platform	read_type	chrom	position	te_family	status
+relocate3-blat-bwaaln	HEG4_1	0	1	illumina	short	Chr1	1000	mPing	homozygous
+relocate3-blat-bwaaln	HEG4_2	0	1	illumina	short	Chr1	1000	mPing	homozygous
+relocate3-blat-bwaaln	NB_1	0	1	illumina	short	Chr1	1000	mPing	homozygous

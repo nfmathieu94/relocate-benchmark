@@ -258,3 +258,49 @@ def validate_report(frame: pd.DataFrame, spec: ReportSpec, path: Path) -> pd.Dat
             [f"duplicate row for expected key {unique_key}: {example}"],
         )
     return typed
+
+
+# Long vs short reads tab. Kept out of REPORT_SPECS, which load_reports
+# iterates as the four mandatory tables of a scored dataset.
+LONGREAD_SPECS: dict[str, ReportSpec] = {
+    # Truthless (real-data) resources: coverage is a 0 placeholder and the
+    # sample id is the line (ONT) or the library (Illumina).
+    "real_resources": ReportSpec(
+        filename="resources.tsv",
+        required=frozenset({"caller", "sample", "wall_seconds", "max_rss_kb"}),
+        numeric=frozenset(
+            {"wall_seconds", "max_rss_kb", "user_seconds", "system_seconds", "percent_cpu"}
+        ),
+        integers=frozenset({"max_rss_kb"}),
+        unique_key=("caller", "sample"),
+    ),
+    # scoring/concordance.py PAIRS_FIELDS; jaccard is blank when both sets
+    # are empty.
+    "pairs": ReportSpec(
+        filename="pairs.tsv",
+        required=frozenset(
+            {
+                "line", "comparison", "set_a", "set_b", "window", "n_a", "n_b",
+                "shared", "shared_same_status", "a_only", "b_only", "jaccard",
+            }
+        ),
+        numeric=frozenset(
+            {
+                "window", "n_a", "n_b", "shared", "shared_same_status",
+                "a_only", "b_only", "jaccard",
+            }
+        ),
+        integers=frozenset(
+            {"window", "n_a", "n_b", "shared", "shared_same_status", "a_only", "b_only"}
+        ),
+        unique_key=("line", "comparison", "set_a", "set_b", "window"),
+    ),
+    # scoring/concordance.py CONTROL_FIELDS.
+    "control": ReportSpec(
+        filename="control.tsv",
+        required=frozenset({"line", "set", "caller", "sample", "nonref_calls"}),
+        numeric=frozenset({"nonref_calls"}),
+        integers=frozenset({"nonref_calls"}),
+        unique_key=("line", "set", "sample"),
+    ),
+}

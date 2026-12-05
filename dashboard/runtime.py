@@ -6,8 +6,19 @@ from pathlib import Path
 import streamlit as st
 
 from dashboard.components.messages import show_validation_error
-from dashboard.config import report_dir_from_args
-from dashboard.data.loaders import BenchmarkSuite, ReportBundle, load_report_suite
+from dashboard.config import (
+    LongReadLocations,
+    longread_config_path,
+    longread_locations,
+    report_dir_from_args,
+)
+from dashboard.data.loaders import (
+    BenchmarkSuite,
+    LongReadBundle,
+    ReportBundle,
+    load_longread_bundle,
+    load_report_suite,
+)
 from dashboard.data.validation import ReportValidationError
 
 
@@ -61,3 +72,27 @@ def load_bundle() -> ReportBundle:
     st.sidebar.caption(f"Dataset: **{bundle.dataset_label}** (`{bundle.dataset_key}`)")
     st.sidebar.caption(f"Reports: `{bundle.report_dir}`")
     return bundle
+
+
+@st.cache_data(ttl=60, show_spinner="Reading long-read reports...")
+def _cached_longread(config_path: str) -> tuple[LongReadLocations | None, LongReadBundle | None]:
+    locations = longread_locations(Path(config_path))
+    if locations is None:
+        return None, None
+    return locations, load_longread_bundle(locations)
+
+
+def load_longread() -> tuple[Path, LongReadLocations | None, LongReadBundle | None]:
+    """The long-read profile path, its locations and whatever tables exist.
+
+    Locations and bundle are ``None`` when the profile file is missing. A
+    present but malformed table stops the page with the standard message.
+    """
+    config_path = longread_config_path()
+    try:
+        locations, bundle = _cached_longread(str(config_path))
+    except ReportValidationError as error:
+        show_validation_error(error)
+        st.stop()
+        raise AssertionError("streamlit.stop() returned unexpectedly")
+    return config_path, locations, bundle

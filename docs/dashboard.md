@@ -84,6 +84,22 @@ substantial benchmark analyses still belong in SLURM jobs.
   coverage.
 - **Provenance** — dataset/configuration paths, enabled caller settings, report
   timestamps, metric definitions, and known limitations.
+- **Long vs short reads** (`pages/06_long_vs_short.py`, added 2026-12-05) —
+  RelocaTE3 long-read vs short-read. Reads the long-read profile
+  `config/benchmark.longread.toml` (override with `RELOCATE_LONGREAD_CONFIG`),
+  not `--report-dir`: `[run].report_root` (`reports/longread`) and
+  `[dashboard].short_baseline` / `short_baseline_caller` (the frozen
+  `reports/checkpoint-213a0df/datasets/ricetelib`, caller
+  `relocate3-blat-bwaaln` only). Simulated riceTElib section: recall and
+  precision vs coverage (short R3 @213a0df, ONT-HQ, HiFi; points = replicates,
+  line = mean), recall by hom/het/somatic and by TE group, wall time and peak
+  RSS vs coverage (short-read memory is pre trim-step fix), summary table.
+  Real lines section (no truth): shared / long-only / short-only (or
+  RelocaTE2-only) calls per line at 10 or 100 bp, per-library Jaccard ranges,
+  status agreement on shared calls, NB control, time and RSS per job (ONT per
+  line, Illumina per library). Every table is optional
+  (`load_longread_bundle`); a missing or header-only table shows an info
+  message, a malformed one the standard validation error.
 
 The dataset selector is shown when more than one complete dataset is indexed.
 All pages and filters then operate on only that dataset. Sidebar filters are

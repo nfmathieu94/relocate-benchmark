@@ -1,0 +1,6 @@
+caller	sample	coverage	replicate	platform	read_type	wall_seconds	max_rss_kb	user_seconds	system_seconds	percent_cpu
+relocate3-longread	ont-hq_cov5x_rep1	5	1	ont-hq	ont-hq	3600	2097152	14400	10	400%
+relocate3-longread	ont-hq_cov5x_rep2	5	2	ont-hq	ont-hq	7200	4194304	28800	10	400%
+relocate3-longread	hifi_cov5x_rep1	5	1	hifi	hifi	1800	1048576	7200	10	400%
+relocate3-longread	ont-hq_cov30x_rep1	30	1	ont-hq	ont-hq	36000	8388608	144000	10	400%
+relocate3-longread	hifi_cov30x_rep1	30	1	hifi	hifi	18000	6291456	72000	10	400%

@@ -1,0 +1,8 @@
+# Synthetic long-vs-short dashboard fixture profile (tests only).
+# Paths are relative to the repository root, where the tests run.
+[run]
+report_root = "tests/fixtures/longread_reports/reports"
+
+[dashboard]
+short_baseline        = "tests/fixtures/longread_reports/checkpoint_ricetelib"
+short_baseline_caller = "relocate3-blat-bwaaln"

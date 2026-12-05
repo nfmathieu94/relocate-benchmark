@@ -247,3 +247,257 @@ def resource_summary(resources: pd.DataFrame) -> pd.DataFrame:
     grouped["wall_minutes"] = grouped["wall_seconds"] / 60
     grouped["max_rss_gib"] = grouped["max_rss_kb"] / (1024**2)
     return grouped
+
+
+# --- Long vs short reads tab -------------------------------------------------
+# Pure helpers for dashboard/pages/06_long_vs_short.py. Inputs are the raw
+# (validated) tables of a LongReadBundle; caller keys are raw, not pretty.
+
+TECH_SHORT = "Short-read R3 (213a0df)"
+TECH_ONT = "Long-read R3 ONT-HQ"
+TECH_HIFI = "Long-read R3 HiFi"
+#: Display order for legends and tables.
+TECH_ORDER = (TECH_SHORT, TECH_ONT, TECH_HIFI)
+_PLATFORM_TECH = {"ont-hq": TECH_ONT, "hifi": TECH_HIFI}
+
+#: Short class labels the tab uses (hom / het / somatic).
+CLASS_LABELS = {"homozygous": "hom", "heterozygous": "het"}
+
+REAL_TECH_ONT = "Long-read R3 (ONT, per line)"
+REAL_TECH_ILLUMINA = "Short-read R3 (Illumina, per library)"
+
+#: Union comparisons shown as concordance bars, with the label of set_b's
+#: private calls.
+CONCORDANCE_UNIONS = {
+    "long_vs_short_union": "Short-read only",
+    "long_vs_r2_union": "RelocaTE2 only",
+}
+CONCORDANCE_LABELS = {
+    "long_vs_short": "Long vs one short-read library",
+    "long_vs_short_union": "Long vs short-read R3 (all libraries)",
+    "long_vs_r2": "Long vs one RelocaTE2 library",
+    "long_vs_r2_union": "Long vs RelocaTE2 (all libraries)",
+    "short_vs_r2": "Short-read R3 vs RelocaTE2 (same library)",
+    "short_vs_short": "Short-read library vs library",
+}
+CONTROL_SET_LABELS = {"long": "Long-read R3", "short": "Short-read R3", "r2": "RelocaTE2"}
+
+
+def _long_platform(frame: pd.DataFrame) -> pd.Series:
+    """``platform`` column when present, else the ``<platform>_`` sample prefix."""
+    if "platform" in frame.columns:
+        platform = frame["platform"].astype("string").fillna("")
+    else:
+        platform = pd.Series("", index=frame.index, dtype="string")
+    prefix = frame["sample"].astype("string").str.split("_", n=1).str[0]
+    return platform.where(platform != "", prefix).str.lower()
+
+
+def lr_technology_frame(
+    short: pd.DataFrame | None, long: pd.DataFrame | None, short_caller: str
+) -> pd.DataFrame:
+    """Stack the short-read baseline (one caller only) and long-read rows.
+
+    Adds a ``technology`` column: ``TECH_SHORT`` for the baseline caller,
+    ONT-HQ / HiFi for long reads by platform. Long rows of any other
+    platform keep a generic ``Long-read R3 <platform>`` label.
+    """
+    frames = []
+    if short is not None:
+        rows = short[short["caller"] == short_caller].copy()
+        rows["technology"] = TECH_SHORT
+        frames.append(rows)
+    if long is not None:
+        rows = long.copy()
+        platform = _long_platform(rows)
+        rows["technology"] = platform.map(
+            lambda p: _PLATFORM_TECH.get(p, f"Long-read R3 {p}")
+        ).astype("string")
+        frames.append(rows)
+    if not frames:
+        return pd.DataFrame(columns=["technology", "caller", "sample", "coverage"])
+    combined = pd.concat(frames, ignore_index=True)
+    combined["technology"] = combined["technology"].astype("string")
+    return combined
+
+
+_SAMPLE_KEYS = ["technology", "sample", "coverage", "replicate"]
+
+
+def lr_sample_recall(correctness: pd.DataFrame) -> pd.DataFrame:
+    """Per-sample detection recall: sum(detected) / sum(truth) over class rows."""
+    grouped = correctness.groupby(_SAMPLE_KEYS, as_index=False, observed=True)[
+        ["detected_events", "truth_events"]
+    ].sum()
+    grouped["recall"] = (
+        grouped["detected_events"] / grouped["truth_events"].replace(0, pd.NA)
+    ).astype(float)
+    return grouped
+
+
+def lr_sample_precision(precision: pd.DataFrame) -> pd.DataFrame:
+    """Per-sample precision, read only from ``precision.tsv``."""
+    data = precision[_SAMPLE_KEYS + ["overall_precision"]].copy()
+    data["precision"] = data["overall_precision"].astype(float)
+    return data
+
+
+def lr_sample_resources(resources: pd.DataFrame) -> pd.DataFrame:
+    """Per-sample wall time in hours and peak RSS in GiB."""
+    data = resources[_SAMPLE_KEYS + ["wall_seconds", "max_rss_kb"]].copy()
+    data["wall_hours"] = data["wall_seconds"].astype(float) / 3600
+    data["rss_gib"] = data["max_rss_kb"].astype(float) / (1024**2)
+    return data
+
+
+def _class_label(value: str) -> str:
+    if "somatic" in str(value).lower():
+        return "somatic"
+    return CLASS_LABELS.get(str(value), str(value))
+
+
+def _pooled_recall(correctness: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    grouped = correctness.groupby(keys, as_index=False, observed=True)[
+        ["detected_events", "truth_events"]
+    ].sum()
+    grouped["recall"] = (
+        grouped["detected_events"] / grouped["truth_events"].replace(0, pd.NA)
+    ).astype(float)
+    return grouped
+
+
+def lr_class_recall(correctness: pd.DataFrame) -> pd.DataFrame:
+    """Recall pooled over replicates by technology, coverage, hom/het/somatic."""
+    data = correctness.copy()
+    data["class_label"] = data["biological_class"].map(_class_label)
+    return _pooled_recall(data, ["technology", "coverage", "class_label"])
+
+
+def lr_te_group_recall(correctness: pd.DataFrame) -> pd.DataFrame:
+    """Recall pooled over replicates by technology, coverage and TE group."""
+    if "te_group" not in correctness.columns:
+        return pd.DataFrame(columns=["technology", "coverage", "te_group", "recall"])
+    return _pooled_recall(correctness, ["technology", "coverage", "te_group"])
+
+
+def lr_sim_summary(
+    recall: pd.DataFrame | None,
+    precision: pd.DataFrame | None,
+    resources: pd.DataFrame | None,
+) -> pd.DataFrame:
+    """Technology x coverage means of recall, precision, wall h and RSS GiB."""
+    keys = ["technology", "coverage"]
+    parts = []
+    for frame, column, name in (
+        (recall, "recall", "mean_recall"),
+        (precision, "precision", "mean_precision"),
+        (resources, "wall_hours", "mean_wall_hours"),
+        (resources, "rss_gib", "mean_rss_gib"),
+    ):
+        if frame is None or frame.empty:
+            continue
+        parts.append(
+            frame.groupby(keys, as_index=False, observed=True)[column]
+            .mean()
+            .rename(columns={column: name})
+        )
+    if not parts:
+        return pd.DataFrame(columns=keys)
+    summary = parts[0]
+    for part in parts[1:]:
+        summary = summary.merge(part, on=keys, how="outer")
+    order = {tech: i for i, tech in enumerate(TECH_ORDER)}
+    summary["_order"] = summary["technology"].map(lambda t: order.get(t, len(order)))
+    return (
+        summary.sort_values(["_order", "coverage"])
+        .drop(columns="_order")
+        .reset_index(drop=True)
+    )
+
+
+def lr_concordance_bars(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
+    """Shared / long-only / other-only call counts per line for the union pairs."""
+    rows = pairs[
+        (pairs["window"] == window) & pairs["comparison"].isin(CONCORDANCE_UNIONS)
+    ]
+    records = []
+    for row in rows.to_dict("records"):
+        for category, column in (
+            ("Shared", "shared"),
+            ("Long-read only", "a_only"),
+            (CONCORDANCE_UNIONS[row["comparison"]], "b_only"),
+        ):
+            records.append(
+                {
+                    "line": row["line"],
+                    "comparison": row["comparison"],
+                    "comparison_label": CONCORDANCE_LABELS[row["comparison"]],
+                    "category": category,
+                    "calls": int(row[column]),
+                }
+            )
+    return pd.DataFrame(
+        records,
+        columns=["line", "comparison", "comparison_label", "category", "calls"],
+    )
+
+
+def lr_jaccard_ranges(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
+    """Per-library Jaccard spread per line: long vs each library, library vs library."""
+    rows = pairs[
+        (pairs["window"] == window)
+        & pairs["comparison"].isin(("long_vs_short", "short_vs_short"))
+    ].copy()
+    rows["jaccard"] = rows["jaccard"].astype(float)
+    grouped = rows.groupby(["line", "comparison"], as_index=False, observed=True).agg(
+        pairs=("jaccard", "size"),
+        min_jaccard=("jaccard", "min"),
+        median_jaccard=("jaccard", "median"),
+        max_jaccard=("jaccard", "max"),
+    )
+    grouped["comparison_label"] = grouped["comparison"].map(CONCORDANCE_LABELS)
+    return grouped
+
+
+def lr_status_agreement(pairs: pd.DataFrame, window: int) -> pd.DataFrame:
+    """Share of shared calls with the same status, for the union comparisons."""
+    rows = pairs[
+        (pairs["window"] == window) & pairs["comparison"].isin(CONCORDANCE_UNIONS)
+    ][["line", "comparison", "shared", "shared_same_status"]].copy()
+    shared = rows["shared"].astype(float)
+    rows["same_status_share"] = (
+        rows["shared_same_status"].astype(float) / shared.where(shared != 0)
+    )
+    rows["comparison_label"] = rows["comparison"].map(CONCORDANCE_LABELS)
+    return rows.reset_index(drop=True)
+
+
+def lr_control_counts(control: pd.DataFrame) -> pd.DataFrame:
+    """Non-reference calls per call set on the control line(s)."""
+    data = control.copy()
+    data["set_label"] = data["set"].map(lambda s: CONTROL_SET_LABELS.get(s, s))
+    return data
+
+
+def lr_real_resources(
+    ont: pd.DataFrame | None, illumina: pd.DataFrame | None
+) -> pd.DataFrame:
+    """Real-data jobs with their line: ONT one job per line, Illumina per library.
+
+    Library ids are ``<line>_<n>`` (scoring/concordance.py line_of_library).
+    """
+    frames = []
+    for frame, technology in ((ont, REAL_TECH_ONT), (illumina, REAL_TECH_ILLUMINA)):
+        if frame is None:
+            continue
+        data = frame[["caller", "sample", "wall_seconds", "max_rss_kb"]].copy()
+        data["technology"] = technology
+        data["line"] = data["sample"].astype("string").str.split("_", n=1).str[0]
+        data["wall_hours"] = data["wall_seconds"].astype(float) / 3600
+        data["rss_gib"] = data["max_rss_kb"].astype(float) / (1024**2)
+        frames.append(data)
+    if not frames:
+        return pd.DataFrame(
+            columns=["technology", "line", "sample", "wall_hours", "rss_gib"]
+        )
+    return pd.concat(frames, ignore_index=True)

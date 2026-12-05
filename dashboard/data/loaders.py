@@ -4,10 +4,20 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from dashboard.config import LongReadLocations
 
 import pandas as pd
 
-from .validation import REPORT_SPECS, ReportSpec, ReportValidationError, validate_report
+from .validation import (
+    LONGREAD_SPECS,
+    REPORT_SPECS,
+    ReportSpec,
+    ReportValidationError,
+    validate_report,
+)
 
 
 # Keys whose key-derived label reads badly (mirrors pipeline/config_env.py).
@@ -152,3 +162,93 @@ def load_report_suite(report_dir: str | Path = "reports") -> BenchmarkSuite:
             )
         )
     return BenchmarkSuite(report_dir, tuple(bundles))
+
+
+# --- Long vs short reads tab -------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LongReadBundle:
+    """Whatever long-vs-short tables exist; ``None`` marks an absent table.
+
+    ``sim_*``: simulated long-read riceTElib (``datasets/ricetelib_lr``).
+    ``short_*``: the frozen short-read riceTElib baseline, every caller (the
+    transforms keep only the configured baseline caller).
+    ``ont_resources`` / ``illumina_resources``: truthless real-data runs.
+    ``pairs`` / ``control``: real-line concordance (``concordance/``).
+    Caller keys stay raw (no ``pretty_caller``): the page labels by technology.
+    """
+
+    report_root: Path | None
+    short_baseline: Path | None
+    short_baseline_caller: str
+    sim_correctness: pd.DataFrame | None = None
+    sim_precision: pd.DataFrame | None = None
+    sim_resources: pd.DataFrame | None = None
+    short_correctness: pd.DataFrame | None = None
+    short_precision: pd.DataFrame | None = None
+    short_resources: pd.DataFrame | None = None
+    ont_resources: pd.DataFrame | None = None
+    illumina_resources: pd.DataFrame | None = None
+    pairs: pd.DataFrame | None = None
+    control: pd.DataFrame | None = None
+
+
+def load_optional_report(path: str | Path, spec: ReportSpec) -> pd.DataFrame | None:
+    """Load a TSV that may not exist yet.
+
+    A missing file, an empty file, or a header-only table (what aggregation
+    writes before any sample finished) returns ``None``. A table with rows is
+    validated like every other report and raises when malformed.
+    """
+    path = Path(path)
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
+    try:
+        frame = pd.read_csv(path, sep="\t", dtype="string", keep_default_na=False)
+    except pd.errors.EmptyDataError:
+        return None
+    except pd.errors.ParserError as exc:
+        raise ReportValidationError(path, [f"TSV parse error: {exc}"]) from exc
+    if frame.empty:
+        return None
+    return validate_report(frame, spec, path)
+
+
+def load_longread_bundle(locations: "LongReadLocations") -> LongReadBundle:
+    """Load every long-vs-short table that exists under the profile's roots.
+
+    Deliberately not ``load_report_suite``: that requires a truth dataset and
+    all four scored tables, while here every table is optional until the
+    long-read runs and aggregation have happened.
+    """
+    tables: dict[str, pd.DataFrame | None] = {}
+    root = locations.report_root
+    if root is not None:
+        sim = root / "datasets" / "ricetelib_lr"
+        for name in ("correctness", "precision", "resources"):
+            spec = REPORT_SPECS[name]
+            tables[f"sim_{name}"] = load_optional_report(sim / spec.filename, spec)
+        real = LONGREAD_SPECS["real_resources"]
+        tables["ont_resources"] = load_optional_report(
+            root / "datasets" / "real_ont" / real.filename, real
+        )
+        tables["illumina_resources"] = load_optional_report(
+            root / "datasets" / "real_illumina" / real.filename, real
+        )
+        for name in ("pairs", "control"):
+            spec = LONGREAD_SPECS[name]
+            tables[name] = load_optional_report(
+                root / "concordance" / spec.filename, spec
+            )
+    baseline = locations.short_baseline
+    if baseline is not None:
+        for name in ("correctness", "precision", "resources"):
+            spec = REPORT_SPECS[name]
+            tables[f"short_{name}"] = load_optional_report(baseline / spec.filename, spec)
+    return LongReadBundle(
+        report_root=root,
+        short_baseline=baseline,
+        short_baseline_caller=locations.short_baseline_caller,
+        **tables,
+    )
