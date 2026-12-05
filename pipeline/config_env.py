@@ -26,6 +26,12 @@ ADAPTER_ENV_MAP: dict[str, dict[str, str]] = {
         "require_both_junctions": "RT3_REQUIRE_BOTH_JUNCTIONS",
         "replay_manifest": "RT3_REPLAY_MANIFEST",
     },
+    "relocate3-longread": {
+        "repo": "RT3_REPO",
+        "consensus_engine": "RT3_CONSENSUS_ENGINE",
+        "min_depth": "RT3_MIN_DEPTH",
+        "family_map": "RT3_FAMILY_MAP",
+    },
     "relocate2": {
         "aligner": "RT2_ALIGNER",
         "size": "RT2_SIZE",
@@ -42,7 +48,13 @@ def _sq(value) -> str:
     return "'" + str(value).replace("'", "'\\''") + "'"
 
 
+# Keys whose key-derived label reads badly (mirrored in dashboard/data/loaders.py).
+CALLER_LABELS = {"relocate3-longread": "RelocaTE3 long-read"}
+
+
 def pretty_caller(key: str) -> str:
+    if key in CALLER_LABELS:
+        return CALLER_LABELS[key]
     m = re.match(r"^relocate3-([^-]+)-(.+)$", key)
     if m:
         return f"RelocaTE3-{m.group(1)}/{m.group(2)}"

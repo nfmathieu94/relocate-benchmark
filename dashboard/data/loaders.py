@@ -10,13 +10,20 @@ import pandas as pd
 from .validation import REPORT_SPECS, ReportSpec, ReportValidationError, validate_report
 
 
+# Keys whose key-derived label reads badly (mirrors pipeline/config_env.py).
+CALLER_LABELS = {"relocate3-longread": "RelocaTE3 long-read"}
+
+
 def pretty_caller(key: str) -> str:
     """Display label for a caller key.
 
     ``relocate3-<te>-<genome>`` -> ``RelocaTE3-<te>/<genome>``; ``relocate2`` ->
-    ``RelocaTE2``. Mirrors ``pipeline/config_env.py::pretty_caller`` and the R
-    ``pretty_caller`` so the dashboard, PDF, and figures agree.
+    ``RelocaTE2``; keys in ``CALLER_LABELS`` take their explicit label. Mirrors
+    ``pipeline/config_env.py::pretty_caller`` and the R ``pretty_caller`` so the
+    dashboard, PDF, and figures agree.
     """
+    if key in CALLER_LABELS:
+        return CALLER_LABELS[key]
     m = re.match(r"^relocate3-([^-]+)-(.+)$", key)
     if m:
         return f"RelocaTE3-{m.group(1)}/{m.group(2)}"

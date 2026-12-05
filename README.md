@@ -76,7 +76,7 @@ add-a-caller recipe and how to bump the RelocaTE3 pin.
 ```
 relocate-benchmark/
 ├── config/     benchmark.toml — dataset paths, caller registry, scoring params
-├── callers/    per-caller adapters: relocate2/, relocate3/ {env.sh, run.sh, normalize.py}
+├── callers/    per-caller adapters: relocate2/, relocate3/, relocate3-longread/ {env.sh, run.sh, normalize.py}
 ├── scoring/    export_truth, score_calls, combine_reports, compare_callers, parse_time_v, make_report.R
 ├── pipeline/   submit_benchmark.sh, run_benchmark_array.sh, aggregate.sh, update_relocate3.sh, config_env.py
 ├── lib/        config.py (TOML), panel.py (manifest normalization), calls.py (schema)
@@ -228,10 +228,14 @@ No scoring changes are required. To add caller `<name>`:
    caller, and produces `<OUTDIR>/calls.normalized.tsv` via its `normalize.py`
    using `lib/calls.py` (common schema:
    `chrom position te_family tsd strand status caller sample`).
+   Long-read datasets (`read_type = "long"`) export `READS` (one FASTQ) and
+   `READ_TYPE` (`ont`/`ont-hq`/`hifi`/`clr`) instead of `R1`/`R2`; see
+   `callers/relocate3-longread/` (`relocaTE3 run-all --read-type`).
 2. Register it under `[callers.<name>]` in `config/benchmark.toml` with
    `enabled = true`.
-3. If it needs extra env vars, extend `CALLER_ENV_MAP` in
-   `pipeline/config_env.py`.
+3. If it needs extra env vars, extend `ADAPTER_ENV_MAP` in
+   `pipeline/config_env.py` and list each new variable in `CALLER_VARIABLES`
+   in `pipeline/run_benchmark_array.sh` (`tests/test_config_env.py` checks).
 
 ## Testing
 
