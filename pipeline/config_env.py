@@ -154,8 +154,8 @@ def dataset_settings(cfg: dict, name: str) -> dict:
     return {"read_type": read_type, "truth": truth, "callers": callers}
 
 
-def _manifest_rows(panel_root: Path) -> list[dict]:
-    return read_panel_manifest(panel_root)
+def _manifest_rows(panel_root: Path, read_type: str = "short") -> list[dict]:
+    return read_panel_manifest(panel_root, read_type=read_type)
 
 
 def _globals(cfg: dict) -> str:
@@ -208,6 +208,7 @@ def _dataset_env(cfg: dict, name: str) -> str:
         f"DATASET_WORK_ROOT={_sq(Path(work_root) / name)}",
         f"DATASET_REPORT_ROOT={_sq(Path(report_root) / 'datasets' / name)}",
         f"DATASET_TRUTH_ROOT={_sq(Path(truth_root) / name)}",
+        f"DATASET_READ_TYPE={_sq(dataset_settings(cfg, name)['read_type'])}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -264,23 +265,39 @@ def _task_records(cfg: dict, dataset_selection: str | None = None) -> list[dict]
     tables = _dataset_tables(cfg)
     for dataset in _select_datasets(cfg, dataset_selection):
         panel_root = Path(tables[dataset]["panel_root"])
-        callers = dataset_settings(cfg, dataset)["callers"]
-        rows = _manifest_rows(panel_root)
-        for caller in callers:
+        settings = dataset_settings(cfg, dataset)
+        rows = _manifest_rows(panel_root, settings["read_type"])
+        for caller in settings["callers"]:
             for row in rows:
-                records.append(
-                    {
-                        "dataset": dataset,
-                        "caller": caller,
-                        "sample": row["sample"],
-                        "coverage": row["coverage"],
-                        "replicate": row["replicate"],
-                        "divergence": row.get("divergence_percent", ""),
-                        "r1": str(panel_path(panel_root, row["r1"])),
-                        "r2": str(panel_path(panel_root, row["r2"])),
-                    }
-                )
+                record = {
+                    "dataset": dataset,
+                    "caller": caller,
+                    "sample": row["sample"],
+                    "coverage": row["coverage"],
+                    "replicate": row["replicate"],
+                    "divergence": row.get("divergence_percent", ""),
+                }
+                if "reads" in row:
+                    record["r1"] = str(panel_path(panel_root, row["reads"]))
+                    record["r2"] = LONG_READ_R2
+                    record["read_type"] = row["read_type"]
+                else:
+                    record["r1"] = str(panel_path(panel_root, row["r1"]))
+                    record["r2"] = str(panel_path(panel_root, row["r2"]))
+                records.append(record)
     return records
+
+
+# Task line format (one tab-separated line per array task, read by
+# run_benchmark_array.sh and submit_benchmark.sh):
+#   short: dataset caller sample coverage replicate r1 r2
+#   long : dataset caller sample coverage replicate reads - read_type
+# Short lines are unchanged (7 fields, no trailing field). A long line keeps
+# the same first 7 columns with the single FASTQ in the r1 slot and a literal
+# "-" in the r2 slot (bash `read` collapses empty tab-separated fields, so the
+# slot cannot be left empty), then appends the resolved per-row read type
+# (ont/ont-hq/hifi/clr). An 8th field present <=> long-read task.
+LONG_READ_R2 = "-"
 
 
 def _tasks(cfg: dict, selection: str | None) -> str:
@@ -289,10 +306,13 @@ def _tasks(cfg: dict, selection: str | None) -> str:
         if "datasets" in cfg
         else ("caller", "sample", "coverage", "replicate", "r1", "r2")
     )
-    return "".join(
-        "\t".join(record[field] for field in fields) + "\n"
-        for record in _task_records(cfg, selection)
-    )
+    lines = []
+    for record in _task_records(cfg, selection):
+        values = [record[field] for field in fields]
+        if "read_type" in record:
+            values.append(record["read_type"])
+        lines.append("\t".join(values) + "\n")
+    return "".join(lines)
 
 
 def _parse_filter(value: str | None) -> set[str] | None:

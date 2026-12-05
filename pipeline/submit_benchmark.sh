@@ -163,6 +163,7 @@ while IFS=$'\t' read -r dataset label panel_root; do
     "${PY[@]}" scoring/export_truth.py \
       --panel-root "$PANEL_ROOT" \
       --outdir "$DATASET_TRUTH_ROOT" \
+      --read-type "$DATASET_READ_TYPE" \
       "${truth_args[@]}"
   fi
 done <<< "$DATASET_ROWS"
@@ -193,24 +194,35 @@ mkdir -p logs
 
 # Fail before sbatch if a manifest points to absent inputs or a .gz path is not
 # actually gzip data. This reads only the two-byte magic, not each large FASTQ.
-declare -A VALIDATED_READS=()
-while IFS=$'\t' read -r _dataset _caller _sample _coverage _replicate r1 r2; do
-  for read_path in "$r1" "$r2"; do
-    [[ -z "${VALIDATED_READS[$read_path]+x}" ]] || continue
-    [[ -s "$read_path" ]] || {
-      echo "ERROR: FASTQ input missing or empty: $read_path" >&2
-      exit 1
-    }
-    if [[ "$read_path" == *.gz ]]; then
-      magic="$(od -An -tx1 -N2 "$read_path" | tr -d '[:space:]')"
-      [[ "$magic" == "1f8b" ]] || {
-        echo "ERROR: .gz FASTQ does not have gzip magic bytes: $read_path" >&2
+# Task lines (format: LONG_READ_R2 in pipeline/config_env.py) on stdin; a long
+# line has an 8th read-type field and one FASTQ in the r1 slot (r2 is "-").
+# Records each checked path in the caller-declared VALIDATED_READS.
+validate_task_reads() {
+  local _dataset _caller _sample _coverage _replicate r1 r2 read_type read_path magic
+  local -a read_paths
+  while IFS=$'\t' read -r _dataset _caller _sample _coverage _replicate r1 r2 read_type; do
+    read_paths=("$r1")
+    [[ -n "$read_type" ]] || read_paths+=("$r2")
+    for read_path in "${read_paths[@]}"; do
+      [[ -z "${VALIDATED_READS[$read_path]+x}" ]] || continue
+      [[ -s "$read_path" ]] || {
+        echo "ERROR: FASTQ input missing or empty: $read_path" >&2
         exit 1
       }
-    fi
-    VALIDATED_READS["$read_path"]=1
+      if [[ "$read_path" == *.gz ]]; then
+        magic="$(od -An -tx1 -N2 "$read_path" | tr -d '[:space:]')"
+        [[ "$magic" == "1f8b" ]] || {
+          echo "ERROR: .gz FASTQ does not have gzip magic bytes: $read_path" >&2
+          exit 1
+        }
+      fi
+      VALIDATED_READS["$read_path"]=1
+    done
   done
-done < <(
+}
+
+declare -A VALIDATED_READS=()
+validate_task_reads < <(
   "${PY[@]}" pipeline/config_env.py --config "$CONFIG" \
     --dataset "$DATASET_SELECTION" tasks
 )

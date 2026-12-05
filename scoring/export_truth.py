@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lib.panel import panel_path, read_panel_manifest
+from lib.panel import PANEL_READ_TYPES, panel_path, read_panel_manifest
 
 _BED_COLUMNS = (
     "event_id", "te_family", "tsd", "strand",
@@ -32,6 +32,10 @@ def main(argv=None) -> int:
     ap.add_argument("--panel-root", required=True, type=Path)
     ap.add_argument("--outdir", required=True, type=Path)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument(
+        "--read-type", default="short", choices=PANEL_READ_TYPES,
+        help="dataset read type; decides manifest columns and sample ids",
+    )
     args = ap.parse_args(argv)
 
     manifest_path = args.panel_root / "panel_manifest.tsv"
@@ -45,7 +49,7 @@ def main(argv=None) -> int:
     # rebuilding the exported truth contract.
     (args.outdir / ".complete").unlink(missing_ok=True)
 
-    manifest = read_panel_manifest(args.panel_root)
+    manifest = read_panel_manifest(args.panel_root, read_type=args.read_type)
     truth_by_path: dict[Path, tuple[list[str], list[dict[str, str]]]] = {}
     for row in manifest:
         truth_path = panel_path(args.panel_root, row["truth_tsv"])

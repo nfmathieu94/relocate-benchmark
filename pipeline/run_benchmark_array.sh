@@ -44,7 +44,30 @@ if [[ -z "$LINE" ]]; then
   echo "ERROR: no task for array index $TASK_ID" >&2
   exit 1
 fi
-IFS=$'\t' read -r DATASET CALLER SAMPLE COVERAGE REPLICATE R1 R2 <<< "$LINE"
+# Task line format (see LONG_READ_R2 in pipeline/config_env.py):
+#   short: dataset caller sample coverage replicate r1 r2
+#   long : dataset caller sample coverage replicate reads - read_type
+# TASK_READ_TYPE is empty for short tasks and the per-row long read type
+# (ont/ont-hq/hifi/clr) otherwise; in that case R1 holds the single FASTQ.
+parse_task_line() {
+  IFS=$'\t' read -r DATASET CALLER SAMPLE COVERAGE REPLICATE R1 R2 TASK_READ_TYPE <<< "$1"
+}
+
+# Short tasks export R1/R2. Long tasks export READS/READ_TYPE and leave R1/R2
+# unset, so an adapter cannot mistake one file for a pair. Called after the
+# CALLER_VARIABLES clearing below, which also clears READS/READ_TYPE.
+export_task_reads() {
+  if [[ -n "$TASK_READ_TYPE" ]]; then
+    READS="$R1"
+    READ_TYPE="$TASK_READ_TYPE"
+    unset R1 R2
+    export READS READ_TYPE
+  else
+    export R1 R2
+  fi
+}
+
+parse_task_line "$LINE"
 eval "$("$PY" pipeline/config_env.py --config "$CONFIG" dataset-env "$DATASET")"
 THREADS="${SLURM_CPUS_PER_TASK:-$THREADS}"
 
@@ -52,8 +75,13 @@ echo "  task_id   : $TASK_ID"
 echo "  dataset   : $DATASET ($DATASET_LABEL)"
 echo "  caller    : $CALLER"
 echo "  sample    : $SAMPLE (cov=$COVERAGE rep=$REPLICATE)"
-echo "  R1        : $R1"
-echo "  R2        : $R2"
+if [[ -n "$TASK_READ_TYPE" ]]; then
+  echo "  reads     : $R1"
+  echo "  read_type : $TASK_READ_TYPE"
+else
+  echo "  R1        : $R1"
+  echo "  R2        : $R2"
+fi
 echo "  threads   : $THREADS"
 
 SAMPLE_TRUTH="$DATASET_TRUTH_ROOT/per_sample/${SAMPLE}.tsv"
@@ -68,7 +96,7 @@ REPORT_DIR="$DATASET_REPORT_ROOT/per_sample/$CALLER/$SAMPLE"
 RES_DIR="$DATASET_REPORT_ROOT/resources/$CALLER"
 mkdir -p "$RES_DIR" logs
 
-export DATASET SAMPLE R1 R2 OUTDIR THREADS
+export DATASET SAMPLE OUTDIR THREADS
 export REFERENCE TE_LIBRARY REPEATMASKER TE_NAME
 
 # Allowlist of caller-env variables. A caller key added to ADAPTER_ENV_MAP in
@@ -81,11 +109,14 @@ export REFERENCE TE_LIBRARY REPEATMASKER TE_NAME
 # does not set it. Adapter-internal knobs not set through config (RT3_MIN_MATCH,
 # RT3_MIN_TRIMMED, RT3_MISMATCH, RT3_MIN_MAPQ, ...) are NOT cleared and still
 # pass through from the submitting shell. RT3_REPO_OVERRIDE is deliberately NOT
-# listed: config_env.py reads it.
+# listed: config_env.py reads it. READS and READ_TYPE are not caller-env
+# variables; they are listed so a stray value from the submitting shell never
+# reaches a short-read task. export_task_reads sets them afterwards.
 CALLER_VARIABLES=(RT3_REPO TSD_PATTERN RT3_TE_ALIGNER RT3_GENOME_ALIGNER
                   RT3_REQUIRE_BOTH_JUNCTIONS RT3_REPLAY_MANIFEST
                   RT2_ALIGNER RT2_SIZE RT2_MISMATCH
-                  FROZEN_SOURCE_ROOT FROZEN_SOURCE_CALLER)
+                  FROZEN_SOURCE_ROOT FROZEN_SOURCE_CALLER
+                  READS READ_TYPE)
 unset "${CALLER_VARIABLES[@]}"
 eval "$("$PY" pipeline/config_env.py --config "$CONFIG" caller-env "$CALLER")"
 for variable in "${CALLER_VARIABLES[@]}"; do
@@ -93,6 +124,7 @@ for variable in "${CALLER_VARIABLES[@]}"; do
     export "${variable?}"
   fi
 done
+export_task_reads
 ADAPTER="$("$PY" pipeline/config_env.py --config "$CONFIG" adapter "$CALLER")"
 export ADAPTER_DIR="$ADAPTER"
 
