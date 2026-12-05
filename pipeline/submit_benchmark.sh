@@ -107,6 +107,43 @@ fi
 eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" globals)"
 echo "[$(date)] submit_benchmark: config=$CONFIG datasets=$DATASET_SELECTION"
 
+# Prebuilt reference indexes a dataset of read type $2 needs, one path per
+# line. Short reads: samtools faidx, minimap2 and bwa. Long reads align with
+# minimap2 only, so they need no bwa index.
+required_reference_indexes() {
+  local reference="$1" read_type="$2" suffix
+  local -a suffixes=(.fai .mmi)
+  if [[ "$read_type" == short ]]; then
+    suffixes+=(.amb .ann .bwt .pac .sa)
+  fi
+  for suffix in "${suffixes[@]}"; do
+    printf '%s%s\n' "$reference" "$suffix"
+  done
+}
+
+# Export the current dataset's truth (globals from dataset-env) unless it is
+# already complete. A truth = false dataset has no truth to export: its tasks
+# run, normalize and measure resources but are never scored.
+export_dataset_truth() {
+  if [[ "$DATASET_TRUTH" != 1 ]]; then
+    echo "[$(date)] truth = false: no truth export: $dataset"
+    return 0
+  fi
+  if [[ -f "$DATASET_TRUTH_ROOT/.complete" &&
+        -d "$DATASET_TRUTH_ROOT/per_sample" ]]; then
+    echo "[$(date)] truth already exported: $dataset"
+  else
+    echo "[$(date)] exporting truth: $dataset ($label)"
+    local -a truth_args=()
+    [[ ! -e "$DATASET_TRUTH_ROOT" ]] || truth_args+=(--force)
+    "${PY[@]}" scoring/export_truth.py \
+      --panel-root "$PANEL_ROOT" \
+      --outdir "$DATASET_TRUTH_ROOT" \
+      --read-type "$DATASET_READ_TYPE" \
+      "${truth_args[@]}"
+  fi
+}
+
 # Export truth independently and prepare deterministic cached caller inputs.
 while IFS=$'\t' read -r dataset label panel_root; do
   [[ -n "$dataset" ]] || continue
@@ -114,16 +151,13 @@ while IFS=$'\t' read -r dataset label panel_root; do
   for input in "$PANEL_ROOT/panel_manifest.tsv" "$REFERENCE" "$TE_LIBRARY_SOURCE"; do
     [[ -s "$input" ]] || { echo "ERROR: required input missing or empty: $input" >&2; exit 1; }
   done
-  for reference_index in \
-    "${REFERENCE}.fai" "${REFERENCE}.mmi" \
-    "${REFERENCE}.amb" "${REFERENCE}.ann" "${REFERENCE}.bwt" \
-    "${REFERENCE}.pac" "${REFERENCE}.sa"; do
+  while IFS= read -r reference_index; do
     [[ -s "$reference_index" ]] || {
       echo "ERROR: required prebuilt reference index missing: $reference_index" >&2
       echo "       Build reference indexes through an HPC job before submission." >&2
       exit 1
     }
-  done
+  done < <(required_reference_indexes "$REFERENCE" "$DATASET_READ_TYPE")
   mkdir -p "$(dirname "$TE_LIBRARY")"
   if [[ -s "$TE_LIBRARY" ]] && cmp -s "$TE_LIBRARY_SOURCE" "$TE_LIBRARY"; then
     echo "[$(date)] staged TE library is current: $dataset"
@@ -153,19 +187,7 @@ while IFS=$'\t' read -r dataset label panel_root; do
     echo "ERROR: reference-TE annotation missing or empty: $REPEATMASKER" >&2
     exit 1
   }
-  if [[ -f "$DATASET_TRUTH_ROOT/.complete" &&
-        -d "$DATASET_TRUTH_ROOT/per_sample" ]]; then
-    echo "[$(date)] truth already exported: $dataset"
-  else
-    echo "[$(date)] exporting truth: $dataset ($label)"
-    truth_args=()
-    [[ ! -e "$DATASET_TRUTH_ROOT" ]] || truth_args+=(--force)
-    "${PY[@]}" scoring/export_truth.py \
-      --panel-root "$PANEL_ROOT" \
-      --outdir "$DATASET_TRUTH_ROOT" \
-      --read-type "$DATASET_READ_TYPE" \
-      "${truth_args[@]}"
-  fi
+  export_dataset_truth
 done <<< "$DATASET_ROWS"
 
 IDX_ARGS=()
@@ -249,6 +271,8 @@ te_aligners_needing_index() {
   done | sort -u
 }
 
+# Only callers paired with a selected dataset (its `callers` list) need a TE
+# index; a profile without per-dataset lists gives every enabled caller.
 TE_ALIGNERS=()
 while IFS= read -r caller; do
   [[ -n "$caller" ]] || continue
@@ -256,7 +280,7 @@ while IFS= read -r caller; do
   caller_env="$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" caller-env "$caller")"
   aligner="$(sed -n 's/^RT3_TE_ALIGNER=//p' <<< "$caller_env" | tr -d "'")"
   [[ -z "$aligner" ]] || TE_ALIGNERS+=("$aligner")
-done < <("${PY[@]}" pipeline/config_env.py --config "$CONFIG" callers)
+done < <("${PY[@]}" pipeline/config_env.py --config "$CONFIG" --dataset "$DATASET_SELECTION" callers)
 
 INDEX_ALIGNERS=()
 if ((${#TE_ALIGNERS[@]})); then

@@ -200,6 +200,7 @@ def _dataset_env(cfg: dict, name: str) -> str:
     report_root = run.get("report_root", "reports")
     truth_root = run.get("truth_root", "truth")
     staged_te_library = str(Path("cache") / "te_libraries" / name / "library.fa")
+    settings = dataset_settings(cfg, name)
     lines = [
         f"DATASET={_sq(name)}",
         f"DATASET_LABEL={_sq(ds.get('label', name))}",
@@ -213,7 +214,10 @@ def _dataset_env(cfg: dict, name: str) -> str:
         f"DATASET_WORK_ROOT={_sq(Path(work_root) / name)}",
         f"DATASET_REPORT_ROOT={_sq(Path(report_root) / 'datasets' / name)}",
         f"DATASET_TRUTH_ROOT={_sq(Path(truth_root) / name)}",
-        f"DATASET_READ_TYPE={_sq(dataset_settings(cfg, name)['read_type'])}",
+        f"DATASET_READ_TYPE={_sq(settings['read_type'])}",
+        # 1 = score against exported truth; 0 = truth = false (run, normalize
+        # and measure resources only; no truth export, no scoring).
+        f"DATASET_TRUTH={_sq(1 if settings['truth'] else 0)}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -227,8 +231,26 @@ def _datasets(cfg: dict, selection: str | None) -> str:
     return "".join(row + "\n" for row in rows)
 
 
-def _callers(cfg: dict) -> str:
-    return "".join(f"{name}\n" for name in _enabled_callers(cfg))
+def _selected_callers(cfg: dict, selection: str | None) -> list[str]:
+    """Enabled callers, restricted to those paired with a selected dataset.
+
+    Without a selection this is every enabled caller (the historical output).
+    With one, it is the union of the selected datasets' ``callers`` lists, so
+    a caller no selected dataset runs gets no inputs prepared for it. A
+    dataset without a ``callers`` key pairs with every enabled caller, so
+    existing profiles give the same list either way.
+    """
+    enabled = _enabled_callers(cfg)
+    if selection is None:
+        return enabled
+    used: set[str] = set()
+    for dataset in _select_datasets(cfg, selection):
+        used.update(dataset_settings(cfg, dataset)["callers"])
+    return [name for name in enabled if name in used]
+
+
+def _callers(cfg: dict, selection: str | None = None) -> str:
+    return "".join(f"{name}\n" for name in _selected_callers(cfg, selection))
 
 
 def _adapter_key(table: dict) -> str:
@@ -256,11 +278,11 @@ def _adapter(cfg: dict, name: str) -> str:
     return (table.get("adapter") or f"callers/{name}") + "\n"
 
 
-def _labels(cfg: dict) -> str:
+def _labels(cfg: dict, selection: str | None = None) -> str:
     callers = cfg.get("callers", {})
     rows = [
         f"{name}\t{callers.get(name, {}).get('label') or pretty_caller(name)}"
-        for name in _enabled_callers(cfg)
+        for name in _selected_callers(cfg, selection)
     ]
     return "\n".join(rows) + "\n" if rows else ""
 
@@ -381,7 +403,7 @@ def run(argv=None) -> str:
             parser.error("dataset-env requires a dataset name")
         return _dataset_env(cfg, args.name)
     if args.mode == "callers":
-        return _callers(cfg)
+        return _callers(cfg, args.dataset)
     if args.mode == "caller-env":
         if not args.name:
             parser.error("caller-env requires a caller name")
@@ -391,7 +413,7 @@ def run(argv=None) -> str:
             parser.error("adapter requires a caller name")
         return _adapter(cfg, args.name)
     if args.mode == "labels":
-        return _labels(cfg)
+        return _labels(cfg, args.dataset)
     if args.mode == "tasks":
         return _tasks(cfg, args.dataset)
     if args.mode == "count":

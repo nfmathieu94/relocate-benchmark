@@ -21,6 +21,12 @@ dataset report directories. Each selected dataset directory contains:
 - `head_to_head.tsv` — N-caller recall and status-accuracy comparisons.
 - `resources.tsv` — GNU `time -v` runtime and memory measurements.
 
+`datasets.tsv` may carry a `truth` column (`true`/`false`, written by
+`pipeline/aggregate.sh`). A `truth = false` dataset (real reads, never scored)
+has only `resources.tsv`, `calls.tsv` (every normalized call) and
+`samples.tsv`; the scored pages skip it. A manifest without the column is
+read as all-truth.
+
 The application validates required columns, numeric fields, empty files, and
 expected unique keys before rendering. It reports malformed inputs without
 silently changing them.

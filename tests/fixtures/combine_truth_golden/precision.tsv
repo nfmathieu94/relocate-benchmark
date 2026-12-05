@@ -1,0 +1,5 @@
+caller	sample	coverage	replicate	total_calls	matched_calls	precision
+rA	s5_r1	5	1	20	16	0.8
+rA	s15_r2	15	2	20	16	0.8
+rB	s5_r1	5	1	20	16	0.8
+rB	s15_r2	15	2	20	16	0.8

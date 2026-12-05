@@ -24,16 +24,36 @@ fi
 eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" globals)"
 mkdir -p logs "$REPORT_ROOT/datasets"
 
-DATASET_ROWS="$(
-  "${PY[@]}" pipeline/config_env.py --config "$CONFIG" \
-    --dataset "$DATASET_SELECTION" datasets
-)"
+# Render the PDF report for one dataset: make_pdf_report <report_dir> <pdf>.
+make_pdf_report() {
+  local report_dir="$1" pdf="$2"
+  [[ -f scoring/make_report.R ]] || return 0
+  if command -v pixi >/dev/null 2>&1 && [[ -f env/benchmark/pixi.toml ]]; then
+    RUN_R=(pixi run --manifest-path env/benchmark/pixi.toml Rscript)
+  else
+    command -v module >/dev/null 2>&1 && { module load R || true; }
+    RUN_R=(Rscript)
+  fi
+  if ! "${RUN_R[@]}" scoring/make_report.R "$report_dir" "$pdf"; then
+    echo "WARN: PDF report failed for dataset $dataset" >&2
+  fi
+}
 
-while IFS=$'\t' read -r dataset label panel_root; do
-  [[ -n "$dataset" ]] || continue
-  eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")"
+# Aggregate the current dataset (globals from dataset-env). A truth dataset
+# gets correctness/precision/resources, head-to-head and the PDF report. A
+# truth = false dataset has nothing to score against: it gets only the
+# combined resources.tsv, calls.tsv (every normalized call) and samples.tsv.
+aggregate_dataset() {
   echo "[$(date)] aggregating dataset: $dataset ($label)"
   mkdir -p "$DATASET_REPORT_ROOT"
+  if [[ "$DATASET_TRUTH" != 1 ]]; then
+    "${PY[@]}" scoring/combine_reports.py \
+      --report-root "$DATASET_REPORT_ROOT" \
+      --no-truth \
+      --panel-root "$PANEL_ROOT" \
+      --read-type "$DATASET_READ_TYPE"
+    return 0
+  fi
 
   "${PY[@]}" scoring/combine_reports.py \
     --report-root "$DATASET_REPORT_ROOT" \
@@ -43,31 +63,46 @@ while IFS=$'\t' read -r dataset label panel_root; do
     --correctness "$DATASET_REPORT_ROOT/correctness.tsv" \
     --outdir "$DATASET_REPORT_ROOT"
 
-  pdf="$DATASET_REPORT_ROOT/benchmark_report.pdf"
-  if [[ -f scoring/make_report.R ]]; then
-    if command -v pixi >/dev/null 2>&1 && [[ -f env/benchmark/pixi.toml ]]; then
-      RUN_R=(pixi run --manifest-path env/benchmark/pixi.toml Rscript)
-    else
-      command -v module >/dev/null 2>&1 && { module load R || true; }
-      RUN_R=(Rscript)
+  make_pdf_report "$DATASET_REPORT_ROOT" "$DATASET_REPORT_ROOT/benchmark_report.pdf"
+}
+
+# Print the datasets.tsv row for <dataset> <label> <truth 1|0> when its report
+# is complete: a truth dataset needs all four scored tables, a truthless one
+# needs its combined resources.
+dataset_manifest_row() {
+  local dataset="$1" label="$2" truth="$3"
+  local report_dir="$REPORT_ROOT/datasets/$dataset"
+  if [[ "$truth" == 1 ]]; then
+    if [[ -s "$report_dir/correctness.tsv" && -s "$report_dir/precision.tsv" &&
+          -s "$report_dir/head_to_head.tsv" && -s "$report_dir/resources.tsv" ]]; then
+      printf '%s\t%s\tdatasets/%s\ttrue\n' "$dataset" "$label" "$dataset"
     fi
-    if ! "${RUN_R[@]}" scoring/make_report.R "$DATASET_REPORT_ROOT" "$pdf"; then
-      echo "WARN: PDF report failed for dataset $dataset" >&2
-    fi
+  elif [[ -s "$report_dir/resources.tsv" ]]; then
+    printf '%s\t%s\tdatasets/%s\tfalse\n' "$dataset" "$label" "$dataset"
   fi
+}
+
+DATASET_ROWS="$(
+  "${PY[@]}" pipeline/config_env.py --config "$CONFIG" \
+    --dataset "$DATASET_SELECTION" datasets
+)"
+
+while IFS=$'\t' read -r dataset label panel_root; do
+  [[ -n "$dataset" ]] || continue
+  eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")"
+  aggregate_dataset
 done <<< "$DATASET_ROWS"
 
 # Include every complete dataset report, not only the latest selection, so a
 # riceTElib-only refresh does not remove a prior mPing tab from the dashboard.
 manifest="$REPORT_ROOT/datasets.tsv"
 temporary="${manifest}.tmp.$$"
-printf 'dataset\tlabel\treport_dir\n' > "$temporary"
+# The truth column (true/false) lets the dashboard skip truthless datasets.
+printf 'dataset\tlabel\treport_dir\ttruth\n' > "$temporary"
 while IFS=$'\t' read -r dataset label panel_root; do
-  report_dir="$REPORT_ROOT/datasets/$dataset"
-  if [[ -s "$report_dir/correctness.tsv" && -s "$report_dir/precision.tsv" &&
-        -s "$report_dir/head_to_head.tsv" && -s "$report_dir/resources.tsv" ]]; then
-    printf '%s\t%s\tdatasets/%s\n' "$dataset" "$label" "$dataset" >> "$temporary"
-  fi
+  [[ -n "$dataset" ]] || continue
+  eval "$("${PY[@]}" pipeline/config_env.py --config "$CONFIG" dataset-env "$dataset")"
+  dataset_manifest_row "$dataset" "$label" "$DATASET_TRUTH" >> "$temporary"
 done < <("${PY[@]}" pipeline/config_env.py --config "$CONFIG" --dataset full datasets)
 mv -f "$temporary" "$manifest"
 

@@ -1,0 +1,9 @@
+caller	sample	coverage	replicate	biological_class	truth_events	detected_events	detection_recall
+rA	s5_r1	5	1	heterozygous	10	7	0.7
+rA	s5_r1	5	1	homozygous	10	9	0.9
+rA	s15_r2	15	2	heterozygous	10	7	0.7
+rA	s15_r2	15	2	homozygous	10	9	0.9
+rB	s5_r1	5	1	heterozygous	10	7	0.7
+rB	s5_r1	5	1	homozygous	10	9	0.9
+rB	s15_r2	15	2	heterozygous	10	7	0.7
+rB	s15_r2	15	2	homozygous	10	9	0.9

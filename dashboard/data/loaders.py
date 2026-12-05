@@ -115,6 +115,20 @@ def load_report_suite(report_dir: str | Path = "reports") -> BenchmarkSuite:
         raise ReportValidationError(manifest, ["table has no data rows"])
     if table["dataset"].duplicated().any():
         raise ReportValidationError(manifest, ["dataset keys are not unique"])
+    # Optional `truth` column (aggregate.sh): truth = false datasets have only
+    # resources and normalized calls, no correctness tables, so the scored
+    # pages skip them. A manifest without the column is all truth datasets.
+    if "truth" in table.columns:
+        bad = sorted(set(table["truth"]) - {"true", "false"})
+        if bad:
+            raise ReportValidationError(
+                manifest, [f"truth must be true or false, got: {', '.join(bad)}"]
+            )
+        table = table[table["truth"] == "true"]
+        if table.empty:
+            raise ReportValidationError(
+                manifest, ["no dataset with truth = true to display"]
+            )
     bundles = []
     root = report_dir.resolve()
     for row in table.to_dict("records"):

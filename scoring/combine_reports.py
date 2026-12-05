@@ -9,6 +9,15 @@ under ``<report-root>/resources/<caller>/<sample>.tsv`` and writes:
     <report-root>/precision.tsv   - all per-sample precision rows, joined with
         coverage/replicate from the panel manifest (samples.tsv)
     <report-root>/resources.tsv   - all resource rows (union of columns)
+
+With ``--no-truth`` (a ``truth = false`` dataset: real reads, never scored)
+it writes instead, leaving any correctness/precision tables untouched:
+    <report-root>/samples.tsv     - the normalized panel manifest (from
+        ``--panel-root``/``--read-type``; there is no exported truth dir)
+    <report-root>/resources.tsv   - as above, joined with samples.tsv
+    <report-root>/calls.tsv       - every normalized call, one row per call,
+        from ``per_sample/<caller>/<sample>/calls.normalized.tsv``, joined
+        with samples.tsv and sorted by caller, sample, chrom, position
 """
 from __future__ import annotations
 
@@ -17,6 +26,9 @@ import csv
 import glob
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.panel import PANEL_READ_TYPES, read_panel_manifest
 
 
 def _read_tsv(path):
@@ -212,18 +224,87 @@ def _combine_resources(report_root, samples_path, out_path):
         writer.writerows(rows)
 
 
+# Normalized-manifest fields that only describe the truth contract; a
+# truthless samples.tsv leaves them out.
+_TRUTH_ONLY_FIELDS = ("truth_tsv",)
+
+
+def _write_truthless_samples(panel_root, read_type, out_path):
+    manifest = read_panel_manifest(panel_root, read_type=read_type)
+    fields = []
+    for row in manifest:
+        for field in row:
+            if field not in fields and field not in _TRUTH_ONLY_FIELDS:
+                fields.append(field)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields, delimiter="\t", extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(manifest)
+
+
+def _combine_calls(report_root, samples_path, out_path):
+    meta = _load_sample_meta(samples_path)
+    paths = sorted(glob.glob(str(report_root / "per_sample" / "*" / "*" / "calls.normalized.tsv")))
+    rows = []
+    fields = []
+    for path in paths:
+        file_fields, file_rows = _read_tsv(path)
+        if not _belongs_to_caller_dir(path, file_rows, caller_parent=1):
+            continue
+        for f in file_fields:
+            if f not in fields:
+                fields.append(f)
+        rows.extend(file_rows)
+
+    fields = _join_sample_meta(rows, fields, meta)
+    rows.sort(key=lambda r: (
+        r.get("caller", ""),
+        r.get("sample", ""),
+        r.get("chrom", ""),
+        _int_or_inf(r.get("position")),
+    ))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if not fields:
+        print(f"WARNING: no normalized calls found under {report_root}/per_sample", file=sys.stderr)
+        out_path.write_text("")
+        return
+    with open(out_path, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields, delimiter="\t", extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--report-root", required=True, type=Path)
-    ap.add_argument("--samples", required=True, type=Path)
+    ap.add_argument("--samples", type=Path,
+                    help="exported truth samples.tsv (required unless --no-truth)")
     ap.add_argument("--out-correctness", type=Path)
     ap.add_argument("--out-precision", type=Path)
     ap.add_argument("--out-resources", type=Path)
+    ap.add_argument("--no-truth", action="store_true",
+                    help="truth = false dataset: write samples, resources and calls only")
+    ap.add_argument("--panel-root", type=Path, help="panel root (with --no-truth)")
+    ap.add_argument("--read-type", default="short", choices=PANEL_READ_TYPES,
+                    help="dataset read type (with --no-truth)")
     args = ap.parse_args(argv)
 
+    out_res = args.out_resources or (args.report_root / "resources.tsv")
+
+    if args.no_truth:
+        if args.panel_root is None:
+            ap.error("--no-truth requires --panel-root")
+        samples = args.report_root / "samples.tsv"
+        _write_truthless_samples(args.panel_root, args.read_type, samples)
+        _combine_resources(args.report_root, samples, out_res)
+        _combine_calls(args.report_root, samples, args.report_root / "calls.tsv")
+        return 0
+
+    if args.samples is None:
+        ap.error("--samples is required unless --no-truth")
     out_corr = args.out_correctness or (args.report_root / "correctness.tsv")
     out_prec = args.out_precision or (args.report_root / "precision.tsv")
-    out_res = args.out_resources or (args.report_root / "resources.tsv")
 
     _combine_correctness(args.report_root, args.samples, out_corr)
     _combine_precision(args.report_root, args.samples, out_prec)

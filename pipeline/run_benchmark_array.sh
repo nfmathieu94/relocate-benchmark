@@ -68,6 +68,47 @@ export_task_reads() {
   fi
 }
 
+# Sets SAMPLE_TRUTH. A truth dataset needs its exported per-sample truth; a
+# truth = false dataset (DATASET_TRUTH=0, from dataset-env) has none.
+require_sample_truth() {
+  if [[ "$DATASET_TRUTH" != 1 ]]; then
+    SAMPLE_TRUTH=""
+    echo "  truth     : none (truth = false; calls are not scored)"
+    return 0
+  fi
+  SAMPLE_TRUTH="$DATASET_TRUTH_ROOT/per_sample/${SAMPLE}.tsv"
+  if [[ ! -s "$SAMPLE_TRUTH" ]]; then
+    echo "ERROR: exported sample truth missing or empty: $SAMPLE_TRUTH" >&2
+    exit 1
+  fi
+  echo "  truth     : $SAMPLE_TRUTH"
+}
+
+# Truth dataset: score the normalized calls into REPORT_DIR, as always.
+# Truthless dataset: no scoring; copy the normalized calls into REPORT_DIR
+# (atomically) so the report root alone holds what combine_reports.py
+# --no-truth reads.
+score_or_publish_calls() {
+  if [[ "$DATASET_TRUTH" == 1 ]]; then
+    echo "[$(date)] scoring calls"
+    "$PY" scoring/score_calls.py \
+      --truth "$SAMPLE_TRUTH" \
+      --calls "$OUTDIR/calls.normalized.tsv" \
+      --sample "$SAMPLE" \
+      --caller "$CALLER" \
+      --window "$MATCH_WINDOW" \
+      --coordinate-policy "${SCORING_COORDINATE_POLICY:-legacy}" \
+      --outdir "$REPORT_DIR"
+  else
+    echo "[$(date)] truth = false: not scoring; publishing normalized calls"
+    mkdir -p "$REPORT_DIR"
+    local published="$REPORT_DIR/calls.normalized.tsv"
+    cp "$OUTDIR/calls.normalized.tsv" "${published}.tmp.$$"
+    mv -f "${published}.tmp.$$" "$published"
+    echo "  calls     : $published"
+  fi
+}
+
 parse_task_line "$LINE"
 eval "$("$PY" pipeline/config_env.py --config "$CONFIG" dataset-env "$DATASET")"
 THREADS="${SLURM_CPUS_PER_TASK:-$THREADS}"
@@ -85,12 +126,7 @@ else
 fi
 echo "  threads   : $THREADS"
 
-SAMPLE_TRUTH="$DATASET_TRUTH_ROOT/per_sample/${SAMPLE}.tsv"
-if [[ ! -s "$SAMPLE_TRUTH" ]]; then
-  echo "ERROR: exported sample truth missing or empty: $SAMPLE_TRUTH" >&2
-  exit 1
-fi
-echo "  truth     : $SAMPLE_TRUTH"
+require_sample_truth
 
 OUTDIR="$DATASET_WORK_ROOT/$CALLER/$SAMPLE"
 REPORT_DIR="$DATASET_REPORT_ROOT/per_sample/$CALLER/$SAMPLE"
@@ -140,15 +176,7 @@ echo "[$(date)] normalizing calls"
   --te-name "$TE_NAME" \
   --target ALL
 
-echo "[$(date)] scoring calls"
-"$PY" scoring/score_calls.py \
-  --truth "$SAMPLE_TRUTH" \
-  --calls "$OUTDIR/calls.normalized.tsv" \
-  --sample "$SAMPLE" \
-  --caller "$CALLER" \
-  --window "$MATCH_WINDOW" \
-  --coordinate-policy "${SCORING_COORDINATE_POLICY:-legacy}" \
-  --outdir "$REPORT_DIR"
+score_or_publish_calls
 
 echo "[$(date)] parsing resource usage"
 "$PY" scoring/parse_time_v.py \
