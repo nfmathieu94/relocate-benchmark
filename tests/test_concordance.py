@@ -203,20 +203,37 @@ class EndToEndTest(unittest.TestCase):
         d.mkdir()
         (d / "panel_manifest.tsv").write_text(text)
 
-    def _calls(self, dataset, caller, rows, samples_with_files):
+    def _calls(self, dataset, caller, rows, samples_with_files, combined=False):
+        """Publish per-sample calls.normalized.tsv files (the source of truth).
+
+        Only samples in ``samples_with_files`` are published; ``rows`` of other
+        samples go nowhere. ``combined`` also writes the aggregated calls.tsv
+        (which concordance must not depend on).
+        """
         root = self.report / "datasets" / dataset
         root.mkdir(parents=True, exist_ok=True)
-        with open(root / "calls.tsv", "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=CALL_FIELDS, delimiter="\t", lineterminator="\n")
-            w.writeheader()
-            for sample, chrom, pos, status in rows:
-                w.writerow({"chrom": chrom, "position": pos, "te_family": "mPing", "tsd": "TAA",
-                            "strand": "+", "status": status, "caller": caller,
-                            "sample": sample})
+
+        def row(sample, chrom, pos, status):
+            return {"chrom": chrom, "position": pos, "te_family": "mPing", "tsd": "TAA",
+                    "strand": "+", "status": status, "caller": caller, "sample": sample}
+
+        if combined:
+            with open(root / "calls.tsv", "w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=CALL_FIELDS, delimiter="\t",
+                                   lineterminator="\n")
+                w.writeheader()
+                for r in rows:
+                    w.writerow(row(*r))
         for s in samples_with_files:
             d = root / "per_sample" / caller / s
             d.mkdir(parents=True)
-            (d / "calls.normalized.tsv").write_text("\t".join(CALL_FIELDS) + "\n")
+            with open(d / "calls.normalized.tsv", "w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=CALL_FIELDS, delimiter="\t",
+                                   lineterminator="\n")
+                w.writeheader()
+                for r in rows:
+                    if r[0] == s:
+                        w.writerow(row(*r))
 
     def _r2(self, lib, rows):
         d = self.r2 / lib / "repeat" / "results"
@@ -374,12 +391,54 @@ control_lines   = ["NB"]
 
     def test_rows_of_other_callers_ignored(self):
         self._build()
-        with open(self.report / "datasets" / "real_ont" / "calls.tsv", "a") as fh:
-            fh.write("Chr9\t1\tmPing\tTAA\t+\thomozygous\tother\tNB\n")
+        other = self.report / "datasets" / "real_ont" / "per_sample" / "other" / "NB"
+        other.mkdir(parents=True)
+        (other / "calls.normalized.tsv").write_text(
+            "\t".join(CALL_FIELDS) + "\nChr9\t1\tmPing\tTAA\t+\thomozygous\tother\tNB\n")
         rc, err = self._run()
         self.assertEqual(rc, 0, err)
         control = _read(self.report / "concordance" / "control.tsv")
         self.assertEqual(control[0]["nonref_calls"], "0")
+
+    def test_reads_published_per_sample_calls_without_calls_tsv(self):
+        # Array tasks published per-sample calls but aggregation never ran:
+        # counts must come from the published files, not be zeros.
+        self._build()
+        for ds in ("real_ont", "real_illumina"):
+            self.assertFalse((self.report / "datasets" / ds / "calls.tsv").exists())
+        rc, err = self._run()
+        self.assertEqual(rc, 0, err)
+        pairs = _read(self.report / "concordance" / "pairs.tsv")
+        row = next(r for r in pairs if (r["set_a"], r["set_b"], r["window"])
+                   == ("long:HEG4", "short:HEG4_1", "10"))
+        self.assertEqual((row["n_a"], row["n_b"], row["shared"]), ("3", "2", "1"))
+        control = _read(self.report / "concordance" / "control.tsv")
+        self.assertEqual([(r["sample"], r["nonref_calls"]) for r in control],
+                         [("NB", "0"), ("NB_1", "1"), ("NB_1", "0")])
+
+    def test_stale_calls_tsv_is_ignored(self):
+        # calls.tsv from an earlier aggregation lacks HEG4's calls (and claims
+        # an unpublished A123 call): the published per-sample files win.
+        self._build()
+        stale = self.report / "datasets" / "real_ont" / "calls.tsv"
+        stale.write_text("\t".join(CALL_FIELDS) + "\n"
+                         "Chr1\t9\tmPing\tTAA\t+\thomozygous\trelocate3-longread\tA123\n")
+        rc, err = self._run()
+        self.assertEqual(rc, 0, err)
+        pairs = _read(self.report / "concordance" / "pairs.tsv")
+        heg4 = [r for r in pairs if r["set_a"] == "long:HEG4"]
+        self.assertTrue(heg4)
+        self.assertTrue(all(r["n_a"] == "3" for r in heg4))
+        self.assertFalse(any(r["set_a"] == "long:A123" for r in pairs))
+        self.assertRegex(err, r"WARNING.*A123")
+
+    def test_unpublished_sample_skipped_with_warning(self):
+        self._build()
+        rc, err = self._run()
+        self.assertEqual(rc, 0, err)
+        self.assertRegex(err, r"WARNING: real_ont: .*A123")
+        pairs = _read(self.report / "concordance" / "pairs.tsv")
+        self.assertFalse(any(r["set_a"] == "long:A123" for r in pairs))
 
     def test_configured_flag(self):
         self.assertEqual(concordance.main(["--config", str(self._config()), "--configured"]), 0)

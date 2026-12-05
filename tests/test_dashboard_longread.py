@@ -22,6 +22,7 @@ from dashboard.data.transforms import (
     lr_concordance_bars,
     lr_control_counts,
     lr_jaccard_ranges,
+    lr_lines_without_concordance,
     lr_real_resources,
     lr_sample_precision,
     lr_sample_recall,
@@ -93,6 +94,34 @@ class TestLongReadLocations(unittest.TestCase):
         self.assertEqual(short_tech_label(Path("tests/plain")), "Short-read R3 (baseline)")
         self.assertEqual(short_tech_label(None), "Short-read R3 (baseline)")
 
+    def test_real_lines_from_long_dataset_panel(self):
+        # Expected real lines = samples of [concordance].long_dataset's panel.
+        with tempfile.TemporaryDirectory() as tmp:
+            panel = Path(tmp) / "ont"
+            panel.mkdir()
+            (panel / "panel_manifest.tsv").write_text(
+                "sample\tcoverage\treplicate\treads\n"
+                "HEG4\t0\t1\tr/HEG4.fq.gz\nA123\t0\t1\tr/A123.fq.gz\n"
+                "NB\t0\t1\tr/NB.fq.gz\n"
+            )
+            cfg = Path(tmp) / "c.toml"
+            cfg.write_text(
+                f'[run]\nreport_root = "{tmp}/r"\n'
+                f'[datasets.ont_lines]\nread_type = "ont-hq"\npanel_root = "{panel}"\n'
+                '[concordance]\nlong_dataset = "ont_lines"\n'
+            )
+            self.assertEqual(longread_locations(cfg).real_lines, ("HEG4", "A123", "NB"))
+
+    def test_real_lines_empty_without_panel(self):
+        self.assertEqual(longread_locations(CONFIG).real_lines, ())
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "c.toml"
+            cfg.write_text(
+                '[datasets.real_ont]\npanel_root = "does/not/exist"\n'
+                '[concordance]\nlong_dataset = "real_ont"\n'
+            )
+            self.assertEqual(longread_locations(cfg).real_lines, ())
+
     def test_missing_config_is_none(self):
         self.assertIsNone(longread_locations(Path("does/not/exist.toml")))
 
@@ -158,6 +187,16 @@ class TestLongReadTransforms(unittest.TestCase):
     def setUpClass(cls):
         cls.bundle = load_longread_bundle(longread_locations(CONFIG))
         cls.caller = "relocate3-blat-bwaaln"
+
+    def test_lines_without_concordance(self):
+        # Fixture pairs cover HEG4 and NB; A123 has not run yet.
+        self.assertEqual(
+            lr_lines_without_concordance(self.bundle.pairs, ("HEG4", "A123", "NB", "EG4")),
+            ["A123", "EG4"],
+        )
+        self.assertEqual(lr_lines_without_concordance(self.bundle.pairs, ("HEG4", "NB")), [])
+        self.assertEqual(lr_lines_without_concordance(self.bundle.pairs, ()), [])
+        self.assertEqual(lr_lines_without_concordance(None, ("HEG4",)), ["HEG4"])
 
     def _tech(self, kind):
         b = self.bundle

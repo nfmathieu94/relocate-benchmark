@@ -1,5 +1,6 @@
 """Argument handling in pipeline/submit_benchmark.sh (no submission)."""
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -48,9 +49,34 @@ def guarded_env(root: Path, **extra) -> dict:
     return env
 
 
+def _function(name: str) -> str:
+    text = SUBMIT.read_text()
+    match = re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.S | re.M)
+    if match is None:
+        raise AssertionError(f"{name}() not defined in {SUBMIT}")
+    return match.group(0)
+
+
 class SubmitArgsTest(unittest.TestCase):
     def test_help_documents_rt3_repo(self):
         self.assertIn("--rt3-repo", submit("--help").stdout)
+
+    def test_help_dataset_list_is_config_driven(self):
+        out = submit("--help").stdout
+        line = next(l for l in out.splitlines() if l.strip().startswith("--dataset"))
+        self.assertIn("a dataset key from the config, or full", line.lower())
+        self.assertNotIn("mping", line)
+
+    def test_no_aggregate_hint_carries_config(self):
+        # The hint must reproduce the profile: without CONFIG, aggregate.sh
+        # would fall back to config/benchmark.toml.
+        script = (_function("print_aggregate_hint")
+                  + 'CONFIG=config/benchmark.longread.toml\n'
+                  + 'DATASET_SELECTION=real_ont\nprint_aggregate_hint\n')
+        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                             timeout=30, check=True).stdout
+        self.assertIn("sbatch --export=ALL,CONFIG=config/benchmark.longread.toml,"
+                      "DATASET_SELECTION=real_ont pipeline/aggregate.sh", out)
 
     def test_missing_repo_is_rejected_before_submission(self):
         result = submit("--rt3-repo", "/nonexistent/rt3")

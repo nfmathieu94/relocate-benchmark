@@ -2,8 +2,10 @@
 """Produce an N-caller-safe head-to-head comparison from combined correctness.
 
 Reads a combined ``correctness.tsv`` (as written by ``combine_reports.py``) and
-pivots it to one row per ``(coverage, replicate, biological_class,
-cellular_fraction[, TE taxonomy...])`` with, for each caller present,
+pivots it to one row per ``(coverage, replicate[, conditions...],
+biological_class, cellular_fraction[, TE taxonomy...])`` (conditions:
+dataset_id, divergence_percent, divergence_replicate, platform, each only when
+the table has values for it) with, for each caller present,
 ``<caller>_detection_recall`` and ``<caller>_status_accuracy_given_detected``
 columns, plus a recall delta column ``<callerA>_minus_<callerB>_recall`` for
 every unordered pair of callers.
@@ -27,6 +29,9 @@ _OPTIONAL_CONDITION_FIELDS = (
     "dataset_id",
     "divergence_percent",
     "divergence_replicate",
+    # Long-read tables mix platforms (ont-hq, hifi) at one coverage/replicate;
+    # short-read tables have no platform values, so their output is unchanged.
+    "platform",
 )
 _BIOLOGICAL_GROUP_FIELDS = (
     "biological_class",

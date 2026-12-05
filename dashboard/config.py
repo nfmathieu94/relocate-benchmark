@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import os
 import re
 import tomllib
@@ -54,6 +55,26 @@ class LongReadLocations:
     #: caller key -> commit taken from its pinned checkout name
     #: (``.../RelocaTE3-bench-<sha>``); callers without one are left out.
     caller_commits: dict[str, str] = field(default_factory=dict)
+    #: Real lines expected in the concordance tables: the sample column of
+    #: ``[concordance].long_dataset``'s panel manifest (a fixed long read type
+    #: keeps sample ids = lines); empty when the manifest is not readable.
+    real_lines: tuple[str, ...] = ()
+
+
+def _panel_samples(config: dict, dataset: str) -> tuple[str, ...]:
+    """Sample ids in ``dataset``'s ``panel_manifest.tsv``; ``()`` if unreadable."""
+    panel_root = config.get("datasets", {}).get(dataset, {}).get("panel_root")
+    if not panel_root:
+        return ()
+    manifest = Path(panel_root) / "panel_manifest.tsv"
+    try:
+        with manifest.open(newline="") as handle:
+            rows = csv.DictReader(handle, delimiter="\t")
+            return tuple(
+                row["sample"].strip() for row in rows if (row.get("sample") or "").strip()
+            )
+    except (OSError, KeyError, csv.Error):
+        return ()
 
 
 _COMMIT_SUFFIX = re.compile(r"(?:^|[-_])([0-9a-f]{7,40})$")
@@ -107,4 +128,7 @@ def longread_locations(config_path: str | Path) -> LongReadLocations | None:
             dashboard.get("short_baseline_caller", "relocate3-blat-bwaaln")
         ),
         caller_commits=commits,
+        real_lines=_panel_samples(
+            config, config.get("concordance", {}).get("long_dataset", "real_ont")
+        ),
     )

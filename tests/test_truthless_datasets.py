@@ -465,7 +465,16 @@ class CombineTruthlessTest(TmpCase):
         rows = _read(self._combine() / "samples.tsv")
         self.assertEqual([r["sample"] for r in rows], ["NB", "A123"])
         self.assertEqual({r["read_type"] for r in rows}, {"ont-hq"})
+        self.assertEqual({r["platform"] for r in rows}, {"ont-hq"})
         self.assertNotIn("truth_tsv", rows[0])
+
+    def test_fixed_long_tables_carry_platform(self):
+        # real_ont (read_type ont-hq) tables say their platform, as long-read
+        # simulated tables do.
+        report = self._combine()
+        for name in ("calls.tsv", "resources.tsv"):
+            with self.subTest(table=name):
+                self.assertEqual({r["platform"] for r in _read(report / name)}, {"ont-hq"})
 
     def test_resources_carry_read_type(self):
         rows = _read(self._combine() / "resources.tsv")
@@ -588,9 +597,9 @@ class CombineTruthlessEdgeTest(TmpCase):
                 self.assertEqual({(r["read_type"], r["platform"]) for r in rows},
                                  {("short", "illumina")})
 
-    def test_truthless_long_fixed_rows_keep_empty_platform(self):
-        # Only short-read truthless rows get a filled platform; a fixed long
-        # read type has no per-row platform column to invent.
+    def test_truthless_long_fixed_rows_platform_is_read_type(self):
+        # A fixed long read type is every row's platform (lib/panel.py), so
+        # real_ont tables carry platform=ont-hq like simulated long-read tables.
         report = self.tmp / "rep"
         _tsv(report / "resources" / "c1" / "NB.tsv", RES_HEADER,
              [["c1", "NB", "0", "1", "60", "1000"]])
@@ -599,7 +608,7 @@ class CombineTruthlessEdgeTest(TmpCase):
                       "--panel-root", str(panel), "--read-type", "ont-hq"])
         rows = _read(report / "samples.tsv")
         self.assertEqual({r["read_type"] for r in rows}, {"ont-hq"})
-        self.assertNotIn("platform", rows[0])
+        self.assertEqual({r["platform"] for r in rows}, {"ont-hq"})
 
 
 class CombineTruthOutputsUnchangedTest(TmpCase):

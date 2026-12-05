@@ -14,12 +14,13 @@ config's ``[concordance]`` section:
     windows         match windows in bp, e.g. [10, 100]
     control_lines   lines expected to carry ~0 non-reference calls (e.g. NB)
 
-Inputs are the combined ``<report_root>/datasets/<ds>/calls.tsv`` tables
-(scoring/combine_reports.py --no-truth) and the RelocaTE2 files, read in place.
-Sample lists come from each dataset's panel manifest. A sample counts as
-present when it has rows in calls.tsv or a ``per_sample/<caller>/<sample>/
-calls.normalized.tsv`` file (a zero-call run); otherwise it is skipped with a
-warning, as is a missing RelocaTE2 file. If no sample of either dataset is
+Inputs are each sample's published
+``<report_root>/datasets/<ds>/per_sample/<caller>/<sample>/calls.normalized.tsv``
+(written by the array task; the combined calls.tsv is not read, since it can
+be missing or stale until aggregation) and the RelocaTE2 files, read in place.
+Sample lists come from each dataset's panel manifest. A sample is present iff
+its published file exists (a header-only file is a zero-call run); otherwise
+it is skipped with a warning, as is a missing RelocaTE2 file. If no sample of either dataset is
 present, nothing is written (existing outputs are kept) and the exit is 0.
 
 Position convention: every caller's position is the first coordinate of the
@@ -161,28 +162,28 @@ def load_r2(path, library: str) -> list[dict]:
 
 
 def _load_dataset(cfg: dict, report_root: Path, dataset: str, caller: str):
-    """Return (ordered sample ids, {present sample: calls}) for ``caller``."""
+    """Return (ordered sample ids, {present sample: calls}) for ``caller``.
+
+    Calls are read from each sample's published
+    ``per_sample/<caller>/<sample>/calls.normalized.tsv`` (written by the array
+    task); a sample is present iff that file exists. The combined calls.tsv is
+    not read: it may be missing or stale between array tasks and aggregation.
+    """
     table = cfg["datasets"][dataset]
     manifest = read_panel_manifest(Path(table["panel_root"]),
                                    read_type=table.get("read_type", "short"))
     samples = [row["sample"] for row in manifest]
-    root = report_root / "datasets" / dataset
-    calls: dict[str, list[dict]] = {}
-    calls_tsv = root / "calls.tsv"
-    if calls_tsv.is_file() and calls_tsv.stat().st_size:
-        with open(calls_tsv, newline="") as fh:
-            for row in csv.DictReader(fh, delimiter="\t"):
-                if row.get("caller", caller) != caller:
-                    continue
-                calls.setdefault(row["sample"], []).append(_call(row))
-    else:
-        _warn(f"{dataset}: no combined calls at {calls_tsv}")
+    root = report_root / "datasets" / dataset / "per_sample" / caller
     present = {}
     for s in samples:
-        if s in calls or (root / "per_sample" / caller / s / "calls.normalized.tsv").is_file():
-            present[s] = calls.get(s, [])
-        else:
-            _warn(f"{dataset}: no calls for sample {s}; skipping its comparisons")
+        path = root / s / "calls.normalized.tsv"
+        if not path.is_file():
+            _warn(f"{dataset}: no published calls for sample {s} at {path}; "
+                  "skipping its comparisons")
+            continue
+        with open(path, newline="") as fh:
+            present[s] = [_call(row) for row in csv.DictReader(fh, delimiter="\t")
+                          if row.get("caller", caller) == caller]
     return samples, present
 
 

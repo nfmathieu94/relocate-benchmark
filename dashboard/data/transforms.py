@@ -577,6 +577,18 @@ def lr_control_counts(control: pd.DataFrame) -> pd.DataFrame:
     return data
 
 
+def lr_lines_without_concordance(
+    pairs: pd.DataFrame | None, expected_lines: tuple[str, ...] | list[str]
+) -> list[str]:
+    """Configured real lines (in their order) with no row in ``pairs``.
+
+    A line is missing until its long and short runs are published and
+    aggregation has re-run concordance (e.g. a line not run yet).
+    """
+    seen = set() if pairs is None else set(pairs["line"].astype(str))
+    return [line for line in expected_lines if line not in seen]
+
+
 def lr_real_resources(
     ont: pd.DataFrame | None, illumina: pd.DataFrame | None
 ) -> pd.DataFrame:

@@ -44,7 +44,7 @@ print_help() {
 Usage: bash pipeline/submit_benchmark.sh [options]
 
 Options:
-  --dataset <name>     mping, ricetelib, ricetelib_divergence, or full
+  --dataset <name>     A dataset key from the config, or full
   --caller <list>      Caller key(s), comma-separated
   --coverage <list>    Coverage value(s), comma-separated
   --divergence <list>  TE divergence percentage(s), comma-separated
@@ -59,6 +59,11 @@ Examples:
   bash pipeline/submit_benchmark.sh --dataset ricetelib_divergence --divergence 0,5,20
   bash pipeline/submit_benchmark.sh --dataset full --coverage 15,30
 EOF
+}
+# Command to aggregate later after --no-aggregate; CONFIG keeps the profile
+# (aggregate.sh otherwise falls back to config/benchmark.toml).
+print_aggregate_hint() {
+  echo "  sbatch --export=ALL,CONFIG=$CONFIG,DATASET_SELECTION=$DATASET_SELECTION pipeline/aggregate.sh"
 }
 if (( SHOW_HELP == 1 )); then
   print_help
@@ -335,5 +340,5 @@ if (( NO_AGGREGATE == 0 )); then
   echo "[$(date)] submitted aggregation job: $AGG_JOB (afterok:$ARRAY_JOB)"
 else
   echo "[$(date)] aggregation skipped; later run:"
-  echo "  sbatch --export=ALL,DATASET_SELECTION=$DATASET_SELECTION pipeline/aggregate.sh"
+  print_aggregate_hint
 fi

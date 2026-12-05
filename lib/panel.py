@@ -9,8 +9,10 @@ Long-read panels (``read_type`` other than ``short``) give one ``reads`` FASTQ
 per row instead of ``r1``/``r2``. For ``read_type = "long"`` each row also
 names its ``platform`` (one of ``LONG_READ_PLATFORMS``) and the benchmark
 sample id becomes ``<platform>_<sample>``, so one panel can hold the same
-simulated sample at several platforms. Normalized long rows carry the
-resolved per-row ``read_type``; short rows are left exactly as before.
+simulated sample at several platforms. For a fixed long read type (``ont``,
+``ont-hq``, ``hifi``, ``clr``) sample ids are kept and ``platform`` is set to
+the read type. Normalized long rows carry the resolved per-row ``read_type``
+and ``platform``; short rows are left exactly as before.
 """
 from __future__ import annotations
 
@@ -93,6 +95,14 @@ def read_panel_manifest(
                 row["sample"] = f"{platform}_{row['sample']}"
                 row["read_type"] = platform
             else:
+                # A fixed long read type is the platform of every row.
+                platform = (row.get("platform") or "").strip()
+                if platform and platform != read_type:
+                    raise ValueError(
+                        f"panel manifest row {line_number} has platform "
+                        f"{platform!r} but the dataset read_type is {read_type!r}"
+                    )
+                row["platform"] = read_type
                 row["read_type"] = read_type
         row["replicate"] = (
             (row.get("replicate") or "").strip()

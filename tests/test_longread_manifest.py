@@ -84,6 +84,30 @@ class PanelManifestTest(unittest.TestCase):
         self.assertEqual([r["sample"] for r in rows], ["line1", "line2"])
         self.assertEqual({r["read_type"] for r in rows}, {"ont-hq"})
 
+    def test_fixed_long_type_sets_platform(self):
+        for read_type in ("ont", "ont-hq", "hifi", "clr"):
+            with self.subTest(read_type=read_type):
+                rows = read_panel_manifest(
+                    _panel(self.tmp, FIXED, name=f"p_{read_type}"), read_type=read_type
+                )
+                self.assertEqual({r["platform"] for r in rows}, {read_type})
+
+    def test_fixed_long_type_conflicting_platform_is_error(self):
+        text = ("sample\tcoverage\treplicate\tplatform\treads\n"
+                "line1\t0\t1\thifi\treads/line1.fastq.gz\n")
+        with self.assertRaisesRegex(ValueError, "platform"):
+            read_panel_manifest(_panel(self.tmp, text), read_type="ont-hq")
+
+    def test_short_rows_gain_no_platform(self):
+        rows = read_panel_manifest(_panel(self.tmp, SHORT))
+        self.assertNotIn("platform", rows[0])
+
+    def test_mixed_platform_rows_unchanged(self):
+        rows = read_panel_manifest(_panel(self.tmp, MIXED), read_type="long")
+        self.assertEqual([r["platform"] for r in rows], ["ont-hq", "hifi"])
+        self.assertEqual([r["sample"] for r in rows],
+                         ["ont-hq_cov5x_rep1", "hifi_cov5x_rep1"])
+
     def test_long_rows_do_not_need_r1_r2(self):
         rows = read_panel_manifest(_panel(self.tmp, FIXED), read_type="hifi")
         self.assertEqual(len(rows), 2)

@@ -29,6 +29,7 @@ from dashboard.data.transforms import (
     lr_concordance_bars,
     lr_control_counts,
     lr_jaccard_ranges,
+    lr_lines_without_concordance,
     lr_real_resources,
     lr_sample_precision,
     lr_sample_recall,
@@ -238,6 +239,12 @@ def _real(bundle: LongReadBundle, locations: LongReadLocations) -> None:
     if pairs is None:
         show_empty(NO_CONCORDANCE)
     else:
+        missing = lr_lines_without_concordance(pairs, locations.real_lines)
+        if missing:
+            st.caption(
+                "No concordance rows yet for: " + ", ".join(missing)
+                + " (not run or not aggregated yet)."
+            )
         windows = sorted(pairs["window"].dropna().unique().tolist())
         window = st.radio(
             "Concordance window (bp)",

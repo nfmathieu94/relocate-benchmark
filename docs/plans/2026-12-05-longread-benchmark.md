@@ -218,3 +218,24 @@ Where the build deviated from the task text above:
   (`true`), which the dashboard loader accepts.
 - **Submitting inside an interactive SLURM job**: set
   `SLURM_SUBMIT_DIR=$PWD` (repo root); `submit_benchmark.sh` changes into it.
+
+### Final-review fixes (2026-12-05)
+
+- **Concordance input**: `scoring/concordance.py` reads each sample's
+  published `per_sample/<caller>/<sample>/calls.normalized.tsv`; a sample is
+  present iff that file exists. The combined `calls.tsv` is no longer read
+  (missing/stale before aggregation gave wrong zero-call rows).
+- **head_to_head.tsv** groups by `platform` too (ONT-HQ and HiFi rows no
+  longer collide). Short-read output is byte-identical (checked against the
+  tracked `reports/checkpoint-213a0df` tables).
+- **Fixed long read types** (`ont`, `ont-hq`, `hifi`, `clr`): `lib/panel.py`
+  sets `platform = read_type`, so `real_ont` tables carry `platform=ont-hq`;
+  a conflicting manifest `platform` is an error. `long` panels and short
+  panels are unchanged.
+- `submit_benchmark.sh --no-aggregate` hint includes `CONFIG`; `--help`
+  dataset text is config-driven. Re-pinned `pipeline/submit_benchmark.sh` and
+  `scoring/compare_callers.py` in `config/checkpoint-213a0df.source.json`.
+- Dashboard page 06 lists configured real lines (panel manifest of
+  `[concordance].long_dataset`) that have no concordance rows yet.
+- Task 0's `pixi install -e blat` in the RelocaTE3 checkout is not needed:
+  the short-read adapter takes BLAT from `callers/relocate3/blat-env`.

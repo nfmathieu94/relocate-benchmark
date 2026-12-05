@@ -188,7 +188,9 @@ never touches short-read runs or reports. Design and plan:
 ```bash
 # Pinned RelocaTE3 checkout used by both long-read profile callers (main 2dcbaac)
 git -C <RelocaTE3 checkout> worktree add --detach ../RelocaTE3-bench-2dcbaac 2dcbaac
-cd <RelocaTE3-bench-2dcbaac> && pixi install && pixi install -e blat && cd -
+# (its default env is enough: the short-read adapter takes BLAT from
+# callers/relocate3/blat-env below, not from the checkout's blat env)
+cd <RelocaTE3-bench-2dcbaac> && pixi install && cd -
 # Benchmark-side frozen envs (bcftools fallback, blat)
 pixi install --frozen --manifest-path callers/relocate3/pixi.toml
 pixi install --frozen --manifest-path callers/relocate3/blat-env/pixi.toml

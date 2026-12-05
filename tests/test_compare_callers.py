@@ -153,6 +153,52 @@ class TestCompareCallers(unittest.TestCase):
             {row["divergence_percent"] for row in result}, {"0", "20"}
         )
 
+    def test_platform_is_part_of_the_pivot_key(self):
+        # Long-read tables mix ONT-HQ and HiFi at the same coverage/replicate:
+        # both platforms must keep their own rows (no silent last-wins).
+        corr = self.d / "c_platform.tsv"
+        header = HEADER[:4] + ["platform", "read_type"] + HEADER[4:]
+        rows = []
+        for platform, recall in (("ont-hq", "0.8"), ("hifi", "0.95")):
+            row = _row("relocate3-longread", "homozygous", recall)
+            row["sample"] = f"{platform}_cov5x_rep1"
+            row["platform"] = row["read_type"] = platform
+            rows.append(row)
+        with corr.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=header, delimiter="\t")
+            writer.writeheader()
+            writer.writerows(rows)
+        self.assertEqual(
+            main(["--correctness", str(corr), "--outdir", str(self.d)]), 0
+        )
+        with (self.d / "head_to_head.tsv").open() as handle:
+            result = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(len(result), 2)
+        by_platform = {row["platform"]: row for row in result}
+        self.assertEqual(set(by_platform), {"ont-hq", "hifi"})
+        self.assertEqual(
+            by_platform["hifi"]["relocate3-longread_detection_recall"], "0.95"
+        )
+        self.assertEqual(
+            by_platform["ont-hq"]["relocate3-longread_detection_recall"], "0.8"
+        )
+
+
+class TestShortReadHeadToHeadUnchanged(unittest.TestCase):
+    """Short-read tables have no platform column: output stays byte-identical."""
+
+    ROOT = Path(__file__).resolve().parents[1] / "reports" / "checkpoint-213a0df" / "datasets"
+
+    def test_checkpoint_head_to_head_byte_identical(self):
+        for dataset in ("mping", "ricetelib", "ricetelib_divergence"):
+            with self.subTest(dataset=dataset):
+                src = self.ROOT / dataset
+                with tempfile.TemporaryDirectory() as out:
+                    self.assertEqual(main(["--correctness", str(src / "correctness.tsv"),
+                                           "--outdir", out]), 0)
+                    self.assertEqual((Path(out) / "head_to_head.tsv").read_bytes(),
+                                     (src / "head_to_head.tsv").read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()
