@@ -113,6 +113,7 @@ def dataset_settings(cfg: dict, name: str) -> dict:
     manifest); ``callers`` defaults to every enabled caller; ``truth`` defaults
     to true. A listed caller that is unknown or disabled is an error: it means
     the profile is misconfigured, not that the pair should be silently dropped.
+    An empty list is an error; duplicate entries are merged.
     """
     tables = _dataset_tables(cfg)
     if name not in tables:
@@ -132,6 +133,8 @@ def dataset_settings(cfg: dict, name: str) -> dict:
         listed = ds["callers"]
         if not isinstance(listed, list) or not all(isinstance(c, str) for c in listed):
             raise ValueError(f"dataset {name!r}: callers must be a list of caller keys")
+        if not listed:
+            raise ValueError(f"dataset {name!r}: callers must not be empty")
         configured = cfg.get("callers", {})
         unknown = [c for c in listed if c not in configured]
         if unknown:

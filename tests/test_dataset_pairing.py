@@ -38,9 +38,10 @@ MANIFEST = (
 )
 
 
+# The golden files hold this machine's absolute panel paths, so where the
+# panels are absent the guard skips the comparison (reported as a skip).
 def _panels_available(cfg_path: Path) -> bool:
-    cfg = load_config(cfg_path)
-    tables = cfg.get("datasets") or {"default": cfg.get("dataset", {})}
+    tables = config_env._dataset_tables(load_config(cfg_path))
     return all(
         (Path(t["panel_root"]) / "panel_manifest.tsv").is_file()
         for t in tables.values()
@@ -159,6 +160,13 @@ class TestDatasetCallerPairing(unittest.TestCase):
             tmp = Path(td)
             cfg = _write_config(tmp, _dataset(tmp, "a", 'callers = ["c1", "c3"]'))
             with self.assertRaisesRegex(ValueError, r"dataset 'a'.*disabled caller.*c3"):
+                config_env.run(["--config", str(cfg), "tasks"])
+
+    def test_empty_callers_is_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = _write_config(tmp, _dataset(tmp, "a", "callers = []"))
+            with self.assertRaisesRegex(ValueError, r"dataset 'a': callers must not be empty"):
                 config_env.run(["--config", str(cfg), "tasks"])
 
     def test_callers_must_be_list_of_strings(self):
