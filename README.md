@@ -162,6 +162,78 @@ the same tree and otherwise refused, never silently re-scored. The
 `relocate2-frozen` copies do not depend on RelocaTE3 and may be kept or moved.
 See [docs/2026-10-19-dev-replay-tier.md](docs/2026-10-19-dev-replay-tier.md).
 
+## Long-read benchmark
+
+Compares RelocaTE3 long-read (`relocaTE3 run-all --read-type`) with short-read
+RelocaTE3 (R2-parity BLAT + bwa aln):
+
+- **Simulated** (`ricetelib_lr`): 18 long-read samples (ONT-HQ and HiFi,
+  5/15/30x, 3 replicates) of the riceTElib panel, scored against the same 500
+  truth events, reference and TE library as the short-read riceTElib dataset.
+  The short-read side is the frozen checkpoint report
+  `reports/checkpoint-213a0df/datasets/ricetelib` (read-only, never re-run).
+- **Real lines** (no truth): ONT reads of HEG4, A119, A123, EG4 and NB
+  (`real_ont`) vs the 22 trimmed Illumina libraries of the same lines
+  (`real_illumina`) and the existing RelocaTE2 calls for those libraries;
+  compared by concordance (`scoring/concordance.py`), NB as negative control.
+
+Everything runs from its own profile, `config/benchmark.longread.toml`, with
+its own roots (`runs/longread`, `reports/longread`, `truth/longread`), so it
+never touches short-read runs or reports. Design and plan:
+`docs/plans/2026-12-05-longread-benchmark-design.md`,
+`docs/plans/2026-12-05-longread-benchmark.md`.
+
+**Setup** (once, on a compute node, not the login node):
+
+```bash
+# Pinned RelocaTE3 checkout used by both long-read profile callers (main 2dcbaac)
+git -C <RelocaTE3 checkout> worktree add --detach ../RelocaTE3-bench-2dcbaac 2dcbaac
+cd <RelocaTE3-bench-2dcbaac> && pixi install && pixi install -e blat && cd -
+# Benchmark-side frozen envs (bcftools fallback, blat)
+pixi install --frozen --manifest-path callers/relocate3/pixi.toml
+pixi install --frozen --manifest-path callers/relocate3/blat-env/pixi.toml
+# Real-data panels (symlinks into panels/; the simulated panel is read in place)
+pixi run --manifest-path env/benchmark/pixi.toml python scripts/build_longread_panels.py
+```
+
+**Submit** one dataset at a time. `submit_benchmark.sh` changes into
+`$SLURM_SUBMIT_DIR`; inside an interactive SLURM job that variable points at
+wherever the job was started, so set it to the repository root:
+
+```bash
+SLURM_SUBMIT_DIR=$PWD CONFIG=config/benchmark.longread.toml \
+  bash pipeline/submit_benchmark.sh --dataset ricetelib_lr
+SLURM_SUBMIT_DIR=$PWD CONFIG=config/benchmark.longread.toml \
+  bash pipeline/submit_benchmark.sh --dataset real_ont
+SLURM_SUBMIT_DIR=$PWD CONFIG=config/benchmark.longread.toml \
+  bash pipeline/submit_benchmark.sh --dataset real_illumina
+```
+
+Each submission queues a dependent aggregation job for its dataset. To
+aggregate everything afterwards (also runs the real-line concordance, because
+the profile has a `[concordance]` section):
+
+```bash
+sbatch --export=ALL,CONFIG=config/benchmark.longread.toml,DATASET_SELECTION=full \
+  pipeline/aggregate.sh
+```
+
+Outputs: `reports/longread/datasets/<dataset>/` (scored tables for
+`ricetelib_lr`; `calls.tsv`, `samples.tsv`, `resources.tsv` for the real
+datasets) and `reports/longread/concordance/{pairs,control}.tsv`.
+
+**View** with `bash pipeline/run_dashboard.sh`, page **Long vs short reads**. It
+reads the long-read profile directly (override with
+`RELOCATE_LONGREAD_CONFIG`), not `--report-dir`; see
+[`docs/dashboard.md`](docs/dashboard.md).
+
+> **Warning.** Always submit with `CONFIG=config/benchmark.longread.toml` and a
+> `--dataset` filter (add `--sample` etc. for subsets). Never re-dispatch a
+> finished task: the array script re-runs `/usr/bin/time -v` and overwrites that
+> task's resource row (wall time, peak RSS), even when the adapter skips the
+> completed run. The long-read adapter also refuses an incomplete, non-empty
+> run dir; move it aside before resubmitting that sample.
+
 ## Updating RelocaTE3 between runs
 
 RelocaTE3 is installed *editable* in its pixi env, so code edits in its dev repo

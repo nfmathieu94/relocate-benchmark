@@ -168,3 +168,53 @@ build the dashboard; check the tab with the real reports.
 short-read sim @213a0df pre memory fix; real data has no truth); final
 whole-branch review; ask the maintainer before merging into main (and
 before any push).
+
+---
+
+## Implementation notes (2026-12-05, Tasks 1-8)
+
+Where the build deviated from the task text above:
+
+- **ricetelib_lr panel** is read in place from
+  `make_simulation_new/results/riceTElib_lr_benchmark` (`panel_root` in the
+  profile); there is no `panels/ricetelib_lr`. `build_longread_panels.py`
+  builds only `panels/real_ont` and `panels/real_illumina`.
+- **Long task line**: `dataset caller sample coverage replicate reads - read_type`
+  (8 fields; literal `-` in the r2 slot because bash `read` collapses empty
+  tab fields). Short lines are unchanged (7 fields). See `LONG_READ_R2` in
+  `pipeline/config_env.py`.
+- **Truthless publish**: a `truth = false` task runs `scoring/publish_calls.py`,
+  which copies `calls.normalized.tsv` into the report dir with the `caller`
+  column rewritten to the caller key (adapters write their own name, e.g.
+  `relocate3`, which `combine_reports.py` would otherwise drop).
+- **Long-read adapter** refuses a non-empty run dir without `.run_complete`
+  (as the short adapter) instead of resuming: a resumed task's `time -v` would
+  record only the remaining stages.
+- **Concordance config** is a top-level `[concordance]` section
+  (`long_dataset`, `short_dataset`, `long_caller`, `short_caller`,
+  `relocate2_calls`, `windows`, `control_lines`), not a key on
+  `real_illumina`. Outputs `reports/longread/concordance/pairs.tsv` (union rows
+  list their input sets in a `members` column) and `control.tsv` (not
+  `nb_control.tsv`). `aggregate.sh` runs it only when the section exists
+  (`concordance.py --configured`).
+- **Dashboard** paths come from a `[dashboard]` section of the long-read
+  profile (`short_baseline`, `short_baseline_caller`); the page reads the
+  profile directly (`RELOCATE_LONGREAD_CONFIG` overrides), not `--report-dir`.
+- **Partition**: `run_benchmark_array.sh` and `aggregate.sh` already request
+  `epyc` (AVX2, needed by abPOA) for every task; no per-read-type partition.
+- **Checkpoint hash re-pin (Task 8)**: `config/checkpoint-213a0df.source.json`
+  `benchmark_sha256` re-pinned for `pipeline/config_env.py`,
+  `pipeline/run_benchmark_array.sh`, `pipeline/submit_benchmark.sh`,
+  `pipeline/aggregate.sh`, `scoring/combine_reports.py` (same key set;
+  `revision`/`source_sha256` unchanged). Previous manifest kept as
+  `config/checkpoint-213a0df.pre-longread.source.json` (precedent:
+  `pre-r2-recovery`, `pre-dev-replay`). Checkpoint behaviour is unchanged: its
+  config has no `read_type`/`callers`/`truth`/`[concordance]` keys, so task
+  enumeration is byte-identical (`tests/test_dataset_pairing.py` golden files),
+  short task lines keep 7 fields, truth-dataset combine outputs are
+  byte-identical (`tests/fixtures/combine_truth_golden`), and the short-read
+  reference-index check is the same list. The only visible difference: a
+  checkpoint aggregate now writes `datasets.tsv` with an extra `truth` column
+  (`true`), which the dashboard loader accepts.
+- **Submitting inside an interactive SLURM job**: set
+  `SLURM_SUBMIT_DIR=$PWD` (repo root); `submit_benchmark.sh` changes into it.

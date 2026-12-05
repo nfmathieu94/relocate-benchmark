@@ -18,6 +18,12 @@ reports/per_sample/*
 reports/resources/
 reports/datasets/
 
+# Long-read profile report root (config/benchmark.longread.toml): regenerable
+# by pipeline/aggregate.sh; results are recorded in docs/ instead. Its work
+# root runs/longread is covered by runs/* and its truth root truth/longread
+# by truth/*/.
+reports/longread/
+
 # Pinned checkpoint report roots (reports/checkpoint-<rev>/): track only the
 # combined per-dataset TSVs; per-sample tables, resource rows, and rendered
 # figures/PDFs are large and regenerable by pipeline/aggregate.sh.
