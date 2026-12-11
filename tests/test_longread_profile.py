@@ -24,6 +24,10 @@ PINNED_RT3 = (
     "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/"
     "RelocaTE3_jason/RelocaTE3-bench-2dcbaac"
 )
+# The long-read caller moved to RelocaTE3 fad14a5 (PR #79, long-read L7);
+# the short-read caller stays on 2dcbaac (its 22 real runs used it).
+PINNED_RT3_LONG = PINNED_RT3.replace("bench-2dcbaac", "bench-fad14a5")
+PINNED = {"relocate3-longread": PINNED_RT3_LONG, "relocate3-blat-bwaaln": PINNED_RT3}
 
 
 class TestLongreadProfile(unittest.TestCase):
@@ -51,7 +55,7 @@ class TestLongreadProfile(unittest.TestCase):
         for name, table in callers.items():
             with self.subTest(caller=name):
                 self.assertIs(table["enabled"], True)
-                self.assertEqual(table["repo"], PINNED_RT3)
+                self.assertEqual(table["repo"], PINNED[name])
         self.assertEqual(callers["relocate3-longread"]["adapter"], "callers/relocate3-longread")
         self.assertEqual(callers["relocate3-longread"]["consensus_engine"], "abpoa")
         short = callers["relocate3-blat-bwaaln"]

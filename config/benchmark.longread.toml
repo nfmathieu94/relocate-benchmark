@@ -78,7 +78,11 @@ coordinate_policy = "tsd-interval"
 [callers.relocate3-longread]
 enabled          = true
 adapter          = "callers/relocate3-longread"
-repo             = "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-2dcbaac"
+# RelocaTE3 main fad14a5 (PR #79, long-read L7: duplicate-signature fix and
+# skipping work on filtered calls; results/ byte-identical to 2dcbaac on the
+# simulated panels). The 18 ricetelib_lr runs used 2dcbaac (see the results
+# note); real_ont runs use fad14a5 (2dcbaac cannot finish whole genomes).
+repo             = "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-fad14a5"
 consensus_engine = "abpoa"
 label            = "RelocaTE3 long-read"
 

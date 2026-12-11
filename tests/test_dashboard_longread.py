@@ -84,7 +84,7 @@ class TestLongReadLocations(unittest.TestCase):
         loc = longread_locations(Path("config/benchmark.longread.toml"))
         self.assertEqual(
             loc.caller_commits,
-            {"relocate3-longread": "2dcbaac", "relocate3-blat-bwaaln": "2dcbaac"},
+            {"relocate3-longread": "fad14a5", "relocate3-blat-bwaaln": "2dcbaac"},
         )
         self.assertEqual(longread_locations(CONFIG).caller_commits, {})
 
