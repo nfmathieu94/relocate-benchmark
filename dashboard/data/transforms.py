@@ -257,16 +257,44 @@ def resource_summary(resources: pd.DataFrame) -> pd.DataFrame:
 # (validated) tables of a LongReadBundle; caller keys are raw, not pretty.
 
 TECH_SHORT = "Short-read R3 (213a0df)"
-TECH_ONT = "Long-read R3 ONT-HQ"
-TECH_HIFI = "Long-read R3 HiFi"
-#: Display order for legends and tables.
-TECH_ORDER = (TECH_SHORT, TECH_ONT, TECH_HIFI)
-_PLATFORM_TECH = {"ont-hq": TECH_ONT, "hifi": TECH_HIFI}
+
+#: Long-read caller key -> version tag in its technology label, in display
+#: order. relocate3-longread ran RelocaTE3 before the L8 ghost-call filters
+#: (2dcbaac sim / fad14a5 real); relocate3-longread-l8 reran the same samples
+#: with them (1fa4314). Any other long caller is tagged with its raw key.
+LONG_CALLER_TAGS = {"relocate3-longread": "pre-L8", "relocate3-longread-l8": "L8"}
+#: Long callers whose rows the page can hide (superseded by L8).
+PRE_L8_CALLERS = ("relocate3-longread",)
+_PLATFORM_NAMES = {"ont-hq": "ONT-HQ", "hifi": "HiFi"}
+
+
+def _caller_tag(caller: str) -> str:
+    return LONG_CALLER_TAGS.get(str(caller), str(caller))
+
+
+def long_tech_label(platform: str, caller: str) -> str:
+    """``Long-read R3 <platform> (<caller tag>)``, e.g. ``... ONT-HQ (L8)``."""
+    name = _PLATFORM_NAMES.get(str(platform), str(platform))
+    return f"Long-read R3 {name} ({_caller_tag(caller)})"
+
+
+TECH_ONT_PRE = long_tech_label("ont-hq", "relocate3-longread")
+TECH_HIFI_PRE = long_tech_label("hifi", "relocate3-longread")
+TECH_ONT_L8 = long_tech_label("ont-hq", "relocate3-longread-l8")
+TECH_HIFI_L8 = long_tech_label("hifi", "relocate3-longread-l8")
+#: Display order for legends and tables: short, then pre-L8, then L8.
+TECH_ORDER = (TECH_SHORT, TECH_ONT_PRE, TECH_HIFI_PRE, TECH_ONT_L8, TECH_HIFI_L8)
 
 #: Short class labels the tab uses (hom / het / somatic).
 CLASS_LABELS = {"homozygous": "hom", "heterozygous": "het"}
 
-REAL_TECH_ONT = "Long-read R3 (ONT, per line)"
+def real_ont_label(caller: str) -> str:
+    """Real-data ONT run label, tagged with the long caller's version."""
+    return f"Long-read R3 (ONT, per line, {_caller_tag(caller)})"
+
+
+REAL_TECH_ONT_PRE = real_ont_label("relocate3-longread")
+REAL_TECH_ONT_L8 = real_ont_label("relocate3-longread-l8")
 REAL_TECH_ILLUMINA = "Short-read R3 (Illumina, per library)"
 
 #: Union comparisons shown as concordance bars, with the label of set_b's
@@ -286,6 +314,29 @@ CONCORDANCE_LABELS = {
 #: Per-library comparisons summarised in the Jaccard-range table, in order.
 JACCARD_COMPARISONS = ("long_vs_short", "long_vs_r2", "short_vs_r2", "short_vs_short")
 CONTROL_SET_LABELS = {"long": "Long-read R3", "short": "Short-read R3", "r2": "RelocaTE2"}
+
+
+def lr_long_callers(*frames: pd.DataFrame | None) -> list[str]:
+    """Long-read caller keys with rows in ``frames``, in display order.
+
+    Known callers (``LONG_CALLER_TAGS``) come first in their order, then any
+    other key alphabetically.
+    """
+    seen: set[str] = set()
+    for frame in frames:
+        if frame is not None and "caller" in frame.columns:
+            seen.update(str(c) for c in frame["caller"].dropna().unique())
+    known = [c for c in LONG_CALLER_TAGS if c in seen]
+    return known + sorted(seen - set(known))
+
+
+def lr_drop_callers(
+    frame: pd.DataFrame | None, callers: tuple[str, ...] | list[str]
+) -> pd.DataFrame | None:
+    """``frame`` without the rows of ``callers`` (``None`` passes through)."""
+    if frame is None or not callers:
+        return frame
+    return frame[~frame["caller"].isin(list(callers))].copy()
 
 
 def _long_platform(frame: pd.DataFrame) -> pd.Series:
@@ -316,9 +367,10 @@ def lr_technology_frame(
 ) -> pd.DataFrame:
     """Stack the short-read baseline (one caller only) and long-read rows.
 
-    Adds a ``technology`` column: ``short_label`` for the baseline caller,
-    ONT-HQ / HiFi for long reads by platform. Long rows of any other
-    platform keep a generic ``Long-read R3 <platform>`` label.
+    Adds a ``technology`` column: ``short_label`` for the baseline caller;
+    long rows by platform and caller (``Long-read R3 ONT-HQ (pre-L8)``,
+    ``... HiFi (L8)``; see ``long_tech_label``), so two long-read callers on
+    the same samples stay separate.
     """
     frames = []
     if short is not None:
@@ -328,9 +380,11 @@ def lr_technology_frame(
     if long is not None:
         rows = long.copy()
         platform = _long_platform(rows)
-        rows["technology"] = platform.map(
-            lambda p: _PLATFORM_TECH.get(p, f"Long-read R3 {p}")
-        ).astype("string")
+        rows["technology"] = pd.Series(
+            [long_tech_label(p, c) for p, c in zip(platform, rows["caller"])],
+            index=rows.index,
+            dtype="string",
+        )
         frames.append(rows)
     if not frames:
         return pd.DataFrame(columns=["technology", "caller", "sample", "coverage"])
@@ -421,11 +475,11 @@ def lr_te_group_recall(correctness: pd.DataFrame) -> pd.DataFrame:
 
 
 def _tech_rank(tech: str) -> int:
-    """Short-read (any commit tag) first, then ONT-HQ, HiFi, other platforms."""
+    """Short-read (any commit tag) first, then ``TECH_ORDER``, then others."""
     if str(tech).startswith("Short-read"):
         return 0
-    order = {TECH_ONT: 1, TECH_HIFI: 2}
-    return order.get(tech, len(order) + 1)
+    order = {name: i for i, name in enumerate(TECH_ORDER)}
+    return order.get(tech, len(order))
 
 
 def lr_sim_summary(
@@ -574,6 +628,11 @@ def lr_control_counts(control: pd.DataFrame) -> pd.DataFrame:
     """Non-reference calls per call set on the control line(s)."""
     data = control.copy()
     data["set_label"] = data["set"].map(lambda s: CONTROL_SET_LABELS.get(s, s))
+    # The long set is whichever caller [concordance].long_caller named: tag it.
+    long = data["set"] == "long"
+    data.loc[long, "set_label"] = [
+        f"{CONTROL_SET_LABELS['long']} ({_caller_tag(c)})" for c in data.loc[long, "caller"]
+    ]
     return data
 
 
@@ -595,13 +654,16 @@ def lr_real_resources(
     """Real-data jobs with their line: ONT one job per line, Illumina per library.
 
     Library ids are ``<line>_<n>`` (scoring/concordance.py line_of_library).
+    ONT jobs are labelled per long caller (pre-L8 / L8, ``real_ont_label``).
     """
     frames = []
-    for frame, technology in ((ont, REAL_TECH_ONT), (illumina, REAL_TECH_ILLUMINA)):
+    for frame, technology in ((ont, None), (illumina, REAL_TECH_ILLUMINA)):
         if frame is None:
             continue
         data = frame[["caller", "sample", "wall_seconds", "max_rss_kb"]].copy()
-        data["technology"] = technology
+        data["technology"] = (
+            data["caller"].map(real_ont_label) if technology is None else technology
+        )
         data["line"] = data["sample"].astype("string").str.split("_", n=1).str[0]
         data["wall_hours"] = data["wall_seconds"].astype(float) / 3600
         data["rss_gib"] = data["max_rss_kb"].astype(float) / (1024**2)

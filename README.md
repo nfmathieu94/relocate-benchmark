@@ -191,6 +191,9 @@ git -C <RelocaTE3 checkout> worktree add --detach ../RelocaTE3-bench-2dcbaac 2dc
 # (its default env is enough: the short-read adapter takes BLAT from
 # callers/relocate3/blat-env below, not from the checkout's blat env)
 cd <RelocaTE3-bench-2dcbaac> && pixi install && cd -
+# The long-read callers use their own checkouts the same way:
+# RelocaTE3-bench-fad14a5 (relocate3-longread, real data) and
+# RelocaTE3-bench-1fa4314 (relocate3-longread-l8); see the profile.
 # Benchmark-side frozen envs (bcftools fallback, blat)
 pixi install --frozen --manifest-path callers/relocate3/pixi.toml
 pixi install --frozen --manifest-path callers/relocate3/blat-env/pixi.toml
@@ -228,6 +231,23 @@ datasets) and `reports/longread/concordance/{pairs,control}.tsv`.
 reads the long-read profile directly (override with
 `RELOCATE_LONGREAD_CONFIG`), not `--report-dir`; see
 [`docs/dashboard.md`](docs/dashboard.md).
+
+**L8 rerun** (2026-12-17). Caller `relocate3-longread-l8` ("RelocaTE3
+long-read L8") is the same adapter on RelocaTE3 main 1fa4314 (PR #80: lr-call
+filters that drop ghost calls, i.e. reads of a true insertion re-counted at
+paralogous copies), pinned at `RelocaTE3-bench-1fa4314`. It reruns the 18
+`ricetelib_lr` samples and the 5 `real_ont` lines under its own key, so the
+pre-L8 `relocate3-longread` results stay for comparison, and it is the
+profile's `[concordance].long_caller` (the pre-L8 concordance is kept in
+`docs/2026-12-13-longread-benchmark.md`). Submit only the L8 tasks (never
+re-dispatching a finished pre-L8 or short-read task), then aggregate once:
+
+```bash
+SLURM_SUBMIT_DIR=$PWD CONFIG=config/benchmark.longread.toml \
+  bash pipeline/submit_benchmark.sh --dataset ricetelib_lr --caller relocate3-longread-l8 --no-aggregate
+SLURM_SUBMIT_DIR=$PWD CONFIG=config/benchmark.longread.toml \
+  bash pipeline/submit_benchmark.sh --dataset real_ont --caller relocate3-longread-l8 --no-aggregate
+```
 
 > **Warning.** Always submit with `CONFIG=config/benchmark.longread.toml` and a
 > `--dataset` filter (add `--sample` etc. for subsets). Never re-dispatch a

@@ -15,9 +15,18 @@ from dashboard.config import (
 )
 from dashboard.data.loaders import LongReadBundle, load_longread_bundle
 from dashboard.data.transforms import (
-    TECH_HIFI,
-    TECH_ONT,
+    REAL_TECH_ILLUMINA,
+    REAL_TECH_ONT_L8,
+    REAL_TECH_ONT_PRE,
+    TECH_HIFI_L8,
+    TECH_HIFI_PRE,
+    TECH_ONT_L8,
+    TECH_ONT_PRE,
+    TECH_ORDER,
     TECH_SHORT,
+    long_tech_label,
+    lr_drop_callers,
+    lr_long_callers,
     lr_class_recall,
     lr_concordance_bars,
     lr_control_counts,
@@ -40,6 +49,9 @@ from dashboard.data.validation import ReportValidationError
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "longread_reports"
+PRE_L8 = "relocate3-longread"
+L8 = "relocate3-longread-l8"
+LONG_TECHS = {TECH_ONT_PRE, TECH_HIFI_PRE, TECH_ONT_L8, TECH_HIFI_L8}
 CONFIG = FIXTURE / "benchmark.longread.toml"
 HAS_PLOTLY = importlib.util.find_spec("plotly") is not None
 
@@ -84,7 +96,11 @@ class TestLongReadLocations(unittest.TestCase):
         loc = longread_locations(Path("config/benchmark.longread.toml"))
         self.assertEqual(
             loc.caller_commits,
-            {"relocate3-longread": "fad14a5", "relocate3-blat-bwaaln": "2dcbaac"},
+            {
+                "relocate3-longread": "fad14a5",
+                "relocate3-longread-l8": "1fa4314",
+                "relocate3-blat-bwaaln": "2dcbaac",
+            },
         )
         self.assertEqual(longread_locations(CONFIG).caller_commits, {})
 
@@ -204,21 +220,59 @@ class TestLongReadTransforms(unittest.TestCase):
             getattr(b, f"short_{kind}"), getattr(b, f"sim_{kind}"), self.caller
         )
 
+    def test_technology_labels_split_by_platform_and_caller(self):
+        self.assertEqual(TECH_ONT_PRE, "Long-read R3 ONT-HQ (pre-L8)")
+        self.assertEqual(TECH_HIFI_PRE, "Long-read R3 HiFi (pre-L8)")
+        self.assertEqual(TECH_ONT_L8, "Long-read R3 ONT-HQ (L8)")
+        self.assertEqual(TECH_HIFI_L8, "Long-read R3 HiFi (L8)")
+        # Short first, then pre-L8, then L8.
+        self.assertEqual(
+            TECH_ORDER, (TECH_SHORT, TECH_ONT_PRE, TECH_HIFI_PRE, TECH_ONT_L8, TECH_HIFI_L8)
+        )
+        # An unknown long caller or platform keeps a readable generic label.
+        self.assertEqual(long_tech_label("clr", "relocate3-x"), "Long-read R3 clr (relocate3-x)")
+
     def test_technology_labels_and_short_caller_filter(self):
         frame = self._tech("correctness")
-        self.assertEqual(set(frame["technology"]), {TECH_SHORT, TECH_ONT, TECH_HIFI})
+        self.assertEqual(set(frame["technology"]), {TECH_SHORT} | LONG_TECHS)
         short = frame[frame["technology"] == TECH_SHORT]
         self.assertEqual(set(short["caller"]), {self.caller})
         self.assertEqual(set(short["sample"]), {"cov5x_rep1", "cov30x_rep1"})
         self.assertEqual(
-            set(frame.loc[frame["technology"] == TECH_HIFI, "sample"]),
+            set(frame.loc[frame["technology"] == TECH_HIFI_PRE, "sample"]),
             {"hifi_cov5x_rep1", "hifi_cov30x_rep1"},
         )
+        self.assertEqual(
+            set(frame.loc[frame["technology"] == TECH_HIFI_L8, "sample"]),
+            {"hifi_cov30x_rep1"},
+        )
+        self.assertEqual(set(frame.loc[frame["technology"] == TECH_ONT_L8, "caller"]), {L8})
 
     def test_platform_falls_back_to_sample_prefix(self):
         long = self.bundle.sim_correctness.drop(columns=["platform"])
         frame = lr_technology_frame(None, long, self.caller)
-        self.assertEqual(set(frame["technology"]), {TECH_ONT, TECH_HIFI})
+        self.assertEqual(set(frame["technology"]), LONG_TECHS)
+
+    def test_only_one_long_caller(self):
+        long = self.bundle.sim_correctness
+        frame = lr_technology_frame(None, long[long["caller"] == L8], self.caller)
+        self.assertEqual(set(frame["technology"]), {TECH_ONT_L8, TECH_HIFI_L8})
+        frame = lr_technology_frame(None, long[long["caller"] == PRE_L8], self.caller)
+        self.assertEqual(set(frame["technology"]), {TECH_ONT_PRE, TECH_HIFI_PRE})
+
+    def test_long_callers_present_in_display_order(self):
+        b = self.bundle
+        self.assertEqual(lr_long_callers(b.sim_correctness, b.ont_resources), [PRE_L8, L8])
+        only_l8 = b.sim_correctness[b.sim_correctness["caller"] == L8]
+        self.assertEqual(lr_long_callers(only_l8, None), [L8])
+        self.assertEqual(lr_long_callers(None, None), [])
+
+    def test_drop_callers_hides_pre_l8_rows(self):
+        kept = lr_drop_callers(self.bundle.sim_correctness, [PRE_L8])
+        self.assertEqual(set(kept["caller"]), {L8})
+        self.assertIsNone(lr_drop_callers(None, [PRE_L8]))
+        same = lr_drop_callers(self.bundle.sim_correctness, [])
+        self.assertEqual(len(same), len(self.bundle.sim_correctness))
 
     def test_either_side_may_be_missing(self):
         frame = lr_technology_frame(self.bundle.short_correctness, None, self.caller)
@@ -226,23 +280,27 @@ class TestLongReadTransforms(unittest.TestCase):
         self.assertTrue(lr_technology_frame(None, None, self.caller).empty)
 
     def test_per_sample_recall_sums_counts(self):
-        data = lr_sample_recall(self._tech("correctness")).set_index("sample")
-        self.assertAlmostEqual(data.loc["ont-hq_cov5x_rep1", "recall"], 24 / 60)
-        self.assertAlmostEqual(data.loc["hifi_cov30x_rep1", "recall"], 52 / 60)
-        self.assertAlmostEqual(data.loc["cov5x_rep1", "recall"], 26 / 60)
-        self.assertEqual(len(data), 7)
+        data = lr_sample_recall(self._tech("correctness")).set_index(["technology", "sample"])
+        self.assertAlmostEqual(data.loc[(TECH_ONT_PRE, "ont-hq_cov5x_rep1"), "recall"], 24 / 60)
+        self.assertAlmostEqual(data.loc[(TECH_ONT_L8, "ont-hq_cov5x_rep1"), "recall"], 24 / 60)
+        self.assertAlmostEqual(data.loc[(TECH_HIFI_PRE, "hifi_cov30x_rep1"), "recall"], 52 / 60)
+        self.assertAlmostEqual(data.loc[(TECH_SHORT, "cov5x_rep1"), "recall"], 26 / 60)
+        # 2 short + 5 pre-L8 + 2 L8 samples.
+        self.assertEqual(len(data), 9)
 
     def test_precision_from_precision_table(self):
-        data = lr_sample_precision(self._tech("precision")).set_index("sample")
-        self.assertAlmostEqual(data.loc["ont-hq_cov5x_rep1", "precision"], 24 / 30)
-        self.assertAlmostEqual(data.loc["cov30x_rep1", "precision"], 47 / 48)
+        data = lr_sample_precision(self._tech("precision")).set_index(["technology", "sample"])
+        self.assertAlmostEqual(data.loc[(TECH_ONT_PRE, "ont-hq_cov5x_rep1"), "precision"], 24 / 30)
+        self.assertAlmostEqual(data.loc[(TECH_ONT_L8, "ont-hq_cov5x_rep1"), "precision"], 0.96)
+        self.assertAlmostEqual(data.loc[(TECH_SHORT, "cov30x_rep1"), "precision"], 47 / 48)
 
     def test_resources_unit_conversion(self):
-        data = lr_sample_resources(self._tech("resources")).set_index("sample")
-        self.assertAlmostEqual(data.loc["ont-hq_cov5x_rep1", "wall_hours"], 1.0)
-        self.assertAlmostEqual(data.loc["ont-hq_cov5x_rep1", "rss_gib"], 2.0)
-        self.assertAlmostEqual(data.loc["cov30x_rep1", "wall_hours"], 20.0)
-        self.assertAlmostEqual(data.loc["cov30x_rep1", "rss_gib"], 20.0)
+        data = lr_sample_resources(self._tech("resources")).set_index(["technology", "sample"])
+        self.assertAlmostEqual(data.loc[(TECH_ONT_PRE, "ont-hq_cov5x_rep1"), "wall_hours"], 1.0)
+        self.assertAlmostEqual(data.loc[(TECH_ONT_PRE, "ont-hq_cov5x_rep1"), "rss_gib"], 2.0)
+        self.assertAlmostEqual(data.loc[(TECH_ONT_L8, "ont-hq_cov5x_rep1"), "wall_hours"], 1.5)
+        self.assertAlmostEqual(data.loc[(TECH_SHORT, "cov30x_rep1"), "wall_hours"], 20.0)
+        self.assertAlmostEqual(data.loc[(TECH_SHORT, "cov30x_rep1"), "rss_gib"], 20.0)
 
     def test_class_recall_pools_replicates(self):
         data = lr_class_recall(self._tech("correctness"))
@@ -250,7 +308,7 @@ class TestLongReadTransforms(unittest.TestCase):
             set(data["class_label"]), {"hom", "het", "somatic (CF 0.2 pooled)"}
         )
         row = data.query(
-            "technology == @TECH_ONT and coverage == 5 and class_label == 'hom'"
+            "technology == @TECH_ONT_PRE and coverage == 5 and class_label == 'hom'"
         )
         self.assertAlmostEqual(row["recall"].iloc[0], (8 + 6 + 9 + 7) / 40)
 
@@ -272,11 +330,11 @@ class TestLongReadTransforms(unittest.TestCase):
         data = lr_somatic_fraction_recall(frame)
         self.assertEqual(set(data["cellular_fraction"]), {0.2, 0.4})
         row = data.query(
-            "technology == @TECH_ONT and coverage == 5 and cellular_fraction == 0.4"
+            "technology == @TECH_ONT_PRE and coverage == 5 and cellular_fraction == 0.4"
         )
         self.assertAlmostEqual(row["recall"].iloc[0], (1 + 2) / 20)
         # Somatic rows only: one row per fraction, never the hom/het CF of 1.0.
-        self.assertEqual(len(data.query("technology == @TECH_ONT and coverage == 5")), 2)
+        self.assertEqual(len(data.query("technology == @TECH_ONT_PRE and coverage == 5")), 2)
 
     def test_short_label_override(self):
         frame = lr_technology_frame(
@@ -297,11 +355,17 @@ class TestLongReadTransforms(unittest.TestCase):
             lr_sample_precision(self._tech("precision")),
             lr_sample_resources(self._tech("resources")),
         ).set_index(["technology", "coverage"])
-        row = summary.loc[(TECH_ONT, 5)]
+        row = summary.loc[(TECH_ONT_PRE, 5)]
         self.assertAlmostEqual(row["mean_recall"], (24 / 60 + 30 / 60) / 2)
         self.assertAlmostEqual(row["mean_precision"], (0.8 + 0.75) / 2)
         self.assertAlmostEqual(row["mean_wall_hours"], 1.5)
         self.assertAlmostEqual(row["mean_rss_gib"], 3.0)
+        row = summary.loc[(TECH_ONT_L8, 5)]
+        self.assertAlmostEqual(row["mean_precision"], 0.96)
+        self.assertAlmostEqual(row["mean_wall_hours"], 1.5)
+        # Short first, then pre-L8 (ONT-HQ, HiFi), then L8 (ONT-HQ, HiFi).
+        order = list(dict.fromkeys(summary.reset_index()["technology"]))
+        self.assertEqual(order, list(TECH_ORDER))
 
     def test_concordance_bars(self):
         bars = lr_concordance_bars(self.bundle.pairs, 10)
@@ -357,7 +421,7 @@ class TestLongReadTransforms(unittest.TestCase):
         )
         summary = lr_sim_summary(lr_sample_recall(tech), None, None)
         self.assertEqual(summary["technology"].iloc[0], "Short-read R3 (baseline)")
-        self.assertEqual(summary["technology"].iloc[-1], TECH_HIFI)
+        self.assertEqual(summary["technology"].iloc[-1], TECH_HIFI_L8)
 
     def test_union_member_counts(self):
         bars = lr_concordance_bars(self.bundle.pairs, 10)
@@ -381,18 +445,29 @@ class TestLongReadTransforms(unittest.TestCase):
         data = lr_control_counts(self.bundle.control)
         self.assertEqual(
             dict(zip(data["set_label"], data["nonref_calls"])),
-            {"Long-read R3": 3, "Short-read R3": 5, "RelocaTE2": 4},
+            {"Long-read R3 (L8)": 3, "Short-read R3": 5, "RelocaTE2": 4},
         )
 
     def test_real_resources_grouped_by_line(self):
         data = lr_real_resources(self.bundle.ont_resources, self.bundle.illumina_resources)
-        self.assertEqual(set(data["technology"]), {"Long-read R3 (ONT, per line)",
-                                                   "Short-read R3 (Illumina, per library)"})
-        heg4 = data[data["line"] == "HEG4"].set_index("sample")
-        self.assertEqual(set(heg4.index), {"HEG4", "HEG4_1", "HEG4_2"})
-        self.assertAlmostEqual(heg4.loc["HEG4", "wall_hours"], 24.0)
-        self.assertAlmostEqual(heg4.loc["HEG4", "rss_gib"], 32.0)
-        self.assertAlmostEqual(heg4.loc["HEG4_2", "wall_hours"], 1.5)
+        self.assertEqual(REAL_TECH_ONT_PRE, "Long-read R3 (ONT, per line, pre-L8)")
+        self.assertEqual(REAL_TECH_ONT_L8, "Long-read R3 (ONT, per line, L8)")
+        self.assertEqual(REAL_TECH_ILLUMINA, "Short-read R3 (Illumina, per library)")
+        self.assertEqual(
+            set(data["technology"]), {REAL_TECH_ONT_PRE, REAL_TECH_ONT_L8, REAL_TECH_ILLUMINA}
+        )
+        heg4 = data[data["line"] == "HEG4"].set_index(["technology", "sample"])
+        self.assertEqual(
+            set(heg4.index),
+            {(REAL_TECH_ONT_PRE, "HEG4"), (REAL_TECH_ONT_L8, "HEG4"),
+             (REAL_TECH_ILLUMINA, "HEG4_1"), (REAL_TECH_ILLUMINA, "HEG4_2")},
+        )
+        self.assertAlmostEqual(heg4.loc[(REAL_TECH_ONT_PRE, "HEG4"), "wall_hours"], 24.0)
+        self.assertAlmostEqual(heg4.loc[(REAL_TECH_ONT_PRE, "HEG4"), "rss_gib"], 32.0)
+        self.assertAlmostEqual(heg4.loc[(REAL_TECH_ONT_L8, "HEG4"), "wall_hours"], 20.0)
+        self.assertAlmostEqual(heg4.loc[(REAL_TECH_ILLUMINA, "HEG4_2"), "wall_hours"], 1.5)
+        nb = data[data["line"] == "NB"]
+        self.assertEqual(set(nb["technology"]), {REAL_TECH_ONT_PRE, REAL_TECH_ILLUMINA})
         self.assertTrue(lr_real_resources(None, None).empty)
 
 
@@ -407,7 +482,11 @@ class TestLongReadPlots(unittest.TestCase):
         recall = lr_sample_recall(tech)
         fig = plots.coverage_points_figure(recall, "recall", "Detection recall")
         names = {trace.name for trace in fig.data}
-        self.assertTrue({TECH_SHORT, TECH_ONT, TECH_HIFI} <= names)
+        self.assertTrue({TECH_SHORT} | LONG_TECHS <= names)
+        # Each technology keeps its own colour; L8 and pre-L8 never share one.
+        colors = {plots._color(tech) for tech in LONG_TECHS}
+        self.assertEqual(len(colors), 4)
+        self.assertNotIn(None, colors)
         plots.class_recall_figure(lr_class_recall(tech))
         plots.somatic_fraction_figure(lr_somatic_fraction_recall(tech))
         plots.te_group_recall_figure(lr_te_group_recall(tech).query("coverage == 30"))
@@ -415,7 +494,11 @@ class TestLongReadPlots(unittest.TestCase):
         plots.status_agreement_figure(lr_status_agreement(bundle.pairs, 10))
         plots.control_figure(lr_control_counts(bundle.control))
         real = lr_real_resources(bundle.ont_resources, bundle.illumina_resources)
-        plots.real_resource_figure(real, "wall_hours", "Wall time (h)")
+        fig = plots.real_resource_figure(real, "wall_hours", "Wall time (h)")
+        self.assertEqual(
+            {trace.name for trace in fig.data},
+            {REAL_TECH_ONT_PRE, REAL_TECH_ONT_L8, REAL_TECH_ILLUMINA},
+        )
 
 
 if __name__ == "__main__":

@@ -27,7 +27,8 @@ read_tsv <- function(p) read.delim(p, sep = "\t", stringsAsFactors = FALSE, chec
 #   relocate2               -> RelocaTE2
 # Keys in caller_labels take their explicit label (mirrors CALLER_LABELS in
 # pipeline/config_env.py and dashboard/data/loaders.py).
-caller_labels <- c("relocate3-longread" = "RelocaTE3 long-read")
+caller_labels <- c("relocate3-longread" = "RelocaTE3 long-read",
+                   "relocate3-longread-l8" = "RelocaTE3 long-read L8")
 pretty_caller <- function(x) {
   derived <- ifelse(grepl("^relocate3-", x),
          sub("^relocate3-([^-]+)-(.+)$", "RelocaTE3-\\1/\\2", x),

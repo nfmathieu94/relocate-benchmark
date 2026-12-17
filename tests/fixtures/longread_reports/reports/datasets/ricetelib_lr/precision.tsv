@@ -4,3 +4,5 @@ relocate3-longread	ont-hq_cov5x_rep2	5	2	ont-hq	ont-hq	40	30	10	0.75	0.25
 relocate3-longread	hifi_cov5x_rep1	5	1	hifi	hifi	40	39	1	0.975	0.025000000000000022
 relocate3-longread	ont-hq_cov30x_rep1	30	1	ont-hq	ont-hq	50	47	3	0.94	0.06000000000000005
 relocate3-longread	hifi_cov30x_rep1	30	1	hifi	hifi	52	52	0	1.0	0.0
+relocate3-longread-l8	ont-hq_cov5x_rep1	5	1	ont-hq	ont-hq	25	24	1	0.96	0.04
+relocate3-longread-l8	hifi_cov30x_rep1	30	1	hifi	hifi	52	52	0	1.0	0.0

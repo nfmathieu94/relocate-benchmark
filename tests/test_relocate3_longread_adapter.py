@@ -334,17 +334,26 @@ class LongReadWiringTest(unittest.TestCase):
                 self.assertEqual(fn("relocate3"), "RelocaTE3")
                 self.assertEqual(fn("relocate3-bwa-bwa"), "RelocaTE3-bwa/bwa")
 
+    def test_l8_display_label(self):
+        # config_env.py is hash-pinned (checkpoint-213a0df.source.json), so its
+        # `labels` mode takes the L8 label from the profile's `label` key
+        # (tests/test_longread_profile.py); the dashboard and R map the key.
+        from dashboard.data.loaders import pretty_caller as dash_pretty
+        self.assertEqual(dash_pretty("relocate3-longread-l8"), "RelocaTE3 long-read L8")
+
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript not on PATH")
     def test_r_report_label_matches(self):
         out = subprocess.run(
             ["Rscript", "-e",
              'source("scoring/report_lib.R"); '
              'cat(pretty_caller(c("relocate3-longread", "relocate3", '
-             '"relocate3-bwa-bwa", "relocate2")), sep = "\\n")'],
+             '"relocate3-bwa-bwa", "relocate2", "relocate3-longread-l8")), '
+             'sep = "\\n")'],
             cwd=REPO_ROOT, capture_output=True, text=True, check=True,
         ).stdout.splitlines()
         self.assertEqual(out, ["RelocaTE3 long-read", "RelocaTE3",
-                               "RelocaTE3-bwa/bwa", "RelocaTE2"])
+                               "RelocaTE3-bwa/bwa", "RelocaTE2",
+                               "RelocaTE3 long-read L8"])
 
     def test_array_partition_is_avx2_epyc_and_submit_does_not_override(self):
         # abPOA needs AVX2: every array task runs on epyc (AMD Milan) through

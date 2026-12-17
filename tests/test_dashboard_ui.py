@@ -68,6 +68,54 @@ class TestDashboardUI(unittest.TestCase):
             app.radio(key="lr_window").set_value(100).run()
             self.assertEqual(list(app.exception), [])
 
+    def test_long_vs_short_page_pre_l8_toggle(self):
+        # Both long-read callers in the fixtures: a sidebar checkbox (default
+        # on) shows the pre-L8 rows; turning it off must re-render cleanly.
+        from streamlit.testing.v1 import AppTest
+
+        app = AppTest.from_file(LONGREAD_PAGE, default_timeout=30)
+        with patch.dict(os.environ, {"RELOCATE_LONGREAD_CONFIG": str(LONGREAD_CONFIG)}):
+            app.run()
+            self.assertEqual(list(app.exception), [])
+            box = app.sidebar.checkbox(key="lr_show_pre_l8")
+            self.assertTrue(box.value)
+            box.uncheck().run()
+            self.assertEqual(list(app.exception), [])
+            infos = " ".join(message.value for message in app.info)
+            self.assertNotIn("not found", infos)
+
+    def test_long_vs_short_page_with_one_long_caller(self):
+        # Only the L8 caller has data: the page works and offers no toggle.
+        from streamlit.testing.v1 import AppTest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = LONGREAD_CONFIG.parent
+            root = Path(tmp) / "reports"
+            shutil.copytree(fixture / "reports", root)
+            for path in root.glob("datasets/*/*.tsv"):
+                with path.open() as handle:
+                    rows = list(csv.reader(handle, delimiter="\t"))
+                if not rows or rows[0][0] != "caller":
+                    continue
+                kept = [rows[0]] + [r for r in rows[1:] if r[0] != "relocate3-longread"]
+                with path.open("w", newline="") as handle:
+                    csv.writer(handle, delimiter="\t", lineterminator="\n").writerows(kept)
+            text = LONGREAD_CONFIG.read_text().replace(
+                '"tests/fixtures/longread_reports/reports"', f'"{root}"'
+            ).replace(
+                '"tests/fixtures/longread_reports/checkpoint_ricetelib"',
+                f'"{(fixture / "checkpoint_ricetelib").resolve()}"',
+            )
+            config = Path(tmp) / "benchmark.longread.toml"
+            config.write_text(text)
+            app = AppTest.from_file(LONGREAD_PAGE, default_timeout=30)
+            with patch.dict(os.environ, {"RELOCATE_LONGREAD_CONFIG": str(config)}):
+                app.run()
+            self.assertEqual(list(app.exception), [])
+            self.assertEqual(len(app.sidebar.checkbox), 0)
+            infos = " ".join(message.value for message in app.info)
+            self.assertNotIn("not found", infos)
+
     def test_long_vs_short_page_baseline_without_caller_rows_shows_info(self):
         from streamlit.testing.v1 import AppTest
 

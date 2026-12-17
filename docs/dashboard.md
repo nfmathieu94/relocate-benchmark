@@ -105,6 +105,19 @@ substantial benchmark analyses still belong in SLURM jobs.
   callers' pinned checkout names). Every table is optional
   (`load_longread_bundle`); a missing or header-only table shows an info
   message, a malformed one the standard validation error.
+  Long-read rows are split by platform and caller (2026-12-17): the original
+  caller `relocate3-longread` is labelled *Long-read R3 ONT-HQ / HiFi
+  (pre-L8)* (light shades), the L8 rerun `relocate3-longread-l8` (RelocaTE3
+  1fa4314, ghost-call filters) *Long-read R3 ONT-HQ / HiFi (L8)* (full
+  shades); legends and tables order short, pre-L8, L8. Real-data ONT jobs are
+  split the same way. When both callers have rows a sidebar checkbox **Show
+  pre-L8 long-read rows** (default on) hides the pre-L8 rows; with one long
+  caller the page shows it alone. Concordance tables and the NB control come
+  from `[concordance].long_caller` only (now L8; control label
+  *Long-read R3 (L8)*). Submit only the L8 tasks with
+  `SLURM_SUBMIT_DIR=$PWD CONFIG=config/benchmark.longread.toml bash
+  pipeline/submit_benchmark.sh --dataset ricetelib_lr --caller
+  relocate3-longread-l8 --no-aggregate` (and `--dataset real_ont`).
 
 The dataset selector is shown when more than one complete dataset is indexed.
 All pages and filters then operate on only that dataset. Sidebar filters are

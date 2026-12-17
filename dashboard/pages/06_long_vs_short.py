@@ -13,6 +13,7 @@ optional; a missing one shows an info message, never an error.
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import streamlit as st
@@ -25,11 +26,14 @@ from dashboard.components.messages import show_empty
 from dashboard.config import LongReadLocations, commit_tag
 from dashboard.data.loaders import LongReadBundle
 from dashboard.data.transforms import (
+    PRE_L8_CALLERS,
     lr_class_recall,
     lr_concordance_bars,
     lr_control_counts,
+    lr_drop_callers,
     lr_jaccard_ranges,
     lr_lines_without_concordance,
+    lr_long_callers,
     lr_real_resources,
     lr_sample_precision,
     lr_sample_recall,
@@ -83,8 +87,16 @@ GLOSSARY = """
 - **Technology.** *Short-read R3 (213a0df)* is RelocaTE3 with BLAT + bwa aln
   (R2-parity settings) on the short-read riceTElib panel, frozen at checkpoint
   213a0df. *Long-read R3 ONT-HQ / HiFi* is RelocaTE3 `run-all --read-type
-  <platform>` on reads simulated from the same genomes, so all three are scored
+  <platform>` on reads simulated from the same genomes, so all are scored
   against the same 500 truth insertions with the same scoring settings.
+- **pre-L8 / L8.** Two long-read RelocaTE3 versions ran on the same samples.
+  *pre-L8* (caller `relocate3-longread`: 2dcbaac simulated, fad14a5 real) is
+  the original run; *L8* (caller `relocate3-longread-l8`, 1fa4314) adds the
+  lr-call filters that drop "ghost" calls (reads of a true insertion
+  re-counted at paralogous copies). pre-L8 rows use the light shade of each
+  colour; the sidebar can hide them. Real-line concordance and the control
+  use only `[concordance].long_caller` (L8); the pre-L8 concordance is kept in
+  `docs/2026-12-13-longread-benchmark.md`.
 - **Somatic class.** The simulated somatic insertions come at several
   cellular fractions (CF 0.1, 0.2 and 0.4, i.e. expected VAF 0.05-0.2). The
   class bar pools them (its label lists the fractions pooled); the
@@ -386,6 +398,38 @@ def _real(bundle: LongReadBundle, locations: LongReadLocations) -> None:
         )
 
 
+def _pre_l8_toggle(bundle: LongReadBundle) -> LongReadBundle:
+    """Sidebar checkbox (default on) to show the superseded pre-L8 rows.
+
+    Offered only when the pre-L8 caller and at least one other long caller
+    have rows; otherwise the bundle is shown as is.
+    """
+    long_frames = (
+        bundle.sim_correctness, bundle.sim_precision, bundle.sim_resources,
+        bundle.ont_resources,
+    )
+    callers = lr_long_callers(*long_frames)
+    pre = [c for c in callers if c in PRE_L8_CALLERS]
+    if not pre or len(callers) == len(pre):
+        return bundle
+    show = st.sidebar.checkbox(
+        "Show pre-L8 long-read rows",
+        value=True,
+        key="lr_show_pre_l8",
+        help="Long-read RelocaTE3 before the L8 ghost-call filters "
+        "(light shades). Untick to compare only short-read and L8.",
+    )
+    if show:
+        return bundle
+    return replace(
+        bundle,
+        sim_correctness=lr_drop_callers(bundle.sim_correctness, pre),
+        sim_precision=lr_drop_callers(bundle.sim_precision, pre),
+        sim_resources=lr_drop_callers(bundle.sim_resources, pre),
+        ont_resources=lr_drop_callers(bundle.ont_resources, pre),
+    )
+
+
 def main() -> None:
     configure_page("Long vs short reads")
     config_path, locations, bundle = load_longread()
@@ -407,6 +451,7 @@ def main() -> None:
         return
     st.sidebar.caption(f"Long-read profile: `{config_path}`")
     st.sidebar.caption(f"Long-read reports: `{locations.report_root}`")
+    bundle = _pre_l8_toggle(bundle)
 
     _simulated(bundle)
     _real(bundle, locations)

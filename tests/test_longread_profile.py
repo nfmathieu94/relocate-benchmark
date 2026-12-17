@@ -5,6 +5,7 @@ tests/test_dataset_pairing.py.
 """
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -27,7 +28,16 @@ PINNED_RT3 = (
 # The long-read caller moved to RelocaTE3 fad14a5 (PR #79, long-read L7);
 # the short-read caller stays on 2dcbaac (its 22 real runs used it).
 PINNED_RT3_LONG = PINNED_RT3.replace("bench-2dcbaac", "bench-fad14a5")
-PINNED = {"relocate3-longread": PINNED_RT3_LONG, "relocate3-blat-bwaaln": PINNED_RT3}
+# The L8 caller (RelocaTE3 main 1fa4314, PR #80: lr-call ghost-call filters)
+# reruns the same long-read samples under its own key, so the pre-L8 results
+# stay side by side for comparison.
+PINNED_RT3_L8 = PINNED_RT3.replace("bench-2dcbaac", "bench-1fa4314")
+LONG_CALLERS = ["relocate3-longread", "relocate3-longread-l8"]
+PINNED = {
+    "relocate3-longread": PINNED_RT3_LONG,
+    "relocate3-longread-l8": PINNED_RT3_L8,
+    "relocate3-blat-bwaaln": PINNED_RT3,
+}
 
 
 class TestLongreadProfile(unittest.TestCase):
@@ -36,8 +46,8 @@ class TestLongreadProfile(unittest.TestCase):
 
     def test_dataset_caller_pairing(self):
         expected = {
-            "ricetelib_lr": ("long", True, ["relocate3-longread"]),
-            "real_ont": ("ont-hq", False, ["relocate3-longread"]),
+            "ricetelib_lr": ("long", True, LONG_CALLERS),
+            "real_ont": ("ont-hq", False, LONG_CALLERS),
             "real_illumina": ("short", False, ["relocate3-blat-bwaaln"]),
         }
         self.assertEqual(set(self.cfg["datasets"]), set(expected))
@@ -49,15 +59,18 @@ class TestLongreadProfile(unittest.TestCase):
                 self.assertEqual(settings["callers"], callers)
         self.assertEqual(config_env._default_dataset(self.cfg), "ricetelib_lr")
 
-    def test_only_two_callers_both_pinned(self):
+    def test_three_callers_all_pinned(self):
         callers = self.cfg["callers"]
-        self.assertEqual(set(callers), {"relocate3-longread", "relocate3-blat-bwaaln"})
+        self.assertEqual(set(callers), set(PINNED))
         for name, table in callers.items():
             with self.subTest(caller=name):
                 self.assertIs(table["enabled"], True)
                 self.assertEqual(table["repo"], PINNED[name])
-        self.assertEqual(callers["relocate3-longread"]["adapter"], "callers/relocate3-longread")
-        self.assertEqual(callers["relocate3-longread"]["consensus_engine"], "abpoa")
+        for name in LONG_CALLERS:
+            with self.subTest(caller=name):
+                self.assertEqual(callers[name]["adapter"], "callers/relocate3-longread")
+                self.assertEqual(callers[name]["consensus_engine"], "abpoa")
+        self.assertEqual(callers["relocate3-longread-l8"]["label"], "RelocaTE3 long-read L8")
         short = callers["relocate3-blat-bwaaln"]
         main = load_config(REPO_ROOT / "config" / "benchmark.toml")["callers"][
             "relocate3-blat-bwaaln"
@@ -72,6 +85,54 @@ class TestLongreadProfile(unittest.TestCase):
             self.assertEqual(ds["ricetelib_lr"][key], main[key], key)
         for key in ("reference", "te_library", "repeatmasker", "te_name"):
             self.assertEqual(ds["real_ont"][key], ds["real_illumina"][key], key)
+
+    def test_concordance_uses_l8_long_caller(self):
+        self.assertEqual(self.cfg["concordance"]["long_caller"], "relocate3-longread-l8")
+        self.assertEqual(self.cfg["concordance"]["short_caller"], "relocate3-blat-bwaaln")
+
+    def test_labels_mode_reads_config_label(self):
+        out = config_env.run(
+            ["--config", str(PROFILE), "--dataset", "full", "labels"]
+        ).splitlines()
+        labels = dict(line.split("\t") for line in out)
+        self.assertEqual(labels["relocate3-longread"], "RelocaTE3 long-read")
+        self.assertEqual(labels["relocate3-longread-l8"], "RelocaTE3 long-read L8")
+
+    def test_l8_only_submission_selects_rerun_tasks(self):
+        # submit_benchmark.sh --caller relocate3-longread-l8 --dataset full:
+        # 18 simulated + 5 real ONT tasks, never a pre-L8 or short-read task.
+        # panels/real_* are built per checkout (gitignored), so the real
+        # panels are stand-in manifests: the five ONT lines, one library each.
+        lines = ["HEG4", "A119", "A123", "EG4", "NB"]
+        with tempfile.TemporaryDirectory() as tmp:
+            text = PROFILE.read_text()
+            ont, illumina = Path(tmp) / "real_ont", Path(tmp) / "real_illumina"
+            ont.mkdir()
+            illumina.mkdir()
+            (ont / "panel_manifest.tsv").write_text(
+                "sample\tcoverage\treplicate\treads\n"
+                + "".join(f"{x}\t0\t1\treads/{x}.ont.fq.gz\n" for x in lines)
+            )
+            (illumina / "panel_manifest.tsv").write_text(
+                "sample\tcoverage\treplicate\tr1\tr2\n"
+                + "".join(f"{x}_1\t0\t1\t{x}_1/R1.fq.gz\t{x}_1/R2.fq.gz\n" for x in lines)
+            )
+            for name, panel in (("real_ont", ont), ("real_illumina", illumina)):
+                self.assertIn(f'"panels/{name}"', text)
+                text = text.replace(f'"panels/{name}"', f'"{panel}"')
+            config = Path(tmp) / "benchmark.longread.toml"
+            config.write_text(text)
+            records = config_env._task_records(load_config(config), "full")
+            out = config_env.run(
+                ["--config", str(config), "--dataset", "full",
+                 "--caller", "relocate3-longread-l8", "indices"]
+            ).strip()
+        l8 = [records[int(i)] for i in out.split(",")]
+        self.assertEqual({r["caller"] for r in l8}, {"relocate3-longread-l8"})
+        datasets = [r["dataset"] for r in l8]
+        self.assertEqual(datasets.count("ricetelib_lr"), 18)
+        self.assertEqual([r["sample"] for r in l8 if r["dataset"] == "real_ont"], lines)
+        self.assertEqual(len(l8), 23)
 
     def test_scoring_matches_checkpoint_baseline(self):
         checkpoint = load_config(REPO_ROOT / "config" / "benchmark.checkpoint-213a0df.toml")

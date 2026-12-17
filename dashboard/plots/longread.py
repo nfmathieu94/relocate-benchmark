@@ -1,7 +1,8 @@
 """Figures for the Long vs short reads page.
 
 Technologies keep one fixed colour across every figure so a reader can
-follow short-read, ONT-HQ and HiFi from plot to plot. Axis naming matches
+follow short-read, ONT-HQ and HiFi from plot to plot; the pre-L8 long-read
+caller takes the light shade of its platform's colour, L8 the full shade. Axis naming matches
 the rest of the dashboard (``Coverage (x)``, ``Detection recall``).
 """
 from __future__ import annotations
@@ -12,9 +13,12 @@ import plotly.graph_objects as go
 
 from dashboard.data.transforms import (
     REAL_TECH_ILLUMINA,
-    REAL_TECH_ONT,
-    TECH_HIFI,
-    TECH_ONT,
+    REAL_TECH_ONT_L8,
+    REAL_TECH_ONT_PRE,
+    TECH_HIFI_L8,
+    TECH_HIFI_PRE,
+    TECH_ONT_L8,
+    TECH_ONT_PRE,
     TECH_ORDER,
     TECH_SHORT,
 )
@@ -23,10 +27,13 @@ from .accuracy import _use_shared_x_title
 
 TECH_COLORS = {
     TECH_SHORT: "#4C78A8",
-    TECH_ONT: "#E45756",
-    TECH_HIFI: "#54A24B",
+    TECH_ONT_PRE: "#FF9DA6",
+    TECH_HIFI_PRE: "#88D27A",
+    TECH_ONT_L8: "#E45756",
+    TECH_HIFI_L8: "#54A24B",
     REAL_TECH_ILLUMINA: "#4C78A8",
-    REAL_TECH_ONT: "#E45756",
+    REAL_TECH_ONT_PRE: "#FF9DA6",
+    REAL_TECH_ONT_L8: "#E45756",
 }
 CATEGORY_COLORS = {
     "Shared": "#72B7B2",
@@ -39,7 +46,7 @@ _SHORT_PREFIX = "Short-read R3"
 
 
 def _technologies(data: pd.DataFrame) -> list[str]:
-    """Short-read first (whatever its commit tag), then ONT-HQ, HiFi, others."""
+    """Short-read first (whatever its commit tag), then pre-L8, L8, others."""
     present = list(dict.fromkeys(data["technology"].dropna().tolist()))
     short = [tech for tech in present if str(tech).startswith(_SHORT_PREFIX)]
     ordered = short + [tech for tech in TECH_ORDER if tech in present and tech not in short]
@@ -257,6 +264,17 @@ def real_resource_figure(data: pd.DataFrame, metric: str, y_label: str) -> go.Fi
         stripmode="group",
         hover_data=["sample"],
         color_discrete_map=TECH_COLORS,
+        category_orders={
+            "technology": [
+                tech
+                for tech in (REAL_TECH_ILLUMINA, REAL_TECH_ONT_PRE, REAL_TECH_ONT_L8)
+                if tech in set(data["technology"])
+            ]
+            + sorted(
+                set(data["technology"])
+                - {REAL_TECH_ILLUMINA, REAL_TECH_ONT_PRE, REAL_TECH_ONT_L8}
+            )
+        },
         labels={"line": "Line", metric: y_label, "technology": "Run"},
     )
     fig.update_traces(marker={"size": 10})

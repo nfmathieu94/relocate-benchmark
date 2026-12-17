@@ -20,7 +20,7 @@ default_dataset = "ricetelib_lr"
 enabled          = true
 label            = "riceTElib long-read"
 read_type        = "long"
-callers          = ["relocate3-longread"]
+callers          = ["relocate3-longread", "relocate3-longread-l8"]
 truth            = true
 panel_root       = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/results/riceTElib_lr_benchmark"
 reference        = "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/input/ref_genome/MSU_r7.fa"
@@ -37,7 +37,7 @@ te_name          = "riceTElib"
 enabled      = true
 label        = "Real ONT lines"
 read_type    = "ont-hq"
-callers      = ["relocate3-longread"]
+callers      = ["relocate3-longread", "relocate3-longread-l8"]
 truth        = false
 panel_root   = "panels/real_ont"
 reference    = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/genome/MSU_r7.fa"
@@ -73,8 +73,8 @@ threads     = 8
 match_window      = 10
 coordinate_policy = "tsd-interval"
 
-# Both callers run RelocaTE3 from a dedicated detached checkout at main
-# 2dcbaac with its own pixi env (not the dev tree).
+# Every caller runs RelocaTE3 from a dedicated detached checkout with its own
+# pixi env (not the dev tree); the checkout name carries the commit.
 [callers.relocate3-longread]
 enabled          = true
 adapter          = "callers/relocate3-longread"
@@ -85,6 +85,19 @@ adapter          = "callers/relocate3-longread"
 repo             = "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-fad14a5"
 consensus_engine = "abpoa"
 label            = "RelocaTE3 long-read"
+
+# RelocaTE3 main 1fa4314 (PR #80, long-read L8): lr-call filters that drop
+# "ghost" calls (reads of a true insertion re-counted at paralogous copies).
+# Same adapter and settings as relocate3-longread, run under its own key so
+# the pre-L8 results (2dcbaac sim / fad14a5 real) stay for comparison and
+# `submit_benchmark.sh --caller relocate3-longread-l8` dispatches only the
+# 18 ricetelib_lr + 5 real_ont reruns, never an existing task.
+[callers.relocate3-longread-l8]
+enabled          = true
+adapter          = "callers/relocate3-longread"
+repo             = "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-1fa4314"
+consensus_engine = "abpoa"
+label            = "RelocaTE3 long-read L8"
 
 # Same settings as [callers.relocate3-blat-bwaaln] in config/benchmark.toml
 # (R2-parity BLAT + bwa aln, two-sided junctions), pinned checkout.
@@ -105,7 +118,9 @@ label                  = "RelocaTE3 short-read"
 [concordance]
 long_dataset    = "real_ont"
 short_dataset   = "real_illumina"
-long_caller     = "relocate3-longread"
+# The current long-read caller (L8). The pre-L8 (relocate3-longread)
+# concordance is preserved in docs/2026-12-13-longread-benchmark.md.
+long_caller     = "relocate3-longread-l8"
 short_caller    = "relocate3-blat-bwaaln"
 relocate2_calls = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/relocate2_raw_mping_results_trim_new/{library}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
 windows         = [10, 100]

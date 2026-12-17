@@ -456,7 +456,8 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(cfg["short_dataset"], "real_illumina")
         self.assertEqual(cfg["windows"], [10, 100])
         self.assertEqual(cfg["control_lines"], ["NB"])
-        self.assertEqual(cfg["long_caller"], "relocate3-longread")
+        # L8 caller (RelocaTE3 1fa4314); pre-L8 concordance is in the docs note.
+        self.assertEqual(cfg["long_caller"], "relocate3-longread-l8")
         self.assertEqual(cfg["short_caller"], "relocate3-blat-bwaaln")
         self.assertIn("{library}", cfg["relocate2_calls"])
         self.assertEqual(str(R2_HEG4_1), cfg["relocate2_calls"].format(library="HEG4_1"))

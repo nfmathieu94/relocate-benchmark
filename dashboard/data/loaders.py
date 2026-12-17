@@ -20,8 +20,13 @@ if TYPE_CHECKING:
     from dashboard.config import LongReadLocations
 
 
-# Keys whose key-derived label reads badly (mirrors pipeline/config_env.py).
-CALLER_LABELS = {"relocate3-longread": "RelocaTE3 long-read"}
+# Keys whose key-derived label reads badly (mirrors pipeline/config_env.py;
+# relocate3-longread-l8 is labelled there through its profile `label` key,
+# since config_env.py is hash-pinned).
+CALLER_LABELS = {
+    "relocate3-longread": "RelocaTE3 long-read",
+    "relocate3-longread-l8": "RelocaTE3 long-read L8",
+}
 
 
 def pretty_caller(key: str) -> str:
