@@ -20,7 +20,7 @@ class BundleExists(BenchError):
 RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "recorded_caller_version",
                        "missing_resources")
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
-                 "caller_git_rev": (str, type(None))}
+                 "caller_git_rev": (str, type(None)), "version_source": (str, type(None))}
 
 
 def _check_record(path: Path, record) -> None:
@@ -127,8 +127,12 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
             raise BenchError(f"version {version!r} ends with '-dirty' but the run is "
                              "marked clean; drop the suffix or mark it dirty")
         dirty = True
-    if tier == "full" and recorded is None and dirty is None:
-        raise BenchError("no caller_version.json recorded for this run; "
+    if tier == "full" and dirty is None:
+        if recorded is None:
+            raise BenchError("no caller_version.json recorded for this run; "
+                             "pass --clean or --dirty explicitly, or use --tier dev")
+        # a record without "dirty" means git was not checked (config-declared/unknown version)
+        raise BenchError("recorded caller_version.json did not check git (no 'dirty' key); "
                          "pass --clean or --dirty explicitly, or use --tier dev")
     dirty = bool(dirty)
     if dirty and not version.endswith("-dirty"):

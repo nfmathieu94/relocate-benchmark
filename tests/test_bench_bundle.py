@@ -164,12 +164,45 @@ class SaveTest(unittest.TestCase):
             with self.assertRaisesRegex(BenchError, "caller_version.json"):
                 self.save(version=None)
 
-    def test_empty_record_is_still_a_record(self):
+    def test_empty_record_needs_explicit_dirty_at_full_tier(self):
         self.record({})
         with self.assertRaisesRegex(BenchError, "--version"):
-            self.save(version=None, dirty=None)
-        bid = self.save(dirty=None)  # an (empty) record exists, so full tier is allowed
+            self.save(version=None, dirty=False)
+        # the record has no "dirty" key: git was not checked, so full tier needs a choice
+        with self.assertRaisesRegex(BenchError, "did not check git.*--clean or --dirty"
+                                                ".*--tier dev"):
+            self.save(dirty=None)
+        self.assertFalse((self.results / "bundles").exists())
+        bid = self.save(dirty=False)
         self.assertEqual(bid, "toy/toycaller/1.0")
+
+    def test_record_without_dirty_key_needs_explicit_choice(self):
+        self.record({"caller": "toycaller", "version": "2.0", "version_source": "config"})
+        with self.assertRaisesRegex(BenchError, "did not check git"):
+            self.save(version=None, dirty=None)
+        bid = self.save(version=None, dirty=True)
+        self.assertEqual(bid, "toy/toycaller/2.0-dirty")
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertTrue(m["dirty"])
+
+    def test_record_without_dirty_key_dev_tier_defaults_to_clean(self):
+        self.record({"version": "2.0", "version_source": "unknown"})
+        bid = self.save(version=None, dirty=None, tier="dev")
+        self.assertEqual(bid, "toy/toycaller/2.0")
+
+    def test_record_with_dirty_key_is_used(self):
+        self.record({"version": "2.0", "dirty": True, "version_source": "git"})
+        bid = self.save(version=None, dirty=None)
+        self.assertEqual(bid, "toy/toycaller/2.0-dirty")
+
+    def test_version_source_type_is_checked(self):
+        for good in ("git", None):
+            with self.subTest(good=good):
+                self.record({"version": f"v-{good}", "dirty": False, "version_source": good})
+                self.save(version=None)
+        self.record({"version": "abc1234", "dirty": False, "version_source": 5})
+        with self.assertRaisesRegex(BenchError, "version_source has wrong type"):
+            self.save(version=None)
 
     # 4. recorded caller must match
     def test_recorded_caller_mismatch_refuses(self):
