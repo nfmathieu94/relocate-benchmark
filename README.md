@@ -80,6 +80,8 @@ relocate-benchmark/
 ├── scoring/    export_truth, score_calls, combine_reports, compare_callers, parse_time_v, make_report.R
 ├── pipeline/   submit_benchmark.sh, run_benchmark_array.sh, aggregate.sh, update_relocate3.sh, config_env.py
 ├── lib/        config.py (TOML), panel.py (manifest normalization), calls.py (schema)
+├── bench/      result bundles CLI: dataset-add, save, rescore, import-legacy (docs/leaderboard.md)
+├── results/    immutable result bundles: datasets/<dataset>/, bundles/<dataset>/<caller>/<version>/
 ├── truth/      normalized truth exported under truth/<dataset>/
 ├── reports/    independent combined reports under reports/datasets/<dataset>/
 ├── runs/       dataset × caller × sample outputs + alignments (GITIGNORED)
@@ -269,6 +271,20 @@ benchmark will use.
 - **`reports/datasets/<dataset>/benchmark_report.pdf`** — multipage figures: recall by class,
   status accuracy, precision + false-positive counts, somatic recall by cellular
   fraction, and compute resources.
+
+## Saving results
+
+Save each finished run as an immutable, re-scorable bundle under `results/`:
+
+```bash
+pixi run --manifest-path env/benchmark/pixi.toml bench save --dataset mping --caller relocate3-bwa-bwa --dry-run
+pixi run --manifest-path env/benchmark/pixi.toml bench save --dataset mping --caller relocate3-bwa-bwa
+pixi run --manifest-path env/benchmark/pixi.toml bench rescore --check
+```
+
+From a worktree, read run data from the main checkout with `--source-root ../relocate-benchmark`.
+See [docs/leaderboard.md](docs/leaderboard.md) for datasets, tiers, `--clean`/`--dirty`,
+legacy import and refusal messages.
 
 ## Interactive dashboard
 

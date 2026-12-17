@@ -1,0 +1,139 @@
+# Result bundles (`bench`)
+
+Every finished benchmark run is saved as an immutable, re-scorable **bundle** under
+`results/`. Scores are always recomputed from the stored calls with the repository's one
+scoring implementation (`scoring/score_calls.py` + `scoring/combine_reports.py`).
+
+All commands run from the repository root through the frozen env:
+
+```bash
+alias bench='pixi run --manifest-path env/benchmark/pixi.toml bench'   # task cds to repo root
+bench --help
+```
+
+## Layout
+
+```
+results/
+├── datasets/<dataset>/            registered once per dataset (truth + fixed scoring)
+│   ├── dataset.json               label, te_name, read_type, scoring {match_window, coordinate_policy}
+│   ├── samples.tsv
+│   ├── truth_index.tsv            sample -> truth sha256
+│   └── truth/<sha256-prefix>.tsv.gz   deduplicated truth tables
+└── bundles/<dataset>/<caller>/<version>/
+    ├── manifest.json              ids, tier, dirty, git revs, checksums, provenance
+    ├── calls/<sample>.tsv.gz      normalized calls (input to scoring)
+    ├── resources.tsv              wall time / RSS rows (when available)
+    └── scores/                    derived: correctness.tsv, precision.tsv, scoring.json
+```
+
+Rule: `results/bundles/**` is append-only. Nothing is ever overwritten, except `scores/`,
+which only `bench rescore` rewrites. A dataset's scoring parameters are fixed when it is
+registered. Re-registering with different truth or scoring is refused.
+
+## Commands
+
+### Register a dataset (once)
+
+```bash
+bench dataset-add --dataset mping --config config/benchmark.toml
+```
+
+Reads `truth/<dataset>/` and the config's `[scoring]` (`match_window` required). Rerun-safe:
+the same content prints `unchanged`.
+
+### Save a finished run
+
+```bash
+bench save --dataset mping --caller relocate3-bwa-bwa --dry-run   # validate + score, write nothing
+bench save --dataset mping --caller relocate3-bwa-bwa
+```
+
+- **Version:** taken from `reports/.../resources/<caller>/<sample>.caller_version.json`.
+  The array job writes this file for each task. If no version was recorded, pass `--version`.
+- **Clean or dirty (changed workflow):** a full-tier save needs an explicit decision about
+  whether the caller source was modified. The decision comes from the recorded `dirty` key
+  when git was checked. If nothing was recorded, or the record has no `dirty` key (the
+  version came from the config or is unknown), you must pass it yourself:
+  ```bash
+  bench save --dataset mping --caller relocate2 --version 2.0.1 --clean   # source unmodified
+  bench save --dataset mping --caller relocate2 --version 2.0.1 --dirty   # adds -dirty to the version
+  bench save --dataset mping --caller relocate2 --version 2.0.1 --tier dev   # dev/legacy: defaults to clean
+  ```
+- **Tiers:** `full` (leaderboard: every sample has resource rows, or a recorded exception),
+  `dev`, and `legacy`.
+- `--notes "..."` is stored in the manifest.
+
+### Rescore / check
+
+```bash
+bench rescore --check   # exit 1 and list STALE bundles if stored scores differ; writes nothing
+bench rescore           # rewrite scores/ for every bundle (after a scoring code change)
+```
+
+Run `--check` in CI and after any change to `scoring/`.
+
+### Import runs that predate `bench save`
+
+```bash
+bench import-legacy --mapping config/legacy_import.toml --source-root ../relocate-benchmark --dry-run
+bench import-legacy --mapping config/legacy_import.toml --source-root ../relocate-benchmark
+```
+
+The mapping is the explicit, reviewed statement for each run (see the header of
+`config/legacy_import.toml`). Existing bundles are skipped, so reruns are safe. `--dry-run`
+validates against a temporary copy of `results/datasets` and writes nothing. Full-tier entries
+must state `dirty = true/false`.
+
+## Reading runs from the main checkout (`--source-root`)
+
+Run data is gitignored: `runs/`, `truth/*/` and `reports/**/resources/`. In a worktree it
+exists only in the main checkout. Point the source at the main checkout and write `results/`
+in the worktree. The source is only read:
+
+```bash
+bench save --source-root ../relocate-benchmark --dataset mping --caller relocate2 ...
+```
+
+A relative `--source-root` is resolved from the repository root, because the pixi task
+`cd`s there.
+
+## Samples without resource rows (`missing_resources`)
+
+A full-tier bundle needs a resource row for every sample, unless that sample is listed as a
+recorded exception with a reason. This is currently supported for legacy import only, with
+one table per dataset:
+
+```toml
+[[bundle]]
+# ... config, datasets, callers, version, tier = "full", dirty = false ...
+
+[bundle.missing_resources.mping]
+cov30x_rep2 = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
+```
+
+The exceptions are stored in `manifest.json` under `provenance.missing_resources`.
+A listed sample that does have resource rows is refused (`stale exception`).
+A missing sample that is not listed is still refused.
+
+## Refusals and what to do
+
+All refusals print `ERROR: ...` and exit 1. Nothing is written.
+
+| Message (start) | Meaning / fix |
+|---|---|
+| `bundle already exists: …` | Bundles are immutable. Bump the version, or leave it as is. |
+| `incomplete run: no calls.normalized.tsv …` | Not every sample finished. Rerun the missing tasks first. |
+| `truth for <s> … differs from registered dataset` | The truth was regenerated after registration. Investigate. Do not re-register over it. |
+| `dataset '<d>' is not registered` | Run `bench dataset-add` first. |
+| `dataset … is registered with scoring …` / `… a different …` | Registered truth and scoring are fixed. A change needs a new dataset name. |
+| `no caller version was recorded for this run; pass --version` | Pass `--version`. |
+| `no caller_version.json recorded …; pass --clean or --dirty …` | Decide clean or dirty explicitly, or use `--tier dev`. |
+| `recorded caller_version.json did not check git …` | Same: pass `--clean` or `--dirty`, or use `--tier dev`. |
+| `--version X conflicts with recorded version Y` | The run used Y. Save it as Y. |
+| `samples were run with different caller versions` | Rerun those samples with one version. |
+| `version '…-dirty' … marked clean` | Drop the suffix, or mark the run `--dirty`. |
+| `full tier needs resource rows; missing for: …` | Recover the timing rows, use `--tier dev`, or (legacy import) record a `missing_resources` exception. |
+| `stale exception: <s> has resources` | Remove `<s>` from `missing_resources`. |
+| `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
+| `STALE <bundle>` (rescore `--check`) | The scoring code changed. Run `bench rescore` and commit `scores/`. |
