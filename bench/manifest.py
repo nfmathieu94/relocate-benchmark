@@ -5,8 +5,10 @@ from __future__ import annotations
 import datetime
 import json
 import re
+from pathlib import Path
 
 from bench.io import BenchError, sha256_bytes
+from lib.caller_mode import adapter_key
 
 SCHEMA_VERSION = 1
 TIERS = ("full", "dev", "legacy")
@@ -31,14 +33,49 @@ NON_PARAMETER_KEYS = frozenset({"enabled", "repo", "label", "adapter", "adapter_
                                 "version"})
 
 
-def caller_params(block: dict) -> dict:
-    """The caller config's parameters: everything but NON_PARAMETER_KEYS."""
-    return {k: v for k, v in block.items() if k not in NON_PARAMETER_KEYS}
+# Adapter defaults for config keys a caller block may omit, keyed by the pipeline's
+# adapter rule (lib/caller_mode.adapter_key). Each is the run.sh fallback for a variable
+# that pipeline/run_benchmark_array.sh clears before exporting the config (CALLER_VARIABLES),
+# so an omitted key always runs with this value:
+#   callers/relocate3/run.sh, callers/relocate3-checkpoint-213a0df/run.sh:
+#     TSD_PATTERN "${TSD_PATTERN:-...}", RT3_REQUIRE_BOTH_JUNCTIONS "${...:-1}"
+#   callers/relocate2/run.sh: RT2_ALIGNER blat, RT2_SIZE 250, RT2_MISMATCH 2
+#   callers/relocate3-longread/run.sh: RT3_CONSENSUS_ENGINE abpoa, RT3_MIN_DEPTH "",
+#     RT3_FAMILY_MAP ""
+# Not listed: te_aligner/genome_aligner fall back to ${RT3_ALIGNER:-minimap2}, and
+# RT3_ALIGNER is not cleared (it can come from the submitting shell), so the value of an
+# omitted aligner key is not knowable from the config.
+_RELOCATE3_DEFAULTS = {"tsd": "...", "require_both_junctions": 1}
+ADAPTER_PARAM_DEFAULTS = {
+    "relocate3": _RELOCATE3_DEFAULTS,
+    "relocate3-checkpoint-213a0df": _RELOCATE3_DEFAULTS,
+    "relocate2": {"aligner": "blat", "size": 250, "mismatch": 2},
+    "relocate3-longread": {"consensus_engine": "abpoa", "min_depth": "", "family_map": ""},
+}
+
+
+def caller_params(block: dict, caller: str) -> dict:
+    """The caller config's parameters: everything but NON_PARAMETER_KEYS, with the
+    adapter's defaults filled in for omitted keys (stated values are never replaced)."""
+    defaults = ADAPTER_PARAM_DEFAULTS.get(adapter_key(block, caller), {})
+    params = {k: v for k, v in block.items() if k not in NON_PARAMETER_KEYS}
+    return {**defaults, **params}
 
 
 def params_sha256(params: dict) -> str:
     """sha256 of the parameters as canonical JSON (sorted keys, no spaces)."""
     return sha256_bytes(json.dumps(params, sort_keys=True, separators=(",", ":")).encode())
+
+
+def read_manifest(path) -> dict:
+    """A bundle's manifest.json as a dict; unreadable JSON is a BenchError."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except json.JSONDecodeError as exc:
+        raise BenchError(f"{path} is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise BenchError(f"{path} must hold a JSON object")
+    return data
 
 
 def check_run_date(value) -> str | None:

@@ -93,6 +93,24 @@ def _check_entry(entry: dict) -> None:
             raise BenchError(f"mapping entry: {error}: {entry}")
 
 
+def _check_entry_params(entries, repo_root) -> None:
+    """Refuse one caller name with different parameters in two entries of the mapping."""
+    seen: dict[str, tuple[dict, str]] = {}
+    for e in entries:
+        cfg = load_config(Path(repo_root) / e["config"])
+        for _, caller in _expand(e):
+            params = caller_params(cfg.get("callers", {}).get(caller, {}), caller)
+            if caller not in seen:
+                seen[caller] = (params, e["config"])
+                continue
+            old, where = seen[caller]
+            diff = sorted(k for k in set(old) | set(params) if old.get(k) != params.get(k))
+            if diff:
+                raise BenchError(f"caller name {caller} has different parameters "
+                                 f"({', '.join(diff)}) in {where} and {e['config']}; "
+                                 "use a new caller name per parameter set")
+
+
 def _run_date(entry: dict):
     """The entry's run_date as a string; a TOML date (not a datetime) becomes YYYY-MM-DD."""
     value = entry.get("run_date")
@@ -121,6 +139,7 @@ def import_legacy(mapping_path, *, results_root, source_root, repo_root,
         if missing:
             raise BenchError(f"mapping entry missing {', '.join(missing)}: {e}")
         _check_entry(e)
+    _check_entry_params(entries, repo_root)
     real_root = Path(results_root)
     require_ready(real_root, run_id)
     work_root = Path(tempfile.mkdtemp(prefix="bench-dry-run-")) if dry_run else real_root
@@ -155,7 +174,8 @@ def _run(entries, run_id, real_root, work_root, source_root, repo_root,
                     lines.append(f"  not listed in run {run_id}: bench run link {run_id} {bid}")
                 continue
             if dry_run:  # the dry run saves into a scratch root without the real bundles
-                check_params(real_root, caller, caller_params(cfg["callers"].get(caller, {})))
+                check_params(real_root, caller,
+                             caller_params(cfg["callers"].get(caller, {}), caller))
             provenance = {"import": "legacy", "source_config": e["config"]}
             if "golden_report" in e:
                 provenance["golden_report"] = e["golden_report"].format(dataset=dataset)

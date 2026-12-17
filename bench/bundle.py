@@ -13,9 +13,9 @@ from bench.datasets import load_dataset
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes,
                       staged_dir, tsv_bytes, write_files)
 from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, check_run_date,
-                            params_sha256, validate_manifest)
+                            params_sha256, read_manifest, validate_manifest)
 from bench.rescore import compute_scores, iter_bundles
-from bench.runs import link_bundles, require_ready
+from bench.runs import check_linkable, link_bundles, require_ready
 from lib.caller_mode import caller_mode
 
 
@@ -111,8 +111,8 @@ def check_params(results_root, caller: str, params: dict) -> None:
     for bundle_dir in iter_bundles(results_root):
         if bundle_dir.parent.name != caller:
             continue
-        manifest = json.loads((bundle_dir / "manifest.json").read_text())
-        old = caller_params(manifest.get("provenance", {}).get("caller_config", {}))
+        manifest = read_manifest(bundle_dir / "manifest.json")
+        old = caller_params(manifest.get("provenance", {}).get("caller_config", {}), caller)
         diff = sorted(k for k in set(old) | set(params) if old.get(k) != params.get(k))
         if diff:
             raise BenchError(f"caller name {caller} was saved with different parameters "
@@ -178,7 +178,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     if run_id is not None:
         require_ready(results_root, run_id)
     ds = load_dataset(results_root, dataset)
-    params = caller_params(cfg["callers"][caller])
+    params = caller_params(cfg["callers"][caller], caller)
     check_params(results_root, caller, params)
     samples = sorted(ds["truth"])
     missing_resources = _check_missing_resources(missing_resources, samples)
@@ -249,6 +249,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     target = Path(results_root) / "bundles" / bid
     if target.exists():
         raise BundleExists(f"bundle already exists: {bid}")
+    if run_id is not None:
+        check_linkable(results_root, run_id, bid)
 
     res_fields: list[str] = []
     res_rows: list[dict] = []
@@ -325,7 +327,13 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
             raise BundleExists(f"bundle already exists: {bid}") from exc
         raise
     if run_id is not None:
-        link_bundles(results_root, run_id, [bid], config_path=config_path)
+        try:
+            link_bundles(results_root, run_id, [bid], config_path=config_path)
+        except BenchError as exc:
+            repair = f"bench run link {run_id} {bid}" + (
+                f" --config {config_path}" if config_path else "")
+            raise BenchError(f"bundle {bid} saved but not listed; run: {repair} "
+                             f"({exc})") from exc
     if scoring_warning:
         warn(scoring_warning)
     return bid

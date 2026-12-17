@@ -9,14 +9,19 @@ one run (`check_runs`).
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
+import socket
+import tempfile
+import time
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 
 from bench.io import BenchError, staged_dir, write_files
-from bench.manifest import RUN_ID, bundle_id, caller_params, params_sha256
+from bench.manifest import RUN_ID, bundle_id, caller_params, params_sha256, read_manifest
 from bench.rescore import iter_bundles
 
 PURPOSE_TODO = "<!-- TODO: describe why this run exists -->"
@@ -25,6 +30,9 @@ TOML_KEYS = ("id", "title", "created", "configs", "slurm_jobs", "bundles", "prun
 _JOB_ID = re.compile(r"^[0-9]+(_[0-9]+)?$")
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
+LOCK_NAME = ".run.lock"
+LOCK_TIMEOUT = 30.0   # seconds to wait for another writer's lock
+LOCK_POLL = 0.1
 
 TEMPLATE = """# {title}
 
@@ -63,7 +71,8 @@ def _toml_value(value) -> str:
     if isinstance(value, (int, float)):
         return repr(value)
     if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)  # JSON string escapes are valid TOML
+        # JSON string escapes are valid TOML; TOML also forbids a raw DEL (0x7f)
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
     if isinstance(value, list):
         if not value:
             return "[]"
@@ -71,7 +80,7 @@ def _toml_value(value) -> str:
     if isinstance(value, dict):
         items = []
         for k, v in value.items():
-            key = k if _BARE_KEY.fullmatch(k) else json.dumps(k, ensure_ascii=False)
+            key = k if _BARE_KEY.fullmatch(k) else _toml_value(k)
             items.append(f"{key} = {_toml_value(v)}")
         return "{" + ", ".join(items) + "}"
     raise BenchError(f"cannot write {type(value).__name__} to run.toml")
@@ -84,11 +93,76 @@ def toml_bytes(data: dict) -> bytes:
 
 
 def write_run_toml(results_root, run_id, data: dict) -> None:
-    """Replace run.toml atomically (write a temporary sibling, then os.replace)."""
+    """Replace run.toml atomically after checking that it parses back to data.
+
+    Writes a unique temporary sibling (mkstemp), fsyncs it, then os.replace. Callers
+    that read-modify-write hold run_lock().
+    """
     directory = run_dir(results_root, run_id)
-    tmp = directory / ".run.toml.tmp"
-    write_files(directory, {tmp.name: toml_bytes(data)})
-    os.replace(tmp, directory / "run.toml")
+    try:
+        payload = toml_bytes(data)
+        ok = tomllib.loads(payload.decode()) == data
+    except (UnicodeError, tomllib.TOMLDecodeError):
+        ok = False
+    if not ok:
+        raise BenchError(f"run {run_id}: run.toml would not round trip (a value cannot be "
+                         "written as TOML, e.g. a lone surrogate); nothing was written")
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".run.toml.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp, 0o666 & ~_umask())
+        os.replace(tmp, directory / "run.toml")
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def _umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+@contextmanager
+def run_lock(results_root, run_id):
+    """Hold results/runs/<id>/.run.lock (O_CREAT|O_EXCL, safe on network file systems).
+
+    Waits up to LOCK_TIMEOUT seconds for another writer, then refuses. The lock file
+    records pid, host and time; it is removed on exit (only by its owner).
+    """
+    directory = run_dir(results_root, run_id)
+    load_run(results_root, run_id)  # the run must exist before we lock it
+    path = directory / LOCK_NAME
+    deadline = time.monotonic() + LOCK_TIMEOUT
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            break
+        except FileExistsError:
+            if time.monotonic() >= deadline:
+                try:
+                    holder = path.read_text().strip() or "unknown holder"
+                except OSError:
+                    holder = "unknown holder"
+                raise BenchError(
+                    f"run {run_id} is locked ({holder}); waited {LOCK_TIMEOUT:g} s for "
+                    f"{path}. If no bench command is still running for this run, the lock "
+                    f"is stale: remove it with: rm {path}") from None
+            time.sleep(LOCK_POLL)
+    try:
+        stamp = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
+        with os.fdopen(fd, "w") as fh:
+            fh.write(f"pid {os.getpid()} on {socket.gethostname()} at {stamp}\n")
+        yield
+    finally:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
 
 
 def load_run(results_root, run_id) -> dict:
@@ -129,11 +203,12 @@ def add_job(results_root, run_id, job_id: str, note: str = "") -> bool:
     """Append a SLURM job id; return False (no change) if it is already listed."""
     if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
         raise BenchError(f"SLURM job id must be digits (or digits_digits), not {job_id!r}")
-    data = load_run(results_root, run_id)
-    if any(job.get("id") == job_id for job in data["slurm_jobs"]):
-        return False
-    data["slurm_jobs"].append({"id": job_id, "note": note})
-    write_run_toml(results_root, run_id, data)
+    with run_lock(results_root, run_id):
+        data = load_run(results_root, run_id)
+        if any(job.get("id") == job_id for job in data["slurm_jobs"]):
+            return False
+        data["slurm_jobs"].append({"id": job_id, "note": note})
+        write_run_toml(results_root, run_id, data)
     return True
 
 
@@ -179,35 +254,52 @@ def _manifest(results_root, bid) -> dict:
     path = Path(results_root) / "bundles" / bid / "manifest.json"
     if not path.is_file():
         raise BenchError(f"no bundle {bid} ({path})")
-    return json.loads(path.read_text())
+    return read_manifest(path)
+
+
+def _owner(results_root, run_id, bid) -> str | None:
+    """The other run that lists bid (every run.toml must be readable)."""
+    for other in _run_ids(results_root):
+        if other != run_id and bid in load_run(results_root, other)["bundles"]:
+            return other
+    return None
+
+
+def check_linkable(results_root, run_id, bid) -> None:
+    """Refuse before saving bid into run_id: the run (and every other run) must be
+    readable, and no other run may list bid."""
+    load_run(results_root, run_id)
+    owner = _owner(results_root, run_id, _check_bundle_id(bid))
+    if owner:
+        raise BenchError(f"{bid} is already listed in run {owner}")
 
 
 def link_bundles(results_root, run_id, bids, config_path: str | None = None) -> list[str]:
     """List existing bundles in run.toml (bundles are not modified); all or nothing."""
-    data = load_run(results_root, run_id)
-    others = {other: load_run(results_root, other)["bundles"]
-              for other in _run_ids(results_root) if other != run_id}
-    lines, new = [], []
-    for bid in bids:
-        bid = _check_bundle_id(bid)
-        manifest = _manifest(results_root, bid)
-        if manifest.get("run_id", run_id) != run_id:
-            raise BenchError(f"{bid} has run_id {manifest['run_id']}; it belongs to that run")
-        owner = next((o for o, listed in others.items() if bid in listed), None)
-        if owner:
-            raise BenchError(f"{bid} is already listed in run {owner}")
-        if bid in data["bundles"] or bid in new:
-            lines.append(f"skip (listed) {bid}")
-            continue
-        new.append(bid)
-        lines.append(f"linked {bid}")
-    changed = bool(new)
-    data["bundles"] += new
-    if config_path and config_path not in data["configs"]:
-        data["configs"].append(config_path)
-        changed = True
-    if changed:
-        write_run_toml(results_root, run_id, data)
+    with run_lock(results_root, run_id):
+        data = load_run(results_root, run_id)
+        lines, new = [], []
+        for bid in bids:
+            bid = _check_bundle_id(bid)
+            manifest = _manifest(results_root, bid)
+            if manifest.get("run_id", run_id) != run_id:
+                raise BenchError(f"{bid} has run_id {manifest['run_id']}; "
+                                 "it belongs to that run")
+            owner = _owner(results_root, run_id, bid)
+            if owner:
+                raise BenchError(f"{bid} is already listed in run {owner}")
+            if bid in data["bundles"] or bid in new:
+                lines.append(f"skip (listed) {bid}")
+                continue
+            new.append(bid)
+            lines.append(f"linked {bid}")
+        changed = bool(new)
+        data["bundles"] += new
+        if config_path and config_path not in data["configs"]:
+            data["configs"].append(config_path)
+            changed = True
+        if changed:
+            write_run_toml(results_root, run_id, data)
     return lines
 
 
@@ -225,7 +317,9 @@ def check_runs(results_root) -> list[str]:
         if data["id"] != run_id:
             errors.append(f"run {run_id}: run.toml id {data['id']!r} does not match "
                           "its directory")
-        for bid in data["bundles"]:
+        for bid in sorted(set(data["bundles"]), key=data["bundles"].index):
+            if data["bundles"].count(bid) > 1:
+                errors.append(f"run {run_id} lists {bid} more than once")
             listed.setdefault(bid, []).append(run_id)
             if not (Path(results_root) / "bundles" / str(bid) / "manifest.json").is_file():
                 errors.append(f"run {run_id} lists {bid}, which does not exist")
@@ -233,7 +327,11 @@ def check_runs(results_root) -> list[str]:
     for bundle_dir in iter_bundles(results_root):
         bid = bundle_dir.relative_to(bundles_root).as_posix()
         owners = listed.get(bid, [])
-        manifest = json.loads((bundle_dir / "manifest.json").read_text())
+        try:
+            manifest = read_manifest(bundle_dir / "manifest.json")
+        except BenchError as exc:
+            errors.append(f"{bid}: {exc}")
+            continue
         if not owners:
             errors.append(f"{bid} is not listed in any run record")
         elif len(owners) > 1:
@@ -259,10 +357,11 @@ def show_run(results_root, run_id) -> list[str]:
         m = _manifest(results_root, bid)
         prov = m.get("provenance", {})
         sha = prov.get("params_sha256") or params_sha256(
-            caller_params(prov.get("caller_config", {})))
+            caller_params(prov.get("caller_config", {}), m["caller"]))
         rows.append((m["dataset"], m["caller"], m["version"], m["tier"],
                      str(m["dirty"]).lower(), sha[:12], str(len(m["samples"])),
                      m.get("run_date", "-")))
+    rows.sort(key=lambda r: (r[0], r[1], r[2]))
     widths = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header))]
 
     def fmt(row):

@@ -283,6 +283,19 @@ notes = "imported"
         self.assertIn(f"  not listed in run {RUN}: bench run link {RUN} toy/toycaller/1.0",
                       lines)
 
+    def test_parameter_clash_between_entries_refused_before_writing(self):
+        other = self.src / "other.toml"
+        other.write_text(self.cfg.read_text().replace(
+            'adapter = "callers/toycaller"', 'adapter = "callers/toycaller"\nsize = 1'))
+        second = self.mapping_text(other.relative_to(self.repo)).split("\n", 1)[1]
+        self.mapping.write_text(self.mapping.read_text()
+                                + second.replace('version = "1.0"', 'version = "2.0"'))
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                with self.assertRaisesRegex(BenchError, "toycaller.*different parameters"):
+                    self.run_import(dry_run=dry_run)
+                self.assertFalse((self.results / "bundles").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

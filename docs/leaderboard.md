@@ -74,15 +74,25 @@ bench check                                        # every bundle in exactly one
 - Caller versions, parameters and datasets are not written into the record: `bench run show`
   derives them from the listed bundles' manifests (dataset, caller, version, tier, dirty,
   params = first 12 characters of `params_sha256`, samples, run_date).
-- `bench run link <id> <dataset>/<caller>/<version>... [--config PATH]` lists bundles that were saved before
-  run records existed (the 18 checkpoint bundles). The bundles are not modified. A bundle that
-  is listed in another run, or whose manifest has another `run_id`, is refused.
+- `bench run link <id> <dataset>/<caller>/<version>... [--config PATH]` lists bundles that
+  were saved before run records existed (the 18 checkpoint bundles). The bundles are not
+  modified. A bundle that is listed in another run, or whose manifest has another `run_id`,
+  is refused.
 - `bench check` fails when a bundle is in no run record or in more than one, when a run lists
   a bundle that does not exist, or when a bundle's `run_id` names another run. Bundles saved
   before run records (no `run_id`) pass if they are listed exactly once.
-- `run.toml` is rewritten atomically (temporary file + rename). Two saves into the same run at
-  the same moment can still lose one listing; `bench check` reports the unlisted bundle and
-  `bench run link` repairs it.
+- Every change to `run.toml` (`save --run`, `run add-job`, `run link`) holds the run's lock
+  file `results/runs/<id>/.run.lock` (created exclusively; it records pid, host and time)
+  from reading to writing, so concurrent saves into one run do not lose listings. A command
+  waits up to 30 s for another writer, then stops with an error naming the lock. If no bench
+  command is still running for that run, the lock is stale (a killed process): remove it
+  with `rm results/runs/<id>/.run.lock`. The new `run.toml` is written to a unique
+  temporary file, fsynced, checked to parse back to the same content, then renamed into
+  place.
+- `save --run` checks that the run and every other run record are readable, and that no
+  other run lists the bundle, before writing the bundle. If listing it still fails after
+  the bundle is written, the error gives the repair command
+  (`bench run link <id> <bundle> --config <config>`).
 
 ### Save a finished run
 
@@ -137,6 +147,13 @@ bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa
   JSON) is stored as `provenance.params_sha256`. A save is refused if any existing bundle of
   the same caller name (any dataset or version) has different parameters: give each parameter
   set its own caller name (for example `relocate3-blat-bwa-mm3`).
+  Omitted keys count as the adapter's default (from its `run.sh`, adapter chosen as the
+  pipeline does: `adapter_type`, else the adapter directory name), so leaving out a default
+  is not a different parameter set: relocate3 and the checkpoint adapter `tsd = "..."`,
+  `require_both_junctions = 1`; relocate2 `aligner = "blat"`, `size = 250`, `mismatch = 2`;
+  relocate3-longread `consensus_engine = "abpoa"`, `min_depth = ""`, `family_map = ""`.
+  The RelocaTE3 aligners have no default here: an omitted aligner falls back to
+  `RT3_ALIGNER` from the submitting shell, which the config does not determine.
 - **Scoring:** a bundle is always scored with the dataset's registered scoring. If the
   config's `[scoring]` differs (a missing `coordinate_policy` counts as `legacy`, as in the
   pipeline), the save still succeeds and prints `WARNING: the config's [scoring] differs …`:

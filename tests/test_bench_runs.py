@@ -6,6 +6,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,8 +17,10 @@ from bench.bundle import save_bundle  # noqa: E402
 from bench.cli import main  # noqa: E402
 from bench.datasets import register_dataset  # noqa: E402
 from bench.io import BenchError  # noqa: E402
+from bench.manifest import caller_params, params_sha256  # noqa: E402
 from lib.config import load_config  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
 RUN = "2026-12-17-toy-run"
 OTHER = "2026-12-18-other-run"
 CREATED = "2026-12-17T00:00:00+00:00"
@@ -294,6 +297,157 @@ class RunsTest(unittest.TestCase):
         row = runs.show_run(self.results, RUN)[-1].split()
         self.assertEqual(row[5], sha[:12])  # derived from the stored caller_config
         self.assertEqual(row[7], "-")
+
+    # review fixes: locking, verified atomic writes, clearer checks
+    def lock_path(self, run_id=RUN):
+        return self.results / "runs" / run_id / ".run.lock"
+
+    def test_held_lock_times_out_with_removal_hint(self):
+        self.new()
+        self.lock_path().write_text("pid 1 on otherhost at 2026-12-17T00:00:00+00:00\n")
+        with mock.patch.object(runs, "LOCK_TIMEOUT", 0.3):
+            with self.assertRaisesRegex(BenchError, "locked.*otherhost.*rm .*\\.run\\.lock"):
+                runs.add_job(self.results, RUN, "1")
+            a = self.save()
+            with self.assertRaisesRegex(BenchError, "locked"):
+                runs.link_bundles(self.results, RUN, [a])
+        self.assertTrue(self.lock_path().exists())  # someone else's lock is never removed
+        self.assertEqual(self.toml()["slurm_jobs"], [])
+        self.assertEqual(self.toml()["bundles"], [])
+
+    def test_lock_is_released_after_success_and_failure(self):
+        self.new()
+        runs.add_job(self.results, RUN, "1")
+        self.assertFalse(self.lock_path().exists())
+        with self.assertRaises(BenchError):
+            runs.link_bundles(self.results, RUN, ["toy/toycaller/9.9"])
+        self.assertFalse(self.lock_path().exists())
+
+    def test_waits_for_a_lock_that_is_released(self):
+        import threading
+        self.new()
+        self.lock_path().write_text("held")
+        timer = threading.Timer(0.3, self.lock_path().unlink)
+        timer.start()
+        try:
+            with mock.patch.object(runs, "LOCK_TIMEOUT", 5):
+                self.assertTrue(runs.add_job(self.results, RUN, "1"))
+        finally:
+            timer.cancel()
+        self.assertEqual(self.toml()["slurm_jobs"], [{"id": "1", "note": ""}])
+
+    def test_concurrent_add_jobs_lose_nothing(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.new()
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda i: runs.add_job(self.results, RUN, str(i)), range(24)))
+        self.assertEqual(sorted(int(j["id"]) for j in self.toml()["slurm_jobs"]),
+                         list(range(24)))
+
+    def test_round_trip_verification_refuses_bad_output(self):
+        self.new()
+        before = (self.results / "runs" / RUN / "run.toml").read_bytes()
+        with mock.patch.object(runs, "toml_bytes", return_value=b'id = "x"\n'):
+            with self.assertRaisesRegex(BenchError, "round trip"):
+                runs.add_job(self.results, RUN, "1")
+        self.assertEqual((self.results / "runs" / RUN / "run.toml").read_bytes(), before)
+        self.assertEqual([p.name for p in (self.results / "runs" / RUN).iterdir()
+                          if p.name.startswith(".")], [])
+
+    def test_delete_character_round_trips(self):
+        self.new(title="a\x7fb")
+        self.assertEqual(self.toml()["title"], "a\x7fb")
+
+    def test_lone_surrogate_refused(self):
+        self.new()
+        with self.assertRaisesRegex(BenchError, "run.toml"):
+            runs.add_job(self.results, RUN, "1", note="bad \ud800")
+        self.assertEqual(self.toml()["slurm_jobs"], [])
+
+    def test_check_duplicate_within_one_run(self):
+        self.new()
+        a = self.save()
+        data = self.toml()
+        data["bundles"] = [a, a]
+        runs.write_run_toml(self.results, RUN, data)
+        self.assertEqual(runs.check_runs(self.results), [f"run {RUN} lists {a} more than once"])
+
+    def corrupt(self, bid):
+        (self.results / "bundles" / bid / "manifest.json").write_text("{not json")
+
+    def test_corrupt_manifest_is_a_bench_error(self):
+        self.new()
+        a = self.save()
+        runs.link_bundles(self.results, RUN, [a])
+        self.corrupt(a)
+        with self.assertRaisesRegex(BenchError, "manifest.json.*not valid JSON"):
+            runs.show_run(self.results, RUN)
+        with self.assertRaisesRegex(BenchError, "not valid JSON"):
+            self.save("2.0")  # check_params reads every bundle of the caller
+        errors = runs.check_runs(self.results)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("not valid JSON", errors[0])
+
+    def test_show_rows_sorted_by_dataset_and_caller(self):
+        self.new()
+        self.cfg["callers"]["acaller"] = {"adapter": "callers/acaller"}
+        import shutil
+        shutil.copytree(self.src / "runs/toy/toycaller", self.src / "runs/toy/acaller")
+        b = self.save()
+        a = save_bundle(cfg=self.cfg, dataset="toy", caller="acaller",
+                        results_root=self.results, source_root=self.src, version="1.0",
+                        tier="dev", benchmark_git_rev="f" * 40, created=CREATED)
+        runs.link_bundles(self.results, RUN, [b, a])
+        rows = [line.split()[1] for line in runs.show_run(self.results, RUN)[-2:]]
+        self.assertEqual(rows, ["acaller", "toycaller"])
+
+    # save --run: ownership checked before anything is written
+    def test_save_refuses_bundle_listed_in_another_run_before_writing(self):
+        self.new()
+        self.new(OTHER)
+        data = self.toml(OTHER)
+        data["bundles"] = ["toy/toycaller/1.0"]  # a stale listing
+        runs.write_run_toml(self.results, OTHER, data)
+        with self.assertRaisesRegex(BenchError, f"already listed in run {OTHER}"):
+            self.save(run_id=RUN)
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_save_refuses_unreadable_other_run_before_writing(self):
+        self.new()
+        self.new(OTHER)
+        (self.results / "runs" / OTHER / "run.toml").write_text("id = [\n")
+        with self.assertRaisesRegex(BenchError, "invalid TOML"):
+            self.save(run_id=RUN)
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_save_link_failure_names_repair_command(self):
+        import bench.bundle
+        self.new()
+        with mock.patch.object(bench.bundle, "link_bundles", side_effect=BenchError("boom")):
+            with self.assertRaisesRegex(
+                    BenchError, f"bundle toy/toycaller/1.0 saved but not listed; run: "
+                    f"bench run link {RUN} toy/toycaller/1.0 --config config/x.toml"):
+                self.save(run_id=RUN, config_path="config/x.toml")
+        self.assertTrue((self.results / "bundles/toy/toycaller/1.0").is_dir())
+
+
+class RepoBundlesTest(unittest.TestCase):
+    """The committed bundles under results/: parameter hashes are stable."""
+
+    def test_params_sha256_matches_recomputation(self):
+        manifests = sorted((ROOT / "results" / "bundles").glob("*/*/*/manifest.json"))
+        self.assertGreaterEqual(len(manifests), 18)
+        for path in manifests:
+            m = json.loads(path.read_text())
+            block = m["provenance"]["caller_config"]
+            raw = {k: v for k, v in block.items()
+                   if k not in ("enabled", "repo", "label", "adapter", "adapter_type",
+                                "version")}
+            with self.subTest(bundle=m["bundle_id"]):
+                normalized = params_sha256(caller_params(block, m["caller"]))
+                self.assertEqual(normalized, params_sha256(raw))  # defaults change nothing
+                if "params_sha256" in m["provenance"]:
+                    self.assertEqual(m["provenance"]["params_sha256"], normalized)
 
 
 class RunCliTest(unittest.TestCase):

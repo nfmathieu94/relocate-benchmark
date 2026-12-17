@@ -589,6 +589,33 @@ class SaveTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, r"recorded run date 2026-12-01 \(UTC\)"):
             self.save(version=None, run_date="2026-10-07")
 
+    def test_adapter_defaults_fill_absent_parameters(self):
+        from bench.manifest import caller_params
+        stated = {"adapter": "callers/relocate3-checkpoint-213a0df", "adapter_type": "relocate3",
+                  "te_aligner": "blat", "genome_aligner": "bwa", "tsd": "UNK",
+                  "require_both_junctions": 1}
+        omitted = {k: v for k, v in stated.items() if k != "require_both_junctions"}
+        self.assertEqual(caller_params(omitted, "x"), caller_params(stated, "x"))
+        no_type = {k: v for k, v in omitted.items() if k != "adapter_type"}
+        self.assertEqual(caller_params(no_type, "x")["require_both_junctions"], 1)
+        self.assertEqual(caller_params({}, "relocate2"),
+                         {"aligner": "blat", "size": 250, "mismatch": 2})
+        self.assertEqual(caller_params({"adapter": "callers/relocate3"}, "x")["tsd"], "...")
+        # stated values are kept, never replaced by a default
+        self.assertEqual(caller_params({"size": 300}, "relocate2")["size"], 300)
+        # the aligner fallback depends on the submitting shell (RT3_ALIGNER): no default
+        self.assertNotIn("te_aligner", caller_params({"adapter": "callers/relocate3"}, "x"))
+        self.assertEqual(caller_params({"adapter": "callers/toycaller"}, "toycaller"), {})
+
+    def test_omitted_default_is_not_a_different_parameter_set(self):
+        self.save(cfg=self.with_caller(adapter_type="relocate3", require_both_junctions=1),
+                  version="1.0")
+        self.assertEqual(self.save(cfg=self.with_caller(adapter_type="relocate3"),
+                                   version="2.0"), "toy/toycaller/2.0")
+        with self.assertRaisesRegex(BenchError, "require_both_junctions"):
+            self.save(cfg=self.with_caller(adapter_type="relocate3", require_both_junctions=0),
+                      version="3.0")
+
 
 if __name__ == "__main__":
     unittest.main()
