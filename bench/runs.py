@@ -22,7 +22,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from bench.io import BenchError, staged_dir, write_files
-from bench.manifest import RUN_ID, bundle_id, caller_params, params_sha256, read_manifest
+from bench.manifest import (RUN_ID, bundle_id, caller_params, native_errors, params_sha256,
+                            read_manifest)
 from bench.rescore import iter_bundles
 
 PURPOSE_TODO = "<!-- TODO: describe why this run exists -->"
@@ -324,7 +325,7 @@ def link_bundles(results_root, run_id, bids, config_path: str | None = None) -> 
 
 
 def check_runs(results_root) -> list[str]:
-    """Run/bundle linkage errors (empty list: consistent)."""
+    """Run/bundle linkage and native-file integrity errors (empty list: consistent)."""
     errors = []
     listed: dict[str, list[str]] = {}
     for run_id in _run_ids(results_root):
@@ -352,6 +353,7 @@ def check_runs(results_root) -> list[str]:
         except BenchError as exc:
             errors.append(f"{bid}: {exc}")
             continue
+        errors += [f"{bid}: {e}" for e in native_errors(bundle_dir, manifest)]
         if not owners:
             errors.append(f"{bid} is not listed in any run record")
         elif len(owners) > 1:

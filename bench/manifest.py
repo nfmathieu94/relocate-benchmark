@@ -5,9 +5,9 @@ from __future__ import annotations
 import datetime
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from bench.io import BenchError, sha256_bytes
+from bench.io import BenchError, read_content, sha256_bytes
 from lib.caller_mode import adapter_key
 
 SCHEMA_VERSION = 1
@@ -138,4 +138,51 @@ def validate_manifest(m: dict) -> list[str]:
         for sample, digest in sorted(m[key].items()):
             if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
                 errors.append(f"{key}[{sample!r}] is not a sha256 hex digest")
+    return errors
+
+
+def native_errors(bundle_dir, m: dict) -> list[str]:
+    """Integrity of a bundle's native/ files against provenance.native_sha256.
+
+    Every listed file must exist as native/<sample>/<path>.gz and decompress to its
+    sha256; every file under native/ must be listed. A bundle with neither native/ nor
+    native_sha256 (e.g. imported before keep lists) has no errors.
+    """
+    root = Path(bundle_dir) / "native"
+    on_disk = set()
+    if root.is_dir():
+        on_disk = {p.relative_to(root).as_posix() for p in root.rglob("*")
+                   if p.is_symlink() or not p.is_dir()}
+    native = m.get("provenance", {}).get("native_sha256")
+    errors, expected = [], set()
+    if native is not None:
+        samples = m.get("samples", [])
+        if not isinstance(native, dict):
+            return ["provenance.native_sha256 must map sample -> {path: sha256}"]
+        for s in samples:
+            if s not in native:
+                errors.append(f"provenance.native_sha256 has no entry for sample {s}")
+        for s, files in sorted(native.items()):
+            if s not in samples:
+                errors.append(f"provenance.native_sha256 lists unknown sample {s!r}")
+                continue
+            if not isinstance(files, dict):
+                errors.append(f"provenance.native_sha256[{s}] must map path -> sha256")
+                continue
+            for rel, digest in sorted(files.items()):
+                parts = PurePosixPath(rel).parts
+                if not parts or PurePosixPath(rel).is_absolute() or ".." in parts:
+                    errors.append(f"provenance.native_sha256[{s}] path {rel!r} is unsafe")
+                    continue
+                if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                    errors.append(f"provenance.native_sha256[{s}][{rel}] is not a sha256")
+                    continue
+                name = f"{s}/{rel}.gz"
+                expected.add(name)
+                path = root / name
+                if path.is_symlink() or not path.is_file():
+                    errors.append(f"native/{name} is missing")
+                elif sha256_bytes(read_content(path)) != digest:
+                    errors.append(f"native/{name} differs from native_sha256 for {s}/{rel}")
+    errors += [f"native/{name} has no native_sha256 entry" for name in sorted(on_disk - expected)]
     return errors

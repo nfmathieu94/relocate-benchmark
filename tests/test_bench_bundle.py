@@ -15,7 +15,7 @@ import bench.bundle
 from bench.bundle import BundleExists, save_bundle
 from bench.datasets import register_dataset
 from bench.io import BenchError, gz_bytes, parse_tsv, read_content, sha256_bytes
-from bench.manifest import validate_manifest
+from bench.manifest import native_errors, validate_manifest
 from bench.rescore import rescore
 from lib.config import load_config
 
@@ -881,6 +881,83 @@ class NativeKeepTest(unittest.TestCase):
         self.write_keep("raw/*\n")
         with self.assertRaisesRegex(BenchError, "raw/\\*"):
             self.save()
+
+    # native_keep provenance + native integrity (Task 7 review)
+    def test_native_keep_recorded(self):
+        self.write_keep("raw/results/*.characTErized.txt  # tables\n?driver.log\n?absent.txt\n")
+        (self.sample_dir("cov5x_rep2") / "driver.log").unlink()
+        keep_bytes = (self.repo / "callers/toycaller/keep.txt").read_bytes()
+        self.save()
+        self.assertEqual(self.manifest()["provenance"]["native_keep"], {
+            "keep_list": "callers/toycaller/keep.txt",
+            "sha256": sha256_bytes(keep_bytes),
+            "globs": ["raw/results/*.characTErized.txt", "?driver.log", "?absent.txt"],
+            "unmatched": {"cov5x_rep1": ["?absent.txt"],
+                          "cov5x_rep2": ["?driver.log", "?absent.txt"]}})
+
+    def test_native_keep_records_required_misses_below_full(self):
+        self.write_keep("driver.log\n")
+        (self.sample_dir("cov5x_rep2") / "driver.log").unlink()
+        self.save(tier="dev")
+        self.assertEqual(self.manifest()["provenance"]["native_keep"]["unmatched"],
+                         {"cov5x_rep1": [], "cov5x_rep2": ["driver.log"]})
+
+    def test_no_native_keep_without_keep_list(self):
+        (self.repo / "callers/toycaller/keep.txt").unlink()
+        self.save(tier="dev")
+        self.assertNotIn("native_keep", self.manifest()["provenance"])
+
+    def test_native_keep_is_reserved_provenance(self):
+        with self.assertRaisesRegex(BenchError, "reserved.*native_keep"):
+            self.save(provenance={"native_keep": {}})
+
+    def test_native_errors_clean_bundle(self):
+        self.save()
+        self.assertEqual(native_errors(self.bdir(), self.manifest()), [])
+
+    def test_native_errors_flag_corrupt_missing_and_unlisted(self):
+        self.save()
+        native = self.bdir() / "native"
+        (native / "cov5x_rep1/driver.log.gz").write_bytes(gz_bytes(b"tampered\n"))
+        (native / "cov5x_rep2/driver.log.gz").unlink()
+        (native / "cov5x_rep2/extra.txt.gz").write_bytes(gz_bytes(b"x\n"))
+        (native / "cov5x_rep2/not_gz").write_bytes(b"x\n")
+        errors = native_errors(self.bdir(), self.manifest())
+        text = "\n".join(errors)
+        self.assertEqual(len(errors), 4, errors)
+        self.assertIn("cov5x_rep1/driver.log", text)
+        self.assertIn("cov5x_rep2/driver.log", text)
+        self.assertIn("cov5x_rep2/extra.txt.gz", text)
+        self.assertIn("cov5x_rep2/not_gz", text)
+
+    def test_native_errors_files_without_native_sha256(self):
+        (self.repo / "callers/toycaller/keep.txt").unlink()
+        self.save(tier="dev")
+        self.assertEqual(native_errors(self.bdir(), self.manifest()), [])
+        (self.bdir() / "native/cov5x_rep1").mkdir(parents=True)
+        (self.bdir() / "native/cov5x_rep1/x.gz").write_bytes(gz_bytes(b"x"))
+        self.assertEqual(len(native_errors(self.bdir(), self.manifest())), 1)
+
+    def test_native_errors_bad_shape(self):
+        self.save()
+        m = self.manifest()
+        for bad in ("x", {"cov5x_rep1": "x"}, {"nosuch": {}}, {"cov5x_rep1": {"../x": "a" * 64}},
+                    {"cov5x_rep1": {"driver.log": "nothex"}}):
+            with self.subTest(bad=bad):
+                m["provenance"]["native_sha256"] = bad
+                self.assertTrue(native_errors(self.bdir(), m))
+
+    def test_bench_check_reports_native_errors(self):
+        from bench import runs
+        runs.new_run(self.results, "2026-12-17-x", title="x", created="t")
+        md = self.results / "runs/2026-12-17-x/run.md"
+        md.write_text(md.read_text().replace(runs.PURPOSE_TODO, "x"))
+        self.save(run_id="2026-12-17-x")
+        self.assertEqual(runs.check_runs(self.results), [])
+        (self.bdir() / "native/cov5x_rep1/driver.log.gz").write_bytes(gz_bytes(b"bad\n"))
+        errors = runs.check_runs(self.results)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("cov5x_rep1/driver.log", errors[0])
 
     def test_time_v_copied_when_present(self):
         res = self.src / "reports/datasets/toy/resources/toycaller"

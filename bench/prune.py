@@ -10,8 +10,11 @@ pass; otherwise it is skipped with a reason (never partially):
   realpath(--source-root), and neither inside nor containing a protected root
   (config/protected_runs.toml, entries relative to --source-root);
 - its calls.normalized.tsv is a regular file with sha256 == calls_sha256[sample];
-- every native file in native_sha256[sample] is in the bundle and in the run dir, both with
-  that sha256 (a bundle without native_sha256 needs --allow-calls-only).
+- the bundle's native/ files all match native_sha256 and none is unlisted (native_errors);
+  every native file of the sample is in the run dir with that sha256 (a bundle without
+  native_sha256 needs --allow-calls-only);
+- no required keep glob was unmatched for the sample when saved (native_keep.unmatched),
+  unless --allow-incomplete-keep.
 
 Before anything, the run's SLURM jobs must have left the queue (squeue), or squeue must be
 missing and --no-slurm-check given. Deleting never follows symlinks: symlinks are unlinked,
@@ -33,7 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from bench.io import BenchError, json_bytes, read_content, sha256_bytes
-from bench.manifest import read_manifest, validate_manifest
+from bench.manifest import native_errors, read_manifest, validate_manifest
 from bench.runs import _check_bundle_id, load_run, run_lock, write_run_toml
 
 PROTECTED_CONFIG = "config/protected_runs.toml"
@@ -176,12 +179,17 @@ def _bundle_problem(bundle_dir: Path, bid: str, run_id: str) -> tuple[dict | Non
         return None, f"bundle {bid} manifest says bundle_id {manifest['bundle_id']}"
     if manifest.get("run_id", run_id) != run_id:
         return None, f"bundle {bid} belongs to run {manifest['run_id']}"
+    errors = native_errors(bundle_dir, manifest)
+    if errors:
+        return None, f"bundle {bid} native files fail verification: " + "; ".join(errors)
     return manifest, None
 
 
 def _sample_problem(manifest: dict, bundle_dir: Path, sample: str, sample_dir: Path,
-                    allow_calls_only: bool) -> str | None:
-    """Content checks (after the path checks): calls and native files."""
+                    allow_calls_only: bool, allow_incomplete_keep: bool) -> str | None:
+    """Content checks (after the path checks): calls, keep-list misses, native files.
+
+    The bundle's own native files were verified already (native_errors)."""
     want = manifest["calls_sha256"][sample]
     stored = bundle_dir / "calls" / f"{sample}.tsv.gz"
     if not stored.is_file() or sha256_bytes(read_content(stored)) != want:
@@ -197,15 +205,14 @@ def _sample_problem(manifest: dict, bundle_dir: Path, sample: str, sample_dir: P
             return None
         return ("bundle keeps no native outputs (saved without a keep list); "
                 "pass --allow-calls-only to prune with calls only")
-    if not isinstance(native, dict) or not isinstance(native.get(sample), dict):
-        return f"bundle native_sha256 has no entry for {sample}"
+    keep = manifest["provenance"].get("native_keep")
+    if isinstance(keep, dict) and not allow_incomplete_keep:
+        missed = [g for g in (keep.get("unmatched") or {}).get(sample, [])
+                  if not str(g).startswith("?")]
+        if missed:
+            return ("required keep globs matched nothing when saved (" + ", ".join(missed)
+                    + "); pass --allow-incomplete-keep to prune anyway")
     for rel, digest in sorted(native[sample].items()):
-        parts = PurePosixPath(rel).parts
-        if PurePosixPath(rel).is_absolute() or ".." in parts or not parts:
-            return f"bundle native_sha256 path {rel!r} is unsafe"
-        kept = bundle_dir / "native" / sample / f"{rel}.gz"
-        if not kept.is_file() or sha256_bytes(read_content(kept)) != digest:
-            return f"native file {rel} is missing from the bundle or differs from native_sha256"
         if not _regular_file(sample_dir, rel):
             return f"native file {rel} is missing from the run dir (or is not a regular file)"
         if _file_sha(sample_dir / rel) != digest:
@@ -261,7 +268,8 @@ def _now() -> str:
 
 
 def plan(results_root, run_id, *, source_root, protected: list[str],
-         allow_calls_only: bool = False) -> list[SampleResult]:
+         allow_calls_only: bool = False, allow_incomplete_keep: bool = False
+         ) -> list[SampleResult]:
     """Check every sample of every bundle in the run; nothing is changed."""
     data = load_run(results_root, run_id)
     if not data["bundles"]:
@@ -294,7 +302,7 @@ def plan(results_root, run_id, *, source_root, protected: list[str],
                 result.status = "already-pruned"
                 continue
             problem = _sample_problem(manifest, bundle_dir, sample, Path(sample_dir),
-                                      allow_calls_only)
+                                      allow_calls_only, allow_incomplete_keep)
             if problem:
                 result.reason = problem
                 continue
@@ -305,6 +313,7 @@ def plan(results_root, run_id, *, source_root, protected: list[str],
 
 def prune_run(results_root, run_id, *, source_root=".", protected_config=PROTECTED_CONFIG,
               yes: bool = False, allow_calls_only: bool = False, no_slurm_check: bool = False,
+              allow_incomplete_keep: bool = False,
               out: Callable[[str], None] = print) -> list[SampleResult]:
     """Dry run (default) or, with yes, delete verified intermediates; return per-sample
     results. With yes, appends {date, samples, bytes_freed, files_removed} to run.toml
@@ -314,7 +323,8 @@ def prune_run(results_root, run_id, *, source_root=".", protected_config=PROTECT
             if isinstance(j, dict)]
     check_slurm(jobs, no_slurm_check)
     results = plan(results_root, run_id, source_root=source_root, protected=protected,
-                   allow_calls_only=allow_calls_only)
+                   allow_calls_only=allow_calls_only,
+                   allow_incomplete_keep=allow_incomplete_keep)
     date = _now()
     failed = []
     for r in results:

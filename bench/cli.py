@@ -116,11 +116,12 @@ def cmd_prune(a) -> int:
     protected = REPO_ROOT / prune.PROTECTED_CONFIG
     _log(f"prune run={a.run} source_root={a.source_root} results_root={a.results_root} "
          f"yes={a.yes} allow_calls_only={a.allow_calls_only} "
-         f"no_slurm_check={a.no_slurm_check} protected_config={protected}")
+         f"no_slurm_check={a.no_slurm_check} allow_incomplete_keep={a.allow_incomplete_keep} "
+         f"protected_config={protected}")
     prune.prune_run(a.results_root, a.run, source_root=a.source_root,
                     protected_config=protected, yes=a.yes,
                     allow_calls_only=a.allow_calls_only, no_slurm_check=a.no_slurm_check,
-                    out=print)
+                    allow_incomplete_keep=a.allow_incomplete_keep, out=print)
     _log("prune finished" + ("" if a.yes else " (dry run: nothing changed)"))
     return 0
 
@@ -225,6 +226,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--allow-calls-only", action="store_true",
                     help="also prune samples whose bundle keeps no native outputs "
                          "(saved without a keep list, e.g. imported bundles)")
+    sp.add_argument("--allow-incomplete-keep", action="store_true",
+                    help="also prune samples where a required keep glob matched nothing "
+                         "when the bundle was saved (below full tier)")
     sp.add_argument("--no-slurm-check", action="store_true",
                     help="allow pruning where squeue is not available (when squeue exists "
                          "the run's SLURM jobs are always checked)")

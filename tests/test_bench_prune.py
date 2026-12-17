@@ -251,6 +251,32 @@ class PruneTest(unittest.TestCase):
         for s in SAMPLES:
             self.assertEqual(set(tree(self.sdir(s))), KEPT_TOP)
 
+    def test_extra_unlisted_native_file_in_bundle_skips_bundle(self):
+        self.save()
+        (self.results / "bundles" / BID / "native/cov5x_rep1/extra.gz").write_bytes(
+            gzip.compress(b"x"))
+        self.prune()
+        for s in SAMPLES:
+            self.assertIn("aln.bam", tree(self.sdir(s)))
+
+    def test_required_keep_miss_needs_allow_incomplete_keep(self):
+        self.write_keep("raw/results/*.characTErized.txt\ndriver.log\n")
+        (self.sdir("cov5x_rep2") / "driver.log").unlink()
+        self.save(tier="dev")
+        self.prune()
+        self.assertIn("aln.bam", tree(self.sdir("cov5x_rep2")))
+        self.assertNotIn("aln.bam", tree(self.sdir("cov5x_rep1")))
+        self.assertTrue(any("--allow-incomplete-keep" in line and "cov5x_rep2" in line
+                            for line in self.lines), self.lines)
+        self.prune(allow_incomplete_keep=True)
+        self.assertEqual(set(tree(self.sdir("cov5x_rep2"))), KEPT_TOP)
+
+    def test_optional_keep_miss_prunes(self):
+        (self.sdir("cov5x_rep2") / "driver.log").unlink()   # ?driver.log in KEEP
+        self.save()
+        self.prune()
+        self.assertEqual(set(tree(self.sdir("cov5x_rep2"))), KEPT_TOP)
+
     def test_relative_work_dir_skipped(self):
         self.save()
         path = self.results / "bundles" / BID / "manifest.json"
@@ -501,6 +527,7 @@ class PruneCliOnlyTest(unittest.TestCase):
         self.assertIn("yes=False", out)
         self.assertIn("allow_calls_only=False", out)
         self.assertIn("no_slurm_check=True", out)
+        self.assertIn("allow_incomplete_keep=False", out)
         self.assertIn("aln.bam", tree(h.sdir("cov5x_rep1")))
         code, out, err = self.run_cli("--yes")
         self.assertEqual(code, 0, err)

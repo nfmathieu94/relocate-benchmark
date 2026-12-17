@@ -85,6 +85,11 @@ ruff check bench pipeline/write_caller_version.py tests/test_bench_*.py tests/te
 - Small fixes: the run lock is removed only by its owner; `run.toml` `bundles` and
   `configs` entries must be strings; keep-list lines starting with `?` are optional
   (`?relocate2.driver.log`).
+- Task 7 review additions: keep lists for replay (`replay_source.txt`), frozen
+  (`frozen_source.tsv`) and longread (optional `timing.tsv`, `ref_absence.txt`). Stricter
+  keep-list parsing. A missing keep list is refused at full tier. `provenance.native_keep`
+  is recorded. `bench check` and prune verify `native/` files. Prune adds
+  `--allow-incomplete-keep`. Resubmitting pipeline tasks over pruned dirs is unsupported.
 
 ## Next steps
 1. Phase 2 plan: comparisons between bundles + a static leaderboard site.

@@ -82,7 +82,8 @@ bench check                                        # every bundle in exactly one
   is refused.
 - `bench check` fails when a bundle is in no run record or in more than one, when a run lists
   a bundle that does not exist, or when a bundle's `run_id` names another run. Bundles saved
-  before run records (no `run_id`) pass if they are listed exactly once.
+  before run records (no `run_id`) pass if they are listed exactly once. It also fails when a bundle's
+  `native/` files do not match `native_sha256`, or are not listed there (see Keep list).
 - Every change to `run.toml` (`save --run`, `run add-job`, `run link`) holds the run's lock
   file `results/runs/<id>/.run.lock` (created exclusively; it records pid, host and time)
   from reading to writing, so concurrent saves into one run do not lose listings. A command
@@ -200,6 +201,14 @@ be re-normalized without rerunning the caller.
   sample and glob) and a warning at `dev` / `legacy`. An optional (`?`) glob matching nothing
   is only a warning at every tier: the checkpoint-213a0df RelocaTE2 runs have no
   `relocate2.driver.log` (the run dirs predate it), so they warn.
+- **`provenance.native_keep`** records what the keep list was when saved:
+  `{keep_list: "callers/<adapter>/keep.txt", sha256: <of keep.txt>, globs: [as written,
+  "?"-prefixed if optional], unmatched: {sample: [globs that matched nothing; optional ones
+  keep their "?"]}}`. Bundles saved before this have no `native_keep`.
+- **Integrity:** `bench check` (and `bench prune`) decompress every
+  `native/<sample>/<path>.gz` and require its sha256 to equal
+  `native_sha256[sample][path]`. A file under `native/` with no manifest entry is an error.
+  Bundles without `native/` and `native_sha256` (the 18 imported ones) pass.
 - **`time -v`:** `reports/.../resources/<caller>/<sample>.time-v.txt` is copied to
   `resources/time-v/<sample>.txt.gz` when present.
 - `--dry-run` makes the same checks and writes nothing. Bundles saved before the keep list
@@ -225,7 +234,8 @@ The dry run prints one line per sample (`would prune … would free 31.2 GiB (41
 Checks for each sample (run dir = the bundle's `provenance.work_dir/<sample>`):
 
 - The bundle's manifest is valid, and its stored `calls/<sample>.tsv.gz` matches
-  `calls_sha256`.
+  `calls_sha256`. Its `native/` files all pass the integrity check above. If any fails,
+  every sample of that bundle is skipped.
 - `work_dir` is absolute. The run dir is a real directory with no symlinked path component.
   It lies strictly inside `realpath(--source-root)`, and it is neither inside nor around a
   protected root.
@@ -235,6 +245,9 @@ Checks for each sample (run dir = the bundle's `provenance.work_dir/<sample>`):
   dir, and both copies have that sha256. A native output whose kept copy differs is never
   deleted. A bundle without `native_sha256` (saved without a keep list, such as the 18
   imported checkpoint bundles) is skipped unless you pass `--allow-calls-only`.
+- When the bundle was saved, no required (non-`?`) keep glob may have been unmatched for
+  this sample (`native_keep.unmatched`). This can only happen below full tier. Otherwise
+  the sample is skipped unless you pass `--allow-incomplete-keep`.
 - **SLURM:** if `squeue` exists, prune refuses while any job in `run.toml` `slurm_jobs` is
   still queued or running (`squeue -h -j <ids> -o %i`). Purged job ids ("Invalid job id
   specified") count as finished. Without `squeue`, you must pass `--no-slurm-check`.
@@ -260,6 +273,12 @@ bottom-up.
 
 If a deletion fails part way, that sample gets no `PRUNED.json`. Prune exits 1 and names
 the sample so you can inspect it by hand.
+
+**Do not resubmit pipeline tasks over a pruned run dir.** This is unsupported: the
+`.run_complete` skip logic is not enough on its own. For example, RelocaTE2's `run.sh`
+runs `validate.py` on complete dirs, and that needs files prune deleted. `PRUNED.json`
+marks a pruned dir. To rerun a pruned sample, move the dir aside first and rerun from
+scratch.
 
 ### Rescore / check
 
