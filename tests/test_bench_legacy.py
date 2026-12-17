@@ -1,0 +1,101 @@
+# tests/test_bench_legacy.py
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bench_fixtures import make_source  # noqa: E402
+
+from bench import cli  # noqa: E402
+from bench.io import BenchError  # noqa: E402
+from bench.legacy import import_legacy  # noqa: E402
+
+
+class LegacyTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)            # mapping paths are repo-relative
+        self.src = self.repo / "src"
+        self.cfg = make_source(self.src)
+        self.results = self.repo / "results"
+        self.mapping = self.repo / "map.toml"
+        self.mapping.write_text(self.mapping_text(self.cfg.relative_to(self.repo)))
+
+    @staticmethod
+    def mapping_text(config_path) -> str:
+        return f'''
+[[bundle]]
+config = "{config_path}"
+datasets = ["toy"]
+callers = ["toycaller"]
+version = "1.0"
+tier = "full"
+golden_report = "reports/golden/{{dataset}}"
+notes = "imported"
+'''
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_import(self, dry_run=False):
+        return import_legacy(self.mapping, results_root=self.results, source_root=self.src,
+                             repo_root=self.repo, benchmark_git_rev="f" * 40,
+                             created="t", dry_run=dry_run)
+
+    def test_dry_run_writes_nothing(self):
+        lines = self.run_import(dry_run=True)
+        self.assertIn("would save toy/toycaller/1.0", lines)
+        self.assertFalse(self.results.exists())
+
+    def test_import_then_rerun_skips(self):
+        lines = self.run_import()
+        self.assertIn("saved toy/toycaller/1.0", lines)
+        m = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json").read_text())
+        self.assertEqual(m["provenance"]["golden_report"], "reports/golden/toy")
+        self.assertEqual(m["provenance"]["import"], "legacy")
+        self.assertIs(m["dirty"], False)
+        self.assertIn("skip (exists) toy/toycaller/1.0", self.run_import())
+
+    def test_dirty_entry_gets_dirty_suffix(self):
+        self.mapping.write_text(self.mapping.read_text().replace(
+            'notes = "imported"', 'notes = "imported"\ndirty = true'))
+        self.assertIn("saved toy/toycaller/1.0-dirty", self.run_import())
+        m = json.loads((self.results / "bundles/toy/toycaller/1.0-dirty/manifest.json")
+                       .read_text())
+        self.assertIs(m["dirty"], True)
+
+    def test_missing_keys_refuse(self):
+        self.mapping.write_text('[[bundle]]\nconfig = "x"\n')
+        with self.assertRaisesRegex(BenchError, "missing"):
+            self.run_import()
+
+    def test_empty_mapping_refuses(self):
+        self.mapping.write_text("")
+        with self.assertRaisesRegex(BenchError, "no \\[\\[bundle\\]\\]"):
+            self.run_import()
+
+    def test_single_table_refuses(self):
+        self.mapping.write_text('[bundle]\nconfig = "x"\nversion = "1"\ntier = "full"\n')
+        with self.assertRaisesRegex(BenchError, "array of tables"):
+            self.run_import()
+
+    def test_cli_dry_run(self):
+        # cli resolves config paths against REPO_ROOT ("."); an absolute path survives that.
+        self.mapping.write_text(self.mapping_text(self.cfg.resolve()))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = cli.main(["--results-root", str(self.results), "import-legacy",
+                           "--mapping", str(self.mapping), "--source-root", str(self.src),
+                           "--dry-run"])
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertIn("would save toy/toycaller/1.0", out.getvalue())
+        self.assertFalse(self.results.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

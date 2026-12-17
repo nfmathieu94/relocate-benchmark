@@ -1,0 +1,92 @@
+# bench/legacy.py
+"""One-time import of existing runs into result bundles, from an explicit mapping.
+
+Mapping (TOML), one or more entries:
+    [[bundle]]
+    config        = "config/benchmark.checkpoint-213a0df.toml"   # repo-relative
+    datasets      = ["mping", "ricetelib"]     # or dataset = "..."
+    callers       = ["relocate2"]              # or caller = "..."
+    version       = "2.0.1"
+    tier          = "full"                     # full | dev | legacy
+    caller_git_rev = "..."                     # optional
+    dirty         = false                      # optional; the entry is the explicit,
+                                               # reviewed statement of source state
+    golden_report = "reports/checkpoint-213a0df/datasets/{dataset}"   # optional
+    notes         = "..."                      # optional
+"""
+from __future__ import annotations
+
+import shutil
+import tempfile
+import tomllib
+from pathlib import Path
+
+from bench.bundle import save_bundle
+from bench.datasets import register_dataset
+from bench.io import BenchError
+from bench.manifest import bundle_id
+from lib.config import load_config
+
+REQUIRED = ("config", "version", "tier")
+
+
+def _expand(entry: dict) -> list[tuple[str, str]]:
+    datasets = entry.get("datasets") or ([entry["dataset"]] if "dataset" in entry else [])
+    callers = entry.get("callers") or ([entry["caller"]] if "caller" in entry else [])
+    if not datasets or not callers:
+        raise BenchError(f"mapping entry missing dataset(s) or caller(s): {entry}")
+    return [(d, c) for d in datasets for c in callers]
+
+
+def import_legacy(mapping_path, *, results_root, source_root, repo_root,
+                  benchmark_git_rev: str, created: str, dry_run: bool) -> list[str]:
+    """Save one bundle per (dataset, caller) in the mapping; return log lines."""
+    with open(mapping_path, "rb") as fh:
+        entries = tomllib.load(fh).get("bundle", [])
+    if not entries:
+        raise BenchError(f"no [[bundle]] entries in {mapping_path}")
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise BenchError(f"{mapping_path}: 'bundle' must be an array of tables ([[bundle]])")
+    for e in entries:
+        missing = [k for k in REQUIRED if k not in e]
+        if missing:
+            raise BenchError(f"mapping entry missing {', '.join(missing)}: {e}")
+    real_root = Path(results_root)
+    work_root = Path(tempfile.mkdtemp(prefix="bench-dry-run-")) if dry_run else real_root
+    try:
+        if dry_run and (real_root / "datasets").is_dir():
+            shutil.copytree(real_root / "datasets", work_root / "datasets")
+        return _run(entries, real_root, work_root, source_root, repo_root,
+                    benchmark_git_rev, created, dry_run)
+    finally:
+        if dry_run:
+            shutil.rmtree(work_root, ignore_errors=True)
+
+
+def _run(entries, real_root, work_root, source_root, repo_root,
+         benchmark_git_rev, created, dry_run) -> list[str]:
+    lines, registered = [], set()
+    for e in entries:
+        cfg = load_config(Path(repo_root) / e["config"])
+        dirty = bool(e.get("dirty", False))
+        for dataset, caller in _expand(e):
+            if (e["config"], dataset) not in registered:
+                status = register_dataset(cfg, dataset, work_root, source_root)
+                lines.append(f"dataset {dataset}: {status}" + (" (dry run)" if dry_run else ""))
+                registered.add((e["config"], dataset))
+            version = e["version"] + ("-dirty" if dirty and not e["version"].endswith("-dirty") else "")
+            bid = bundle_id(dataset, caller, version)
+            if (real_root / "bundles" / bid).exists():
+                lines.append(f"skip (exists) {bid}")
+                continue
+            provenance = {"import": "legacy", "source_config": e["config"]}
+            if "golden_report" in e:
+                provenance["golden_report"] = e["golden_report"].format(dataset=dataset)
+            save_bundle(cfg=cfg, dataset=dataset, caller=caller, results_root=work_root,
+                        source_root=source_root, version=e["version"],
+                        tier=e["tier"], dirty=dirty, caller_git_rev=e.get("caller_git_rev"),
+                        notes=e.get("notes", ""), provenance=provenance,
+                        benchmark_git_rev=benchmark_git_rev, created=created,
+                        dry_run=dry_run)
+            lines.append(("would save " if dry_run else "saved ") + bid)
+    return lines
