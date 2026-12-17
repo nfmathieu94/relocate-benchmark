@@ -9,8 +9,9 @@ Mapping (TOML), one or more entries:
     version       = "2.0.1"
     tier          = "full"                     # full | dev | legacy
     caller_git_rev = "..."                     # optional
-    dirty         = false                      # optional; the entry is the explicit,
-                                               # reviewed statement of source state
+    dirty         = false                      # required for tier "full" (the entry is the
+                                               # explicit, reviewed statement of source
+                                               # state); other tiers default to false
     golden_report = "reports/checkpoint-213a0df/datasets/{dataset}"   # optional
     notes         = "..."                      # optional
 
@@ -60,6 +61,28 @@ def _check_missing_resources(entry: dict) -> None:
                                  "non-empty reason string")
 
 
+def _check_entry(entry: dict) -> None:
+    """Refuse a malformed mapping entry before anything is written."""
+    for key in ("version", "tier"):
+        if not isinstance(entry[key], str):
+            raise BenchError(f"mapping entry: {key} must be a string: {entry}")
+    if "dirty" in entry and not isinstance(entry["dirty"], bool):
+        raise BenchError(f"mapping entry: dirty must be true or false: {entry}")
+    if entry["tier"] == "full" and "dirty" not in entry:
+        raise BenchError(f"full-tier mapping entry must state dirty = true/false: {entry}")
+    if "golden_report" in entry:
+        template = entry["golden_report"]
+        if not isinstance(template, str):
+            raise BenchError(f"mapping entry: golden_report must be a string: {entry}")
+        for dataset, _ in _expand(entry):
+            try:
+                template.format(dataset=dataset)
+            except (KeyError, ValueError, IndexError) as exc:
+                raise BenchError(f"mapping entry: bad golden_report template {template!r} "
+                                 f"(only {{dataset}} is allowed): {exc!r}") from exc
+    _check_missing_resources(entry)
+
+
 def import_legacy(mapping_path, *, results_root, source_root, repo_root,
                   benchmark_git_rev: str, created: str, dry_run: bool) -> list[str]:
     """Save one bundle per (dataset, caller) in the mapping; return log lines."""
@@ -73,7 +96,7 @@ def import_legacy(mapping_path, *, results_root, source_root, repo_root,
         missing = [k for k in REQUIRED if k not in e]
         if missing:
             raise BenchError(f"mapping entry missing {', '.join(missing)}: {e}")
-        _check_missing_resources(e)
+        _check_entry(e)
     real_root = Path(results_root)
     work_root = Path(tempfile.mkdtemp(prefix="bench-dry-run-")) if dry_run else real_root
     try:

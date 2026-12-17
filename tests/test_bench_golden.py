@@ -29,6 +29,8 @@ class GoldenTest(unittest.TestCase):
                     _, got = parse_tsv((bdir / "scores" / name).read_bytes())
                     _, want = parse_tsv((gdir / name).read_bytes())
                     want = [r for r in want if r["caller"] == m["caller"]]
+                    # Row order is compared too, on purpose: bundles must reproduce the
+                    # frozen reports exactly, including their row order.
                     self.assertTrue(want, f"golden report has no rows for {m['caller']}")
                     self.assertEqual(got, want)
 

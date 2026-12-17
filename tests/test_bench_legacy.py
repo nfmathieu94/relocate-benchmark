@@ -35,6 +35,7 @@ datasets = ["toy"]
 callers = ["toycaller"]
 version = "1.0"
 tier = "full"
+dirty = false
 golden_report = "reports/golden/{{dataset}}"
 notes = "imported"
 '''
@@ -46,6 +47,19 @@ notes = "imported"
         return import_legacy(self.mapping, results_root=self.results, source_root=self.src,
                              repo_root=self.repo, benchmark_git_rev="f" * 40,
                              created="t", dry_run=dry_run)
+
+    def with_exceptions(self, table: str) -> None:
+        self.mapping.write_text(self.mapping.read_text() + table)
+
+    def edit_mapping(self, old: str, new: str) -> None:
+        text = self.mapping.read_text()
+        self.assertIn(old, text)
+        self.mapping.write_text(text.replace(old, new))
+
+    def assert_refused(self, pattern: str) -> None:
+        with self.assertRaisesRegex(BenchError, pattern):
+            self.run_import()
+        self.assertFalse(self.results.exists())
 
     def test_dry_run_writes_nothing(self):
         lines = self.run_import(dry_run=True)
@@ -63,7 +77,7 @@ notes = "imported"
 
     def test_dirty_entry_gets_dirty_suffix(self):
         self.mapping.write_text(self.mapping.read_text().replace(
-            'notes = "imported"', 'notes = "imported"\ndirty = true'))
+            'dirty = false', 'dirty = true'))
         self.assertIn("saved toy/toycaller/1.0-dirty", self.run_import())
         m = json.loads((self.results / "bundles/toy/toycaller/1.0-dirty/manifest.json")
                        .read_text())
@@ -83,10 +97,6 @@ notes = "imported"
         self.mapping.write_text('[bundle]\nconfig = "x"\nversion = "1"\ntier = "full"\n')
         with self.assertRaisesRegex(BenchError, "array of tables"):
             self.run_import()
-
-
-    def with_exceptions(self, table: str) -> None:
-        self.mapping.write_text(self.mapping.read_text() + table)
 
     def test_missing_resources_nested_table(self):
         (self.src / "reports/datasets/toy/resources/toycaller/cov5x_rep1.tsv").unlink()
@@ -127,6 +137,42 @@ notes = "imported"
                 with self.assertRaisesRegex(BenchError, "missing_resources"):
                     self.run_import()
                 self.assertFalse(self.results.exists())
+
+    # strict mapping validation (pre-pass: nothing is written on refusal)
+    def test_dirty_must_be_bool(self):
+        self.edit_mapping("dirty = false", 'dirty = "no"')
+        self.assert_refused("dirty must be true or false")
+
+    def test_full_tier_must_state_dirty(self):
+        self.edit_mapping("dirty = false\n", "")
+        self.assert_refused("full-tier mapping entry must state dirty = true/false")
+
+    def test_non_full_tier_defaults_to_clean(self):
+        self.edit_mapping("dirty = false\n", "")
+        self.edit_mapping('tier = "full"', 'tier = "dev"')
+        self.assertIn("saved toy/toycaller/1.0", self.run_import())
+        m = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json").read_text())
+        self.assertIs(m["dirty"], False)
+        self.assertEqual(m["tier"], "dev")
+
+    def test_version_and_tier_must_be_strings(self):
+        base = self.mapping.read_text()
+        for old, new, pattern in (('version = "1.0"', "version = 1.0", "version must be a string"),
+                                  ('tier = "full"', "tier = 1", "tier must be a string")):
+            with self.subTest(new):
+                self.mapping.write_text(base.replace(old, new))
+                self.assert_refused(pattern)
+
+    def test_bad_golden_report_template_refuses(self):
+        base = self.mapping.read_text()
+        for bad in ("reports/{dset}", "reports/{", "reports/{0}"):
+            with self.subTest(bad):
+                self.mapping.write_text(base.replace("reports/golden/{dataset}", bad))
+                self.assert_refused("golden_report")
+
+    def test_golden_report_must_be_string(self):
+        self.edit_mapping('golden_report = "reports/golden/{dataset}"', "golden_report = 3")
+        self.assert_refused("golden_report must be a string")
 
     def test_cli_dry_run(self):
         # cli resolves config paths against REPO_ROOT ("."); an absolute path survives that.
