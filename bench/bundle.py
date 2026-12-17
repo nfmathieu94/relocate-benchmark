@@ -22,7 +22,9 @@ class BundleExists(BenchError):
 RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "recorded_caller_version",
                        "missing_resources")
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
-                 "caller_git_rev": (str, type(None)), "version_source": (str, type(None))}
+                 "caller_git_rev": (str, type(None)), "version_source": (str, type(None)),
+                 "mode": (str,)}
+REPLAY_FULL_TIER = "replay/frozen runs measure replays or copies; save with --tier dev"
 
 
 def _check_record(path: Path, record) -> None:
@@ -31,6 +33,15 @@ def _check_record(path: Path, record) -> None:
     for key, kinds in _RECORD_TYPES.items():
         if key in record and not isinstance(record[key], kinds):
             raise BenchError(f"{path}: {key} has wrong type {type(record[key]).__name__}")
+
+
+def _config_mode(block: dict) -> str:
+    """Mirror of pipeline/write_caller_version.py caller_mode()."""
+    if block.get("replay_manifest"):
+        return "replay"
+    if str(block.get("adapter", "")).rstrip("/").endswith("callers/frozen"):
+        return "frozen"
+    return "run"
 
 
 def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
@@ -110,6 +121,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         raise BenchError(f"tier must be one of {TIERS}")
     if caller not in cfg.get("callers", {}):
         raise BenchError(f"caller {caller!r} is not in the config")
+    if tier == "full" and _config_mode(cfg["callers"][caller]) != "run":
+        raise BenchError(f"caller {caller!r} is a {_config_mode(cfg['callers'][caller])} "
+                         f"run in the config: {REPLAY_FULL_TIER}")
     ds = load_dataset(results_root, dataset)
     samples = sorted(ds["truth"])
     missing_resources = _check_missing_resources(missing_resources, samples)
@@ -133,6 +147,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
 
     recorded = read_caller_version(res_dir, samples)
     if recorded is not None:
+        if tier == "full" and "mode" in recorded and recorded["mode"] != "run":
+            raise BenchError(f"recorded caller_version.json has mode {recorded['mode']!r}: "
+                             f"{REPLAY_FULL_TIER}")
         rec_caller = recorded.get("caller")
         if rec_caller is not None and rec_caller != caller:
             raise BenchError(f"recorded caller_version.json is for caller {rec_caller!r}, "

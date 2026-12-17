@@ -77,6 +77,19 @@ class DescribeTest(unittest.TestCase):
                 describe(self.cfg, "rt3", str(self.repo), self.adapter)
         self.assertIn("git status", str(cm.exception.code))
 
+    def test_mode_run_replay_frozen(self):
+        cfg = {"callers": {
+            "rt3": {"adapter": "callers/relocate3"},
+            "rep": {"adapter": "callers/relocate3-replay", "replay_manifest": "config/r.json"},
+            "fz": {"adapter": "callers/frozen"},
+            "fz-slash": {"adapter": "./callers/frozen/"},
+            "notfrozen": {"adapter": "callers/frozen-like"}}}
+        expected = {"rt3": "run", "rep": "replay", "fz": "frozen", "fz-slash": "frozen",
+                    "notfrozen": "run"}
+        for caller, mode in expected.items():
+            with self.subTest(caller=caller):
+                self.assertEqual(describe(cfg, caller, "", self.adapter)["mode"], mode)
+
     def test_unknown_caller_is_a_clean_error(self):
         with self.assertRaises(SystemExit) as cm:
             describe(self.cfg, "nope", "", self.adapter)
@@ -124,7 +137,8 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.run_main(repo), 0)
         record = json.loads(self.out.read_text())
         self.assertEqual(set(record), {"caller", "version", "version_source", "caller_git_rev",
-                                       "dirty", "lock_sha256"})
+                                       "dirty", "lock_sha256", "mode"})
+        self.assertEqual(record["mode"], "run")
         self.assertEqual(record["version_source"], "git")
         self.assertIs(record["dirty"], False)
         self.assertEqual(list(self.out.parent.iterdir()), [self.out])  # no leftover .tmp

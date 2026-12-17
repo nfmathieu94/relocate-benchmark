@@ -366,6 +366,38 @@ class SaveTest(unittest.TestCase):
             self.save()
         self.assertIn("WARNING: ", err.getvalue())
 
+    # replay / frozen runs measure replays or copies: never full tier
+    def test_replay_config_refuses_full_tier(self):
+        self.cfg["callers"]["toycaller"]["replay_manifest"] = "config/replay/x.json"
+        with self.assertRaisesRegex(BenchError, "replay/frozen runs.*--tier dev"):
+            self.save()
+        self.assertFalse((self.results / "bundles").exists())
+        self.assertEqual(self.save(tier="dev"), "toy/toycaller/1.0")
+
+    def test_frozen_adapter_refuses_full_tier(self):
+        self.cfg["callers"]["toycaller"]["adapter"] = "callers/frozen"
+        with self.assertRaisesRegex(BenchError, "replay/frozen runs.*--tier dev"):
+            self.save()
+        self.assertEqual(self.save(tier="dev"), "toy/toycaller/1.0")
+
+    def test_recorded_non_run_mode_refuses_full_tier(self):
+        for mode in ("replay", "frozen"):
+            with self.subTest(mode=mode):
+                self.record({"version": "abc1234", "dirty": False, "mode": mode})
+                with self.assertRaisesRegex(BenchError, "replay/frozen runs.*--tier dev"):
+                    self.save(version=None)
+        self.assertFalse((self.results / "bundles").exists())
+        self.assertEqual(self.save(version=None, tier="dev"), "toy/toycaller/abc1234")
+
+    def test_recorded_run_mode_is_full_tier(self):
+        self.record({"version": "abc1234", "dirty": False, "mode": "run"})
+        self.assertEqual(self.save(version=None), "toy/toycaller/abc1234")
+
+    def test_recorded_mode_type_is_checked(self):
+        self.record({"version": "abc1234", "dirty": False, "mode": 1})
+        with self.assertRaisesRegex(BenchError, "mode has wrong type"):
+            self.save(version=None, tier="dev")
+
 
 if __name__ == "__main__":
     unittest.main()

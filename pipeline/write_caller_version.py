@@ -5,6 +5,8 @@
 Version: '<tag>+<shortrev>' if the caller repo HEAD is tagged, else '<shortrev>',
 with '-dirty' when tracked files are modified; without a repo, the caller's
 config `version` key; otherwise null (bench save then requires --version).
+Mode: 'replay' (config has replay_manifest), 'frozen' (adapter callers/frozen)
+or 'run'; bench save refuses full tier for anything but 'run'.
 """
 from __future__ import annotations
 
@@ -27,6 +29,18 @@ def _git(repo, *args):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def caller_mode(block: dict) -> str:
+    """'replay' or 'frozen' when the run replays or copies earlier results, else 'run'.
+
+    Mirrored in bench/bundle.py (_config_mode), which checks the config at save time.
+    """
+    if block.get("replay_manifest"):
+        return "replay"
+    if str(block.get("adapter", "")).rstrip("/").endswith("callers/frozen"):
+        return "frozen"
+    return "run"
+
+
 def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
     """Describe the caller about to run.
 
@@ -37,7 +51,7 @@ def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
     if block is None:
         raise SystemExit(f"ERROR: caller {caller!r} is not in the config")
     out = {"caller": caller, "version": None, "version_source": None,
-           "caller_git_rev": None, "lock_sha256": {}}
+           "caller_git_rev": None, "lock_sha256": {}, "mode": caller_mode(block)}
     for name in LOCK_FILES:
         path = Path(adapter_dir) / name
         if path.is_file():

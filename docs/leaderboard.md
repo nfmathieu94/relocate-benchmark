@@ -64,7 +64,9 @@ bench save --dataset mping --caller relocate3-bwa-bwa
   bench save --dataset mping --caller relocate2 --version 2.0.1 --tier dev   # dev/legacy: defaults to clean
   ```
 - **Tiers:** `full` (leaderboard: every sample has resource rows, or a recorded exception),
-  `dev`, and `legacy`.
+  `dev`, and `legacy`. Replay and frozen runs (caller config has `replay_manifest`, adapter
+  `callers/frozen`, or the recorded `mode` is not `run`) re-use earlier results, so they can
+  only be saved with `--tier dev`.
 - `--notes "..."` is stored in the manifest.
 - **Scoring:** a bundle is always scored with the dataset's registered scoring. If the
   config's `[scoring]` differs (a missing `coordinate_policy` counts as `legacy`, as in the
@@ -142,6 +144,7 @@ All refusals print `ERROR: ...` and exit 1. Nothing is written.
 | `samples were run with different caller versions` | Rerun those samples with one version. |
 | `version '…-dirty' … marked clean` | Drop the suffix, or mark the run `--dirty`. |
 | `full tier needs resource rows; missing for: …` | Recover the timing rows, use `--tier dev`, or (legacy import) record a `missing_resources` exception. |
+| `… replay/frozen runs measure replays or copies; save with --tier dev` | The run re-used cached or copied results; its timings and calls are not a real run. Use `--tier dev`. |
 | `stale exception: <s> has resources` | Remove `<s>` from `missing_resources`. |
 | `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
 | `STALE <bundle>` (rescore `--check`) | The scoring code changed. Run `bench rescore` and commit `scores/`. |
