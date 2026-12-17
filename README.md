@@ -249,6 +249,19 @@ SLURM_SUBMIT_DIR=$PWD CONFIG=config/benchmark.longread.toml \
   bash pipeline/submit_benchmark.sh --dataset real_ont --caller relocate3-longread-l8 --no-aggregate
 ```
 
+After BOTH arrays finish, keep a copy of the pre-L8 concordance tables (the
+aggregate rewrites them for the L8 caller) and aggregate every dataset once:
+
+```bash
+cp -r reports/longread/concordance reports/longread/concordance.pre-L8
+sbatch --export=ALL,CONFIG=config/benchmark.longread.toml,DATASET_SELECTION=full pipeline/aggregate.sh
+```
+
+Do not change the checkout (pull, merge, edit `config/benchmark.longread.toml`)
+while these arrays are pending or running: each array task re-reads the config
+and panel manifests when it starts and maps its index to a task then, so a
+changed config can point an index at a different (finished) task.
+
 > **Warning.** Always submit with `CONFIG=config/benchmark.longread.toml` and a
 > `--dataset` filter (add `--sample` etc. for subsets). Never re-dispatch a
 > finished task: the array script re-runs `/usr/bin/time -v` and overwrites that
