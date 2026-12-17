@@ -13,7 +13,8 @@ def good():
         "dataset": "toy", "caller": "relocate3", "version": "abc1234",
         "tier": "full", "dirty": False, "caller_git_rev": "abc1234ffff",
         "benchmark_git_rev": "0" * 40, "samples": ["s1", "s2"],
-        "truth_sha256": {"s1": "a", "s2": "b"}, "calls_sha256": {"s1": "c", "s2": "d"},
+        "truth_sha256": {"s1": "a" * 64, "s2": "b" * 64},
+        "calls_sha256": {"s1": "c" * 64, "s2": "d" * 64},
         "created": "2026-12-17T00:00:00+00:00", "provenance": {}, "notes": "",
     }
 
@@ -24,7 +25,8 @@ class BundleIdTest(unittest.TestCase):
         self.assertEqual(bundle_id("d", "c", "v0.3.0+abc1234-dirty"), "d/c/v0.3.0+abc1234-dirty")
 
     def test_rejects_slashes_and_empty(self):
-        for args in (("a/b", "c", "v"), ("a", "", "v"), ("a", "c", "../x")):
+        for args in (("a/b", "c", "v"), ("a", "", "v"), ("a", "c", "../x"),
+                     ("ds\n", "c", "v"), ("ds", "c\n", "v"), ("ds", "c", "v\n")):
             with self.assertRaises(BenchError):
                 bundle_id(*args)
 
@@ -55,8 +57,32 @@ class ValidateTest(unittest.TestCase):
 
     def test_checksums_must_cover_samples(self):
         m = good()
-        m["calls_sha256"] = {"s1": "c"}
+        m["calls_sha256"] = {"s1": "c" * 64}
         self.assertTrue(any("calls_sha256" in e for e in validate_manifest(m)))
+
+    def test_checksums_must_be_sha256_hex(self):
+        for bad in ("c", "C" * 64, "g" * 64, "c" * 64 + "\n", 5):
+            m = good()
+            m["truth_sha256"] = {"s1": "a" * 64, "s2": bad}
+            self.assertTrue(any("truth_sha256" in e for e in validate_manifest(m)), bad)
+
+    def test_sample_names_must_be_safe(self):
+        for bad in ("../x", "a/b", "", ".hidden", "s\n"):
+            m = good()
+            m["samples"] = sorted(["s1", bad])
+            m["truth_sha256"] = {"s1": "a" * 64, bad: "b" * 64}
+            m["calls_sha256"] = {"s1": "c" * 64, bad: "d" * 64}
+            self.assertIn(f"invalid sample name: {bad!r}", validate_manifest(m))
+
+    def test_mixed_type_samples_do_not_crash(self):
+        m = good()
+        m["samples"] = ["s1", 2]
+        self.assertIn("invalid sample name: 2", validate_manifest(m))
+
+    def test_bool_schema_version_rejected(self):
+        m = good()
+        m["schema_version"] = True
+        self.assertTrue(any("schema_version" in e for e in validate_manifest(m)))
 
 
 if __name__ == "__main__":

@@ -1,11 +1,14 @@
 # tests/test_bench_io.py
+import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from bench.io import (BenchError, gz_bytes, parse_tsv, read_content,
-                      sha256_bytes, staged_dir, tsv_bytes)
+from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, read_content,
+                      sha256_bytes, staged_dir, tsv_bytes, write_files)
 
 
 class GzTest(unittest.TestCase):
@@ -59,6 +62,60 @@ class StagedDirTest(unittest.TestCase):
             with self.assertRaises(BenchError):
                 with staged_dir(final):
                     pass
+
+    def test_result_mode_follows_umask(self):
+        umask = os.umask(0)
+        os.umask(umask)
+        with tempfile.TemporaryDirectory() as tmp:
+            final = Path(tmp) / "out"
+            with staged_dir(final):
+                pass
+            self.assertEqual(final.stat().st_mode & 0o777, 0o777 & ~umask)
+
+    def test_refuses_target_created_during_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            final = Path(tmp) / "out"
+            with self.assertRaises(BenchError):
+                with staged_dir(final):
+                    final.mkdir()  # a concurrent writer wins the race
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["out"])
+            self.assertEqual(list(final.iterdir()), [])
+
+    def test_rename_failure_is_bench_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            final = Path(tmp) / "out"
+            with mock.patch("bench.io.os.rename", side_effect=OSError("exists")):
+                with self.assertRaises(BenchError):
+                    with staged_dir(final):
+                        pass
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
+class WriteFilesTest(unittest.TestCase):
+    def test_writes_nested(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_files(tmp, {"a/b.txt": b"x"})
+            self.assertEqual((Path(tmp) / "a" / "b.txt").read_bytes(), b"x")
+
+    def test_rejects_unsafe_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inner = Path(tmp) / "inner"
+            inner.mkdir()
+            for name in ("../x", "a/../../x", "/tmp/x", ""):
+                with self.assertRaises(BenchError, msg=name):
+                    write_files(inner, {name: b"x"})
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["inner"])
+            self.assertEqual(list(inner.iterdir()), [])
+
+
+class JsonTest(unittest.TestCase):
+    def test_sorted_and_newline(self):
+        self.assertEqual(json.loads(json_bytes({"b": 1, "a": 2})), {"a": 2, "b": 1})
+        self.assertTrue(json_bytes({}).endswith(b"\n"))
+
+    def test_rejects_nan(self):
+        with self.assertRaises(ValueError):
+            json_bytes({"x": float("nan")})
 
 
 if __name__ == "__main__":

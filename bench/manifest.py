@@ -10,6 +10,7 @@ SCHEMA_VERSION = 1
 TIERS = ("full", "dev", "legacy")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _FIELDS = {
     "schema_version": int, "bundle_id": str, "dataset": str, "caller": str,
     "version": str, "tier": str, "dirty": bool,
@@ -23,7 +24,7 @@ def bundle_id(dataset: str, caller: str, version: str) -> str:
     for label, value, pattern in (("dataset", dataset, _NAME),
                                   ("caller", caller, _NAME),
                                   ("version", version, _VERSION)):
-        if not pattern.match(value or ""):
+        if not isinstance(value, str) or not pattern.fullmatch(value):
             raise BenchError(f"invalid {label} name: {value!r}")
     return f"{dataset}/{caller}/{version}"
 
@@ -33,7 +34,7 @@ def validate_manifest(m: dict) -> list[str]:
     for key, kind in _FIELDS.items():
         if key not in m:
             errors.append(f"missing field: {key}")
-        elif not isinstance(m[key], kind):
+        elif not isinstance(m[key], kind) or (kind is int and isinstance(m[key], bool)):
             errors.append(f"wrong type for {key}: {type(m[key]).__name__}")
     if errors:
         return errors
@@ -51,9 +52,16 @@ def validate_manifest(m: dict) -> list[str]:
     if m["dirty"] != m["version"].endswith("-dirty"):
         errors.append("version must end with '-dirty' exactly when dirty is true")
     samples = m["samples"]
+    bad = [s for s in samples if not isinstance(s, str) or not _NAME.fullmatch(s)]
+    errors.extend(f"invalid sample name: {s!r}" for s in bad)
+    if bad:
+        return errors
     if not samples or samples != sorted(set(samples)):
         errors.append("samples must be a non-empty, sorted, unique list")
     for key in ("truth_sha256", "calls_sha256"):
         if sorted(m[key]) != sorted(samples):
             errors.append(f"{key} keys must equal samples")
+        for sample, digest in sorted(m[key].items()):
+            if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                errors.append(f"{key}[{sample!r}] is not a sha256 hex digest")
     return errors
