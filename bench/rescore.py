@@ -71,7 +71,11 @@ def compute_scores(results_root, bundle_dir) -> dict[str, bytes]:
 
 
 def iter_bundles(results_root) -> list[Path]:
-    return sorted(p.parent for p in Path(results_root).glob("bundles/*/*/*/manifest.json"))
+    """Bundle directories, skipping hidden (staging) dataset/caller/version dirs."""
+    bundles_root = Path(results_root) / "bundles"
+    return sorted(p.parent for p in bundles_root.glob("*/*/*/manifest.json")
+                  if not any(part.startswith(".")
+                             for part in p.parent.relative_to(bundles_root).parts))
 
 
 def rescore(results_root, check: bool = False) -> list[str]:

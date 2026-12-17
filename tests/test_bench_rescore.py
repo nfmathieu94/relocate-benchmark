@@ -109,6 +109,11 @@ class ComputeScoresTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "truth for cov5x_rep1 differs"):
             compute_scores(self.results, self.bdir)
 
+    def test_unsafe_caller_name_refuses(self):
+        edit_manifest(self.bdir, caller="a/b")
+        with self.assertRaises(BenchError):
+            compute_scores(self.results, self.bdir)
+
     def test_missing_precision_rows_refuse(self):
         def header_only(report_root, samples_tsv, out_path):
             out_path.write_text("caller\tsample\n")
@@ -161,6 +166,17 @@ class RescoreAllTest(unittest.TestCase):
         (self.scores / "precision.tsv").write_text("stale\n")
         self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
         self.assertEqual(rescore(self.results, check=True), [])
+
+    def test_staging_dirs_are_ignored(self):
+        bundle = self.results / "bundles/toy/toycaller/1.0"
+        for leftover in ("toy/toycaller/.1.0.tmp-x", "toy/.toycaller.tmp-x/1.0",
+                         ".toy.tmp-x/toycaller/1.0"):
+            stage = self.results / "bundles" / leftover
+            stage.mkdir(parents=True)
+            (stage / "manifest.json").write_bytes((bundle / "manifest.json").read_bytes())
+        self.assertEqual(rescore(self.results, check=True), [])
+        self.assertEqual(rescore(self.results), [])
+        self.assertFalse((self.results / "bundles/toy/toycaller/.1.0.tmp-x/scores").exists())
 
 
 if __name__ == "__main__":

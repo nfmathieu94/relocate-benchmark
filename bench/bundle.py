@@ -22,7 +22,14 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
     for s in samples:
         path = res_dir / f"{s}.caller_version.json"
         if path.is_file():
-            found[s] = json.loads(path.read_text())
+            try:
+                record = json.loads(path.read_text())
+            except json.JSONDecodeError as exc:
+                raise BenchError(f"{path} is not valid JSON: {exc}") from exc
+            if not isinstance(record, dict):
+                raise BenchError(f"{path} must hold a JSON object, "
+                                 f"not {type(record).__name__}")
+            found[s] = record
     if not found:
         return None
     missing = [s for s in samples if s not in found]
@@ -91,6 +98,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
             res_missing.append(s)
             continue
         fields, rows = parse_tsv(path.read_bytes())
+        if not rows:
+            res_missing.append(s)
+            continue
         res_fields += [f for f in fields if f not in res_fields]
         res_rows += rows
     if tier == "full" and res_missing:

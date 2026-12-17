@@ -113,6 +113,20 @@ class SaveTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "not in the config"):
             self.save(caller="nope")
 
+    def test_invalid_caller_version_json_refuses(self):
+        path = self.src / "reports/datasets/toy/resources/toycaller/cov5x_rep1.caller_version.json"
+        for bad in ("{not json", "[1, 2]"):
+            path.write_text(bad)
+            with self.assertRaisesRegex(BenchError, "cov5x_rep1.caller_version.json"):
+                self.save(version=None)
+
+    def test_header_only_resources_count_as_missing(self):
+        path = self.src / "reports/datasets/toy/resources/toycaller/cov5x_rep1.tsv"
+        path.write_text(path.read_text().splitlines()[0] + "\n")
+        with self.assertRaisesRegex(BenchError, "resource rows.*cov5x_rep1"):
+            self.save()
+        self.assertFalse((self.results / "bundles").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
