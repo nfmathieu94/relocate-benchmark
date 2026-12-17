@@ -230,3 +230,39 @@ Phases (each usable alone):
 - Enable Zenodo–GitHub integration for release DOIs.
 - Local `main` is 19 commits ahead of `origin/main`; push from a node with
   GitHub SSH access before CI work.
+
+## 6. Run records and disk cleanup (added 2026-12-17)
+
+Measured: one sample's intermediates are ~24-35 GB (BAMs + `raw/`); the
+checkpoint `ricetelib` run alone is 565 GB; `/bigdata` is 97% full. Kept
+results are <1 MB/sample. Decisions (user, 2026-12-17):
+
+- **Run record per benchmark run:** `results/runs/<YYYY-MM-DD-slug>/`
+  - `run.md` (human): why this run, how it differs from earlier runs, what it
+    should determine, notes.
+  - `run.toml` (machine): id, title, created, configs, SLURM job ids,
+    bundle ids produced, prune log. Caller versions/parameters/datasets are
+    derived from the listed bundles' manifests (not duplicated).
+  - Every bundle belongs to exactly one run; new bundles also carry
+    `provenance.run_id`. The 18 imported bundles get a run record
+    `2026-10-07-checkpoint-213a0df`.
+- **Keep before deleting:** bundles keep normalized calls, resources, the
+  raw `time -v` file, the caller's native final table(s) and log(s), declared
+  per adapter in `callers/<name>/keep.txt` (globs relative to the sample run
+  dir; per-file cap 50 MB). Re-normalization is possible without rerun.
+- **Parameter variants:** one caller name per parameter set
+  (e.g. `relocate3-blat-bwa-mm3`). `save` refuses a caller name whose stored
+  parameters differ from an existing bundle with that name.
+- **Default scoring:** `config/benchmark.toml` uses
+  `coordinate_policy = "tsd-interval"`, matching registered datasets.
+- **`bench prune --run <id> [--yes]`:** dry run by default. Deletes a
+  sample's run dir contents only when its bundle exists, the run's calls
+  match the bundle byte-for-byte, and keep-list files are in the bundle.
+  Leaves `calls.normalized.tsv`, `.run_complete` and a `PRUNED.json`
+  tombstone (so pipeline skip logic still works). Never follows symlinks,
+  never touches inputs, `cache/`, or protected roots
+  (`config/protected_runs.toml`; default: `runs/checkpoint-213a0df`, used by
+  the dev replay tier). Refuses while the run's SLURM jobs are still queued.
+  Appends what was deleted and bytes freed to `run.toml`.
+- Cleanup of older, pre-record run dirs (multi-aligner, dev-*, etc.) is a
+  separate, per-directory decision by the user.
