@@ -68,3 +68,25 @@ def compute_scores(results_root, bundle_dir) -> dict[str, bytes]:
             "precision.tsv": (tmp / "precision.tsv").read_bytes(),
             "scoring.json": json_bytes({**scoring, "scoring_version": scoring_version()}),
         }
+
+
+def iter_bundles(results_root) -> list[Path]:
+    return sorted(p.parent for p in Path(results_root).glob("bundles/*/*/*/manifest.json"))
+
+
+def rescore(results_root, check: bool = False) -> list[str]:
+    """Recompute every bundle's scores/; return ids whose stored scores differ.
+
+    With check=True nothing is written (used by CI).
+    """
+    stale = []
+    bundles_root = Path(results_root) / "bundles"
+    for bundle_dir in iter_bundles(results_root):
+        new = compute_scores(results_root, bundle_dir)
+        scores = bundle_dir / "scores"
+        old = {n: (scores / n).read_bytes() for n in SCORE_FILES if (scores / n).is_file()}
+        if old != new:
+            stale.append(bundle_dir.relative_to(bundles_root).as_posix())
+            if not check:
+                write_files(scores, new)
+    return stale

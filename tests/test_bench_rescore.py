@@ -11,10 +11,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source
+from bench.bundle import save_bundle
 from bench.datasets import load_dataset, register_dataset
 from bench.io import BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes
 from bench.manifest import SCHEMA_VERSION
-from bench.rescore import compute_scores, scoring_version
+from bench.rescore import compute_scores, rescore, scoring_version
 from lib.config import load_config
 from scoring import combine_reports, score_calls
 
@@ -131,6 +132,35 @@ class ComputeScoresTest(unittest.TestCase):
         out = compute_scores(self.results, self.bdir)
         self.assertEqual(out["correctness.tsv"], (report / "correctness.tsv").read_bytes())
         self.assertEqual(out["precision.tsv"], (report / "precision.tsv").read_bytes())
+
+
+class RescoreAllTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        cfg = load_config(make_source(src))
+        register_dataset(cfg, "toy", self.results, src)
+        save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=self.results,
+                    source_root=src, version="1.0",
+                    benchmark_git_rev="f" * 40, created="t")
+        self.scores = self.results / "bundles/toy/toycaller/1.0/scores"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_fresh_bundles_are_current(self):
+        self.assertEqual(rescore(self.results, check=True), [])
+
+    def test_check_reports_stale_without_writing(self):
+        (self.scores / "precision.tsv").write_text("stale\n")
+        self.assertEqual(rescore(self.results, check=True), ["toy/toycaller/1.0"])
+        self.assertEqual((self.scores / "precision.tsv").read_text(), "stale\n")
+
+    def test_rescore_rewrites_stale(self):
+        (self.scores / "precision.tsv").write_text("stale\n")
+        self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
+        self.assertEqual(rescore(self.results, check=True), [])
 
 
 if __name__ == "__main__":
