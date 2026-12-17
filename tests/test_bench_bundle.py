@@ -768,6 +768,35 @@ class NativeKeepTest(unittest.TestCase):
                 self.assertNotIn("driver.log", self.manifest(bid)["provenance"]["native_sha256"]
                                  ["cov5x_rep2"])
 
+    def test_optional_glob_matching_nothing_only_warns_at_full_tier(self):
+        self.write_keep("raw/results/*.characTErized.txt\n?driver.log\n")
+        (self.sample_dir("cov5x_rep2") / "driver.log").unlink()
+        bid, warnings = self.save_warnings()
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("cov5x_rep2", warnings[0])
+        self.assertIn("driver.log", warnings[0])
+        self.assertNotIn("cov5x_rep1", warnings[0])
+        native = self.manifest(bid)["provenance"]["native_sha256"]
+        self.assertIn("driver.log", native["cov5x_rep1"])
+        self.assertNotIn("driver.log", native["cov5x_rep2"])
+
+    def test_optional_glob_present_is_kept_without_warning(self):
+        self.write_keep("raw/results/*.characTErized.txt\n? driver.log\n")
+        bid, warnings = self.save_warnings()
+        self.assertEqual(warnings, [])
+        self.assertIn("cov5x_rep2/driver.log.gz", self.native_files(bid))
+
+    def test_required_glob_still_refused_next_to_optional(self):
+        self.write_keep("?driver.log\nraw/missing.*\n")
+        with self.assertRaisesRegex(BenchError, "raw/missing") as cm:
+            self.save()
+        self.assertNotIn("driver.log", str(cm.exception))
+
+    def test_optional_glob_escaping_sample_dir_refused(self):
+        self.write_keep(self.KEEP + "?../x\n")
+        with self.assertRaisesRegex(BenchError, "escape"):
+            self.save(tier="dev")
+
     def test_missing_keep_list_warns_and_keeps_nothing(self):
         (self.repo / "callers/toycaller/keep.txt").unlink()
         bid, warnings = self.save_warnings()
@@ -853,8 +882,15 @@ class RepoKeepListsTest(unittest.TestCase):
                         "relocate3-longread", "relocate3-replay"):
             with self.subTest(adapter=adapter):
                 globs = bench.bundle.read_keep_list(ROOT / "callers" / adapter / "keep.txt")
-                self.assertTrue(any("characTErized.txt" in g or g.endswith("characTErized.*")
-                                    for g in globs), globs)
+                self.assertTrue(any(("characTErized.txt" in g or g.endswith("characTErized.*"))
+                                    and not optional for g, optional in globs), globs)
+
+    def test_relocate2_driver_log_optional_tables_required(self):
+        globs = dict(bench.bundle.read_keep_list(ROOT / "callers/relocate2/keep.txt"))
+        self.assertIs(globs["relocate2.driver.log"], True)
+        tables = [g for g in globs if "results/" in g]
+        self.assertTrue(tables)
+        self.assertTrue(all(globs[g] is False for g in tables), globs)
 
 
 if __name__ == "__main__":

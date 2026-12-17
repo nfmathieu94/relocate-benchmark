@@ -5,5 +5,6 @@
 raw/repeat/results/ALL.all_nonref_insert.characTErized.txt
 raw/repeat/results/ALL.all_nonref_insert.characTErized.gff
 raw/repeat/results/ALL.all_nonref_insert.txt
-# Driver log: run.sh tees relocaTE2.py output here (absent in runs made before it did).
-relocate2.driver.log
+# Driver log: run.sh tees relocaTE2.py output here (absent in runs made before it did),
+# so it is optional ("?": a missing match only warns, at any tier).
+?relocate2.driver.log

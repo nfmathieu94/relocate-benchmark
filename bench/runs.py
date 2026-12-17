@@ -14,6 +14,7 @@ import json
 import os
 import re
 import socket
+import sys
 import tempfile
 import time
 import tomllib
@@ -153,16 +154,31 @@ def run_lock(results_root, run_id):
                     f"{path}. If no bench command is still running for this run, the lock "
                     f"is stale: remove it with: rm {path}") from None
             time.sleep(LOCK_POLL)
+    stamp = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
+    mine = f"pid {os.getpid()} on {socket.gethostname()} at {stamp}\n"
     try:
-        stamp = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
         with os.fdopen(fd, "w") as fh:
-            fh.write(f"pid {os.getpid()} on {socket.gethostname()} at {stamp}\n")
+            fh.write(mine)
         yield
     finally:
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
+        _release_lock(path, mine)
+
+
+def _release_lock(path: Path, mine: str) -> None:
+    """Remove the lock only if it still holds our own line (re-read before unlink).
+
+    If someone removed it as stale and another writer took it, it is not ours: leave
+    it and warn.
+    """
+    try:
+        current = path.read_text()
+    except FileNotFoundError:
+        return
+    if current == mine:
+        os.unlink(path)
+        return
+    print(f"WARNING: {path} no longer holds this process's lock ({mine.strip()}); it now "
+          f"says {current.strip() or '(empty)'!r}; left in place", file=sys.stderr)
 
 
 def load_run(results_root, run_id) -> dict:
@@ -180,6 +196,10 @@ def load_run(results_root, run_id) -> dict:
     for key in ("configs", "slurm_jobs", "bundles", "prunes"):
         if not isinstance(data[key], list):
             raise BenchError(f"{path}: {key} must be a list")
+    for key in ("configs", "bundles"):
+        bad = [v for v in data[key] if not isinstance(v, str)]
+        if bad:
+            raise BenchError(f"{path}: every {key} entry must be a string, not {bad[0]!r}")
     return data
 
 

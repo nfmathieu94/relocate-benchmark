@@ -123,20 +123,25 @@ def check_params(results_root, caller: str, params: dict) -> None:
                              "use a new caller name per parameter set")
 
 
-def read_keep_list(path: Path) -> list[str]:
-    """The adapter's keep globs (relative to a sample run dir); blank and # lines skipped.
+def read_keep_list(path: Path) -> list[tuple[str, bool]]:
+    """The adapter's keep globs (relative to a sample run dir) as (glob, optional) pairs.
 
-    A glob that is absolute or contains '..' would escape the sample run dir: refused.
+    Blank and # lines are skipped. A line starting with "?" is optional: matching nothing
+    only warns, at any tier. A glob that is absolute or contains '..' would escape the
+    sample run dir: refused.
     """
     globs = []
     for line in path.read_text().splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
+        optional = line.startswith("?")
+        if optional:
+            line = line[1:].strip()
         parts = PurePosixPath(line).parts
-        if PurePosixPath(line).is_absolute() or ".." in parts:
+        if not line or PurePosixPath(line).is_absolute() or ".." in parts:
             raise BenchError(f"{path}: keep glob {line!r} would escape the sample run dir")
-        globs.append(line)
+        globs.append((line, optional))
     return globs
 
 
@@ -180,7 +185,8 @@ def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[
                   tier: str, warnings: list[str]) -> tuple[dict[str, bytes], dict | None]:
     """Bundle files for the keep list and time -v files, and native_sha256 (None: no list).
 
-    A keep glob matching nothing for a sample is refused at full tier, a warning otherwise.
+    A required keep glob matching nothing for a sample is refused at full tier, a warning
+    otherwise; an optional ("?") glob matching nothing is always only a warning.
     """
     files: dict[str, bytes] = {}
     for s in samples:
@@ -191,12 +197,15 @@ def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[
         warnings.append(f"no keep list {keep_path}: no native caller outputs are kept "
                         "in the bundle")
         return files, None
-    globs = read_keep_list(keep_path)
+    keep = read_keep_list(keep_path)
+    globs = [g for g, _ in keep]
+    optional = {g for g, opt in keep if opt}
     native_sha: dict[str, dict[str, str]] = {}
-    unmatched = []
+    unmatched, optional_unmatched = [], []
     for s in samples:
         found, missing = keep_files(work_dir / s, globs)
-        unmatched += [f"{s}: {g}" for g in missing]
+        unmatched += [f"{s}: {g}" for g in missing if g not in optional]
+        optional_unmatched += [f"{s}: {g}" for g in missing if g in optional]
         native_sha[s] = {}
         for rel, path in found.items():
             data = _capped_bytes(path)
@@ -209,6 +218,9 @@ def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[
             raise BenchError(message + " (full tier keeps every keep-list file; "
                              "fix the run or the keep list, or use --tier dev)")
         warnings.append(message)
+    if optional_unmatched:
+        warnings.append(f"optional keep globs from {keep_path} matched no regular file in "
+                        f"{work_dir}/<sample> for: " + "; ".join(optional_unmatched))
     return files, native_sha
 
 

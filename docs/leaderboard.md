@@ -168,13 +168,14 @@ bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa
 be re-normalized without rerunning the caller.
 
 - **Keep list:** `callers/<adapter>/keep.txt`, one glob per line relative to the sample run
-  dir (`runs/.../<dataset>/<caller>/<sample>/`), `#` comments. The adapter dir is the caller
+  dir (`runs/.../<dataset>/<caller>/<sample>/`), `#` comments. A line starting with `?`
+  (`?relocate2.driver.log`) is optional. The adapter dir is the caller
   config's `adapter` (default `callers/<caller>`), read from this repository, **not** from
   `--source-root`.
 
   | adapter | keeps |
   |---|---|
-  | `relocate2` | `raw/repeat/results/ALL.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `relocate2.driver.log` |
+  | `relocate2` | `raw/repeat/results/ALL.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `?relocate2.driver.log` (optional) |
   | `relocate3`, `relocate3-checkpoint-213a0df`, `relocate3-replay` | `raw/results/*.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `raw/results/*.all_nonref_supporting.txt` |
   | `relocate3-longread` | `raw/results/ALL.*.all_nonref_insert.characTErized.*`, `provenance.txt` |
   | `frozen` | none (no keep list: it copies calls only) |
@@ -187,8 +188,9 @@ be re-normalized without rerunning the caller.
   A glob that is absolute or contains `..` is refused. Each file is capped at 50 MB (refused
   above that: fix the keep list).
 - **A glob matching nothing** for a sample is refused at `--tier full` (the error lists each
-  sample and glob) and a warning at `dev` / `legacy`. The checkpoint-213a0df RelocaTE2 runs
-  have no `relocate2.driver.log` (the run dirs predate it), so they warn at `dev`.
+  sample and glob) and a warning at `dev` / `legacy`. An optional (`?`) glob matching nothing
+  is only a warning at every tier: the checkpoint-213a0df RelocaTE2 runs have no
+  `relocate2.driver.log` (the run dirs predate it), so they warn.
 - **`time -v`:** `reports/.../resources/<caller>/<sample>.time-v.txt` is copied to
   `resources/time-v/<sample>.txt.gz` when present.
 - `--dry-run` makes the same checks and writes nothing. Bundles saved before the keep list

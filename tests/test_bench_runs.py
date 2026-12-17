@@ -323,6 +323,44 @@ class RunsTest(unittest.TestCase):
             runs.link_bundles(self.results, RUN, ["toy/toycaller/9.9"])
         self.assertFalse(self.lock_path().exists())
 
+    def test_lock_taken_over_by_another_writer_is_left_with_warning(self):
+        self.new()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with runs.run_lock(self.results, RUN):
+                # e.g. someone removed our lock as stale and another writer took it
+                self.lock_path().write_text("pid 2 on otherhost at 2026-12-17T00:00:00+00:00\n")
+        self.assertEqual(self.lock_path().read_text(),
+                         "pid 2 on otherhost at 2026-12-17T00:00:00+00:00\n")
+        self.assertIn("WARNING", err.getvalue())
+        self.assertIn("otherhost", err.getvalue())
+
+    def test_lock_removed_by_someone_else_is_fine(self):
+        self.new()
+        with runs.run_lock(self.results, RUN):
+            self.lock_path().unlink()
+        self.assertFalse(self.lock_path().exists())
+
+    def test_own_lock_is_removed(self):
+        self.new()
+        with runs.run_lock(self.results, RUN):
+            self.assertIn(f"pid {__import__('os').getpid()} on", self.lock_path().read_text())
+        self.assertFalse(self.lock_path().exists())
+
+    def test_load_run_refuses_non_string_bundles_and_configs(self):
+        self.new()
+        clean = self.toml()
+        for key, value in (("bundles", [1]), ("configs", [{"a": "b"}]), ("bundles", [["x"]])):
+            with self.subTest(key=key, value=value):
+                data = dict(clean)
+                data[key] = value
+                (self.results / "runs" / RUN / "run.toml").write_bytes(runs.toml_bytes(data))
+                with self.assertRaisesRegex(BenchError, f"{key}.*string"):
+                    runs.load_run(self.results, RUN)
+                errors = runs.check_runs(self.results)  # reported, not a crash
+                self.assertEqual(len(errors), 1)
+                self.assertIn("string", errors[0])
+
     def test_waits_for_a_lock_that_is_released(self):
         import threading
         self.new()
