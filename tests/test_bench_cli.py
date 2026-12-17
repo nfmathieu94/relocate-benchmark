@@ -12,7 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source
 from bench import cli
+from bench import runs
 from bench.cli import main
+
+RUN = "2026-12-17-cli-test"
 
 
 class CliTest(unittest.TestCase):
@@ -21,6 +24,10 @@ class CliTest(unittest.TestCase):
         self.src = Path(self.tmp.name) / "src"
         self.cfg = str(make_source(self.src))
         self.results = str(Path(self.tmp.name) / "results")
+        # bench save needs a run record whose purpose is filled in
+        runs.new_run(self.results, RUN, title="CLI test", created="t")
+        md = Path(self.results) / "runs" / RUN / "run.md"
+        md.write_text(md.read_text().replace(runs.PURPOSE_TODO, "Exercise the CLI."))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -34,7 +41,7 @@ class CliTest(unittest.TestCase):
     def test_dataset_add_save_rescore_check(self):
         common = ["--config", self.cfg, "--source-root", str(self.src)]
         self.assertEqual(self.run_cli("dataset-add", "--dataset", "toy", *common)[0], 0)
-        self.assertEqual(self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+        self.assertEqual(self.run_cli("save", "--run", RUN, "--dataset", "toy", "--caller", "toycaller",
                                       "--version", "1.0", "--clean", *common)[0], 0)
         self.assertEqual(self.run_cli("rescore", "--check")[0], 0)
         p = Path(self.results) / "bundles/toy/toycaller/1.0/scores/precision.tsv"
@@ -47,19 +54,19 @@ class CliTest(unittest.TestCase):
 
     def test_clean_and_dirty_are_exclusive(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            main(["save", "--dataset", "toy", "--caller", "toycaller", "--clean", "--dirty"])
+            main(["save", "--run", RUN, "--dataset", "toy", "--caller", "toycaller", "--clean", "--dirty"])
 
     def test_dirty_flag_marks_bundle_dirty(self):
         common = ["--config", self.cfg, "--source-root", str(self.src)]
         self.run_cli("dataset-add", "--dataset", "toy", *common)
-        self.assertEqual(self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+        self.assertEqual(self.run_cli("save", "--run", RUN, "--dataset", "toy", "--caller", "toycaller",
                                       "--version", "1.0", "--dirty", *common)[0], 0)
         self.assertTrue((Path(self.results) / "bundles/toy/toycaller/1.0-dirty").is_dir())
 
     def test_dry_run_writes_nothing(self):
         common = ["--config", self.cfg, "--source-root", str(self.src)]
         self.run_cli("dataset-add", "--dataset", "toy", *common)
-        self.assertEqual(self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+        self.assertEqual(self.run_cli("save", "--run", RUN, "--dataset", "toy", "--caller", "toycaller",
                                       "--version", "1.0", "--clean", "--dry-run", *common)[0], 0)
         self.assertFalse((Path(self.results) / "bundles").exists())
 
@@ -79,7 +86,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("bad.toml", err)
 
     def test_refusal_prints_error_and_exits_1(self):
-        code, err = self.run_cli("save", "--config", self.cfg, "--source-root", str(self.src),
+        code, err = self.run_cli("save", "--run", RUN, "--config", self.cfg, "--source-root", str(self.src),
                                  "--dataset", "toy", "--caller", "toycaller", "--version", "1")
         self.assertEqual(code, 1)
         self.assertIn("ERROR: dataset 'toy' is not registered", err)
@@ -90,7 +97,7 @@ class CliTest(unittest.TestCase):
         other = Path(self.cfg).with_name("window25.toml")
         other.write_text(Path(self.cfg).read_text().replace("match_window = 10",
                                                             "match_window = 25"))
-        code, err = self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+        code, err = self.run_cli("save", "--run", RUN, "--dataset", "toy", "--caller", "toycaller",
                                  "--version", "1.0", "--clean", "--config", str(other),
                                  "--source-root", str(self.src))
         self.assertEqual(code, 0, err)
@@ -101,7 +108,7 @@ class CliTest(unittest.TestCase):
     def saved_manifest(self, *extra, version="1.0"):
         common = ["--config", self.cfg, "--source-root", str(self.src)]
         self.run_cli("dataset-add", "--dataset", "toy", *common)
-        code, err = self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+        code, err = self.run_cli("save", "--run", RUN, "--dataset", "toy", "--caller", "toycaller",
                                  "--version", version, "--clean", *common, *extra)
         self.assertEqual(code, 0, err)
         path = Path(self.results) / f"bundles/toy/toycaller/{version}/manifest.json"

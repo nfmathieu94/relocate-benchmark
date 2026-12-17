@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import datetime
+import json
 import re
 
-from bench.io import BenchError
+from bench.io import BenchError, sha256_bytes
 
 SCHEMA_VERSION = 1
 TIERS = ("full", "dev", "legacy")
@@ -22,6 +23,22 @@ _FIELDS = {
     "samples": list, "truth_sha256": dict, "calls_sha256": dict,
     "created": str, "provenance": dict, "notes": str,
 }
+
+
+# Caller config keys that do not change results: one caller name = one parameter set
+# over everything else (design §6).
+NON_PARAMETER_KEYS = frozenset({"enabled", "repo", "label", "adapter", "adapter_type",
+                                "version"})
+
+
+def caller_params(block: dict) -> dict:
+    """The caller config's parameters: everything but NON_PARAMETER_KEYS."""
+    return {k: v for k, v in block.items() if k not in NON_PARAMETER_KEYS}
+
+
+def params_sha256(params: dict) -> str:
+    """sha256 of the parameters as canonical JSON (sorted keys, no spaces)."""
+    return sha256_bytes(json.dumps(params, sort_keys=True, separators=(",", ":")).encode())
 
 
 def check_run_date(value) -> str | None:

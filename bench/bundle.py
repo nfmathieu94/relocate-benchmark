@@ -12,9 +12,10 @@ from pathlib import Path
 from bench.datasets import load_dataset
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes,
                       staged_dir, tsv_bytes, write_files)
-from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, check_run_date,
-                            validate_manifest)
+from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, check_run_date,
+                            params_sha256, validate_manifest)
 from bench.rescore import compute_scores, iter_bundles
+from bench.runs import link_bundles, require_ready
 
 
 class BundleExists(BenchError):
@@ -24,10 +25,6 @@ class BundleExists(BenchError):
 RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "source_root",
                        "recorded_caller_version", "missing_resources", "benchmark_dirty",
                        "params_sha256")
-# Caller config keys that do not change results: one caller name = one parameter set
-# over everything else (design §6).
-NON_PARAMETER_KEYS = frozenset({"enabled", "repo", "label", "adapter", "adapter_type",
-                                "version"})
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
                  "caller_git_rev": (str, type(None)), "version_source": (str, type(None)),
                  "mode": (str,), "recorded_at": (str,)}
@@ -108,15 +105,6 @@ def _check_missing_resources(missing_resources, samples: list[str]) -> dict[str,
     return dict(sorted(missing_resources.items()))
 
 
-def caller_params(block: dict) -> dict:
-    """The caller config's parameters: everything but NON_PARAMETER_KEYS."""
-    return {k: v for k, v in block.items() if k not in NON_PARAMETER_KEYS}
-
-
-def params_sha256(params: dict) -> str:
-    return sha256_bytes(json.dumps(params, sort_keys=True, separators=(",", ":")).encode())
-
-
 def check_params(results_root, caller: str, params: dict) -> None:
     """Refuse if an existing bundle of this caller name was saved with other parameters."""
     for bundle_dir in iter_bundles(results_root):
@@ -160,6 +148,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                 missing_resources: dict[str, str] | None = None,
                 benchmark_git_rev: str, created: str, dry_run: bool = False,
                 run_date: str | None = None, benchmark_dirty: bool | None = None,
+                run_id: str | None = None, config_path: str | None = None,
                 warn: Callable[[str], None] = warn_stderr) -> str:
     """Validate a finished run and write it as a bundle; return its bundle id.
 
@@ -168,6 +157,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     warn receives non-fatal findings (default: print "WARNING: ..." to stderr).
     run_date (YYYY-MM-DD) comes from the records' recorded_at when present, else from
     this argument; benchmark_dirty is the benchmark repo's git state (None: unknown).
+    run_id names the run record (results/runs/<id>/) the bundle belongs to: it must exist
+    with its purpose filled in; the bundle id and config_path are then listed in its
+    run.toml. (`bench save` always passes one; None is for tests and library use.)
     """
     if tier not in TIERS:
         raise BenchError(f"tier must be one of {TIERS}")
@@ -180,6 +172,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     if tier == "full" and _config_mode(cfg["callers"][caller]) != "run":
         raise BenchError(f"caller {caller!r} is a {_config_mode(cfg['callers'][caller])} "
                          f"run in the config: {REPLAY_FULL_TIER}")
+    if run_id is not None:
+        require_ready(results_root, run_id)
     ds = load_dataset(results_root, dataset)
     params = caller_params(cfg["callers"][caller])
     check_params(results_root, caller, params)
@@ -297,6 +291,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         "samples": samples, "truth_sha256": {s: ds["truth"][s] for s in samples},
         "calls_sha256": calls_sha, "created": created, "notes": notes,
         **({"run_date": run_date} if run_date else {}),
+        **({"run_id": run_id} if run_id else {}),
         "provenance": {"caller_config": cfg["callers"][caller],
                        "run_scoring": cfg.get("scoring", {}),
                        "work_dir": str(work_dir),
@@ -326,6 +321,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if not isinstance(exc, BundleExists) and target.exists():
             raise BundleExists(f"bundle already exists: {bid}") from exc
         raise
+    if run_id is not None:
+        link_bundles(results_root, run_id, [bid], config_path=config_path)
     if scoring_warning:
         warn(scoring_warning)
     return bid

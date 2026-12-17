@@ -1,0 +1,367 @@
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bench_fixtures import make_source  # noqa: E402
+
+from bench import runs  # noqa: E402
+from bench.bundle import save_bundle  # noqa: E402
+from bench.cli import main  # noqa: E402
+from bench.datasets import register_dataset  # noqa: E402
+from bench.io import BenchError  # noqa: E402
+from lib.config import load_config  # noqa: E402
+
+RUN = "2026-12-17-toy-run"
+OTHER = "2026-12-18-other-run"
+CREATED = "2026-12-17T00:00:00+00:00"
+
+
+def fill_purpose(results, run_id, text="Test whether toycaller finds mPing insertions."):
+    path = Path(results) / "runs" / run_id / "run.md"
+    path.write_text(path.read_text().replace(runs.PURPOSE_TODO, text))
+
+
+class RunsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        self.cfg = load_config(make_source(self.src))
+        register_dataset(self.cfg, "toy", self.results, self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def new(self, run_id=RUN, title="Toy run", fill=True):
+        runs.new_run(self.results, run_id, title=title, created=CREATED)
+        if fill:
+            fill_purpose(self.results, run_id)
+
+    def save(self, version="1.0", **kw):
+        return save_bundle(cfg=self.cfg, dataset="toy", caller="toycaller",
+                           results_root=self.results, source_root=self.src, version=version,
+                           tier="full", dirty=False, benchmark_git_rev="f" * 40,
+                           created=CREATED, **kw)
+
+    def toml(self, run_id=RUN):
+        return tomllib.loads((self.results / "runs" / run_id / "run.toml").read_text())
+
+    # 1. bench run new
+    def test_new_creates_template_and_toml(self):
+        self.new(fill=False)
+        md = (self.results / "runs" / RUN / "run.md").read_text()
+        for heading in ("## Why this run", "## How it differs from earlier runs",
+                        "## What it should determine", "## Datasets and callers", "## Notes"):
+            self.assertIn(heading, md)
+        self.assertIn("# Toy run", md)
+        self.assertIn(runs.PURPOSE_TODO, md)
+        self.assertLess(md.index("## Why this run"), md.index(runs.PURPOSE_TODO))
+        self.assertLess(md.index(runs.PURPOSE_TODO), md.index("## How it differs"))
+        self.assertEqual(self.toml(), {"id": RUN, "title": "Toy run", "created": CREATED,
+                                       "configs": [], "slurm_jobs": [], "bundles": [],
+                                       "prunes": []})
+
+    def test_new_refuses_bad_id(self):
+        for bad in ("toy", "2026-12-17", "2026-12-17-Toy", "2026-12-17--x", "2026-12-17-a_b",
+                    "../2026-12-17-x"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(BenchError, "run id"):
+                    runs.new_run(self.results, bad, title="t", created=CREATED)
+        self.assertFalse((self.results / "runs").exists())
+
+    def test_new_refuses_existing(self):
+        self.new()
+        with self.assertRaisesRegex(BenchError, "already exists"):
+            self.new()
+        self.assertIn("Test whether", (self.results / "runs" / RUN / "run.md").read_text())
+
+    def test_title_round_trips_special_characters(self):
+        title = 'RelocaTE3 "checkpoint" \\ 213a0df — ünïcode\ttab'
+        self.new(title=title)
+        self.assertEqual(self.toml()["title"], title)
+
+    def test_title_must_be_nonempty(self):
+        with self.assertRaisesRegex(BenchError, "title"):
+            runs.new_run(self.results, RUN, title="  ", created=CREATED)
+
+    # 2. add-job
+    def test_add_job_appends(self):
+        self.new()
+        self.assertTrue(runs.add_job(self.results, RUN, "123456", note="mping array"))
+        self.assertTrue(runs.add_job(self.results, RUN, "123457_4"))
+        self.assertEqual(self.toml()["slurm_jobs"], [{"id": "123456", "note": "mping array"},
+                                                     {"id": "123457_4", "note": ""}])
+
+    def test_add_job_rerun_is_noop(self):
+        self.new()
+        runs.add_job(self.results, RUN, "123456", note="a")
+        self.assertFalse(runs.add_job(self.results, RUN, "123456", note="b"))
+        self.assertEqual(self.toml()["slurm_jobs"], [{"id": "123456", "note": "a"}])
+
+    def test_add_job_refuses_bad_id_and_missing_run(self):
+        self.new()
+        with self.assertRaisesRegex(BenchError, "job id"):
+            runs.add_job(self.results, RUN, "12x")
+        with self.assertRaisesRegex(BenchError, "no run record"):
+            runs.add_job(self.results, OTHER, "1")
+
+    # 3. readiness for saving
+    def test_require_ready_refuses_template_purpose(self):
+        self.new(fill=False)
+        with self.assertRaisesRegex(BenchError, "Why this run"):
+            runs.require_ready(self.results, RUN)
+
+    def test_require_ready_refuses_empty_purpose(self):
+        self.new(fill=False)
+        path = self.results / "runs" / RUN / "run.md"
+        path.write_text(path.read_text().replace(runs.PURPOSE_TODO, "<!-- x -->\n"))
+        with self.assertRaisesRegex(BenchError, "Why this run"):
+            runs.require_ready(self.results, RUN)
+
+    def test_require_ready_accepts_filled_purpose(self):
+        self.new()
+        runs.require_ready(self.results, RUN)
+        self.assertEqual(runs.purpose(self.results, RUN),
+                         "Test whether toycaller finds mPing insertions.")
+
+    def test_require_ready_refuses_missing_run(self):
+        with self.assertRaisesRegex(BenchError, "no run record.*bench run new"):
+            runs.require_ready(self.results, RUN)
+
+    # 4. save --run
+    def test_save_with_run_records_and_links(self):
+        self.new()
+        bid = self.save(run_id=RUN, config_path="config/x.toml")
+        m = json.loads((self.results / "bundles" / bid / "manifest.json").read_text())
+        self.assertEqual(m["run_id"], RUN)
+        self.assertNotIn("run_id", m["provenance"])
+        self.assertEqual(self.toml()["bundles"], [bid])
+        self.assertEqual(self.toml()["configs"], ["config/x.toml"])
+        self.save(version="2.0", run_id=RUN, config_path="config/x.toml")
+        self.assertEqual(self.toml()["bundles"], [bid, "toy/toycaller/2.0"])
+        self.assertEqual(self.toml()["configs"], ["config/x.toml"])
+
+    def test_save_refuses_unfilled_run(self):
+        self.new(fill=False)
+        with self.assertRaisesRegex(BenchError, "Why this run"):
+            self.save(run_id=RUN)
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_save_refuses_missing_run(self):
+        with self.assertRaisesRegex(BenchError, "no run record"):
+            self.save(run_id=RUN)
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_dry_run_save_does_not_link(self):
+        self.new()
+        self.save(run_id=RUN, dry_run=True)
+        self.assertEqual(self.toml()["bundles"], [])
+
+    def test_run_toml_written_atomically(self):
+        self.new()
+        self.save(run_id=RUN)
+        leftovers = [p.name for p in (self.results / "runs" / RUN).iterdir()
+                     if p.name not in ("run.md", "run.toml")]
+        self.assertEqual(leftovers, [])
+
+    # 5. link
+    def test_link_existing_bundles(self):
+        self.new()
+        a, b = self.save("1.0"), self.save("2.0")
+        lines = runs.link_bundles(self.results, RUN, [a, b])
+        self.assertEqual(lines, [f"linked {a}", f"linked {b}"])
+        self.assertEqual(self.toml()["bundles"], [a, b])
+        self.assertEqual(runs.link_bundles(self.results, RUN, [a]), [f"skip (listed) {a}"])
+        self.assertEqual(self.toml()["bundles"], [a, b])
+
+    def test_link_does_not_touch_bundles(self):
+        self.new()
+        a = self.save()
+        before = (self.results / "bundles" / a / "manifest.json").read_bytes()
+        runs.link_bundles(self.results, RUN, [a])
+        self.assertEqual((self.results / "bundles" / a / "manifest.json").read_bytes(), before)
+
+    def test_link_refuses_missing_bundle(self):
+        self.new()
+        with self.assertRaisesRegex(BenchError, "no bundle"):
+            runs.link_bundles(self.results, RUN, ["toy/toycaller/9.9"])
+        self.assertEqual(self.toml()["bundles"], [])
+
+    def test_link_refuses_bundle_of_another_run(self):
+        self.new()
+        self.new(OTHER)
+        a = self.save()
+        runs.link_bundles(self.results, OTHER, [a])
+        with self.assertRaisesRegex(BenchError, f"already listed in run {OTHER}"):
+            runs.link_bundles(self.results, RUN, [a])
+
+    def test_link_refuses_manifest_run_id_mismatch(self):
+        self.new()
+        self.new(OTHER)
+        a = self.save(run_id=OTHER)
+        with self.assertRaisesRegex(BenchError, "run_id"):
+            runs.link_bundles(self.results, RUN, [a])
+
+    def test_link_is_all_or_nothing(self):
+        self.new()
+        a = self.save()
+        with self.assertRaises(BenchError):
+            runs.link_bundles(self.results, RUN, [a, "toy/toycaller/9.9"])
+        self.assertEqual(self.toml()["bundles"], [])
+
+    # 6. check
+    def test_check_passes(self):
+        self.new()
+        self.save(run_id=RUN)
+        runs.link_bundles(self.results, RUN, [self.save("2.0")])  # no run_id: accepted
+        self.assertEqual(runs.check_runs(self.results), [])
+
+    def test_check_unlisted_bundle(self):
+        self.save()
+        self.assertEqual(runs.check_runs(self.results),
+                         ["toy/toycaller/1.0 is not listed in any run record"])
+
+    def test_check_bundle_listed_twice(self):
+        self.new()
+        self.new(OTHER)
+        a = self.save()
+        runs.link_bundles(self.results, RUN, [a])
+        data = self.toml(OTHER)
+        data["bundles"] = [a]
+        runs.write_run_toml(self.results, OTHER, data)
+        self.assertEqual(runs.check_runs(self.results),
+                         [f"{a} is listed in more than one run record: {RUN}, {OTHER}"])
+
+    def test_check_listed_bundle_missing(self):
+        self.new()
+        data = self.toml()
+        data["bundles"] = ["toy/toycaller/9.9"]
+        runs.write_run_toml(self.results, RUN, data)
+        self.assertEqual(runs.check_runs(self.results),
+                         [f"run {RUN} lists toy/toycaller/9.9, which does not exist"])
+
+    def test_check_run_id_mismatch(self):
+        self.new()
+        self.new(OTHER)
+        a = self.save(run_id=OTHER)
+        for run_id in (OTHER, RUN):  # move the listing to the wrong run
+            data = self.toml(run_id)
+            data["bundles"] = [a] if run_id == RUN else []
+            runs.write_run_toml(self.results, run_id, data)
+        self.assertEqual(runs.check_runs(self.results),
+                         [f"{a} has run_id {OTHER} but is listed in run {RUN}"])
+
+    def test_check_toml_id_must_match_directory(self):
+        self.new()
+        data = self.toml()
+        data["id"] = OTHER
+        runs.write_run_toml(self.results, RUN, data)
+        self.assertEqual(runs.check_runs(self.results),
+                         [f"run {RUN}: run.toml id {OTHER!r} does not match its directory"])
+
+    # 7. show
+    def test_show(self):
+        self.new()
+        self.save(run_id=RUN, run_date="2026-12-01")
+        lines = runs.show_run(self.results, RUN)
+        text = "\n".join(lines)
+        self.assertIn("Toy run", lines[0])
+        self.assertIn("Test whether toycaller finds mPing insertions.", text)
+        header = next(i for i, line in enumerate(lines) if line.startswith("dataset"))
+        self.assertEqual(lines[header].split(), ["dataset", "caller", "version", "tier",
+                                                 "dirty", "params", "samples", "run_date"])
+        prov = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json")
+                          .read_text())["provenance"]
+        self.assertEqual(lines[header + 2].split(),
+                         ["toy", "toycaller", "1.0", "full", "false",
+                          prov["params_sha256"][:12], "2", "2026-12-01"])
+
+    def test_show_bundle_without_params_sha_or_run_date(self):
+        self.new()
+        bid = self.save()
+        path = self.results / "bundles" / bid / "manifest.json"
+        m = json.loads(path.read_text())
+        sha = m["provenance"].pop("params_sha256")
+        path.write_text(json.dumps(m))
+        runs.link_bundles(self.results, RUN, [bid])
+        row = runs.show_run(self.results, RUN)[-1].split()
+        self.assertEqual(row[5], sha[:12])  # derived from the stored caller_config
+        self.assertEqual(row[7], "-")
+
+
+class RunCliTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.cfg = str(make_source(self.src))
+        self.results = str(Path(self.tmp.name) / "results")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            code = main(["--results-root", self.results, *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_lifecycle(self):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.assertEqual(self.run_cli("run", "new", RUN, "--title", "Toy run")[0], 0)
+        save = ["save", "--dataset", "toy", "--caller", "toycaller", "--version", "1.0",
+                "--clean", "--run", RUN, *common]
+        self.assertEqual(self.run_cli("dataset-add", "--dataset", "toy", *common)[0], 0)
+        code, _, err = self.run_cli(*save)
+        self.assertEqual(code, 1)
+        self.assertIn("Why this run", err)
+        fill_purpose(self.results, RUN)
+        code, _, err = self.run_cli(*save)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.run_cli("run", "add-job", RUN, "4242", "--note", "array")[0], 0)
+        code, out, err = self.run_cli("run", "show", RUN)
+        self.assertEqual(code, 0, err)
+        self.assertIn("toycaller", out)
+        self.assertIn("4242", out)
+        code, out, err = self.run_cli("check")
+        self.assertEqual(code, 0, err)
+        toml = tomllib.loads((Path(self.results) / "runs" / RUN / "run.toml").read_text())
+        self.assertEqual(toml["configs"], [self.cfg])
+        self.assertEqual(toml["slurm_jobs"], [{"id": "4242", "note": "array"}])
+
+    def test_save_requires_run(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            main(["save", "--dataset", "toy", "--caller", "toycaller", "--version", "1"])
+
+    def test_link_and_check_failures(self):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.run_cli("dataset-add", "--dataset", "toy", *common)
+        self.run_cli("run", "new", RUN, "--title", "Toy run")
+        fill_purpose(self.results, RUN)
+        cfg = load_config(self.cfg)
+        bid = save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=self.results,
+                          source_root=self.src, version="1.0", dirty=False,
+                          benchmark_git_rev="f" * 40, created=CREATED)
+        code, _, err = self.run_cli("check")
+        self.assertEqual(code, 1)
+        self.assertIn(f"{bid} is not listed in any run record", err)
+        code, out, err = self.run_cli("run", "link", RUN, bid)
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"linked {bid}", out)
+        self.assertEqual(self.run_cli("check")[0], 0)
+
+    def test_new_refuses_existing(self):
+        self.run_cli("run", "new", RUN, "--title", "t")
+        code, _, err = self.run_cli("run", "new", RUN, "--title", "t")
+        self.assertEqual(code, 1)
+        self.assertIn("already exists", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

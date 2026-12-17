@@ -27,6 +27,9 @@ results/
 │   ├── samples.tsv
 │   ├── truth_index.tsv            sample -> truth sha256
 │   └── truth/<sha256-prefix>.tsv.gz   deduplicated truth tables
+├── runs/<YYYY-MM-DD-slug>/          one run record per benchmark run
+│   ├── run.md                     why this run, how it differs, what it should determine, notes
+│   └── run.toml                   id, title, created, configs, slurm_jobs, bundles, prunes
 └── bundles/<dataset>/<caller>/<version>/
     ├── manifest.json              ids, tier, dirty, git revs, checksums, provenance
     ├── calls/<sample>.tsv.gz      normalized calls (input to scoring)
@@ -52,11 +55,40 @@ defaulted. `config/benchmark.toml` states `match_window = 10`, `coordinate_polic
 "tsd-interval"`, the same as the registered datasets. Rerun-safe: the same content prints
 `unchanged`.
 
+### Run records (before saving)
+
+Every bundle belongs to exactly one run record. Create the record before the run, and say why
+the run exists before any results are saved into it:
+
+```bash
+bench run new 2026-12-20-example --title "RelocaTE3 <rev> vs RelocaTE2 on mping"
+$EDITOR results/runs/2026-12-20-example/run.md     # fill in "Why this run" (remove the TODO line)
+bench run add-job 2026-12-20-example 1234567 --note "mping array"   # per SLURM job; rerun-safe
+bench run show 2026-12-20-example                  # purpose + one row per bundle
+bench check                                        # every bundle in exactly one run record
+```
+
+- The id is `YYYY-MM-DD-slug` (lowercase letters, digits, `-`).
+- `bench save` refuses while `run.md` still holds the
+  `<!-- TODO: describe why this run exists -->` line, or "Why this run" is empty.
+- Caller versions, parameters and datasets are not written into the record: `bench run show`
+  derives them from the listed bundles' manifests (dataset, caller, version, tier, dirty,
+  params = first 12 characters of `params_sha256`, samples, run_date).
+- `bench run link <id> <dataset>/<caller>/<version>...` lists bundles that were saved before
+  run records existed (the 18 checkpoint bundles). The bundles are not modified. A bundle that
+  is listed in another run, or whose manifest has another `run_id`, is refused.
+- `bench check` fails when a bundle is in no run record or in more than one, when a run lists
+  a bundle that does not exist, or when a bundle's `run_id` names another run. Bundles saved
+  before run records (no `run_id`) pass if they are listed exactly once.
+- `run.toml` is rewritten atomically (temporary file + rename). Two saves into the same run at
+  the same moment can still lose one listing; `bench check` reports the unlisted bundle and
+  `bench run link` repairs it.
+
 ### Save a finished run
 
 ```bash
-bench save --dataset mping --caller relocate3-bwa-bwa --dry-run   # validate + score, write nothing
-bench save --dataset mping --caller relocate3-bwa-bwa
+bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa --dry-run   # validate + score, write nothing
+bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa
 ```
 
 - **Version:** taken from `reports/.../resources/<caller>/<sample>.caller_version.json`.
@@ -68,9 +100,9 @@ bench save --dataset mping --caller relocate3-bwa-bwa
   when git was checked. If nothing was recorded, or the record has no `dirty` key (the
   version came from the config or is unknown), you must pass it yourself:
   ```bash
-  bench save --dataset mping --caller relocate2 --version 2.0.1 --clean   # source unmodified
-  bench save --dataset mping --caller relocate2 --version 2.0.1 --dirty   # adds -dirty to the version
-  bench save --dataset mping --caller relocate2 --version 2.0.1 --tier dev   # dev/legacy: defaults to clean
+  bench save --run 2026-12-20-example --dataset mping --caller relocate2 --version 2.0.1 --clean   # source unmodified
+  bench save --run 2026-12-20-example --dataset mping --caller relocate2 --version 2.0.1 --dirty   # adds -dirty to the version
+  bench save --run 2026-12-20-example --dataset mping --caller relocate2 --version 2.0.1 --tier dev   # dev/legacy: defaults to clean
   ```
 - **Tiers:**
   - `full`: leaderboard. Every sample has resource rows, or a recorded exception.
@@ -83,6 +115,9 @@ bench save --dataset mping --caller relocate3-bwa-bwa
   `config/checkpoint-213a0df.source.json` and checked by `verify_source.py` before each task. Replay and frozen runs (caller config has `replay_manifest`, adapter
   `callers/frozen`, or the recorded `mode` is not `run`) re-use earlier results, so they can
   only be saved with `--tier dev`.
+- **Run:** `--run <id>` is required. The manifest gets a top-level `run_id`; after the bundle
+  is in place, its id and the `--config` path are added to the run's `run.toml`. `--dry-run`
+  links nothing.
 - `--notes "..."` is stored in the manifest.
 - `--caller-git-rev REV` records the caller's git revision when nothing recorded it. It must
   agree with a recorded one.
@@ -119,6 +154,11 @@ bench import-legacy --mapping config/legacy_import.toml --source-root ../relocat
 bench import-legacy --mapping config/legacy_import.toml --source-root ../relocate-benchmark
 ```
 
+The mapping names its run record at the top (`run = "<id>"`, required). The record must
+exist with "Why this run" filled in. New bundles get that `run_id` and are listed in its
+`run.toml`; bundles that already exist are skipped, and if the run does not list them yet the
+import prints the `bench run link` command to run.
+
 The mapping is the explicit, reviewed statement for each run (see the header of
 `config/legacy_import.toml`). Existing bundles are skipped, so reruns are safe. `--dry-run`
 validates against a temporary copy of `results/datasets` and writes nothing. Full-tier entries
@@ -131,7 +171,7 @@ exists only in the main checkout. Point the source at the main checkout and writ
 in the worktree. The source is only read:
 
 ```bash
-bench save --source-root ../relocate-benchmark --dataset mping --caller relocate2 ...
+bench save --run 2026-12-20-example --source-root ../relocate-benchmark --dataset mping --caller relocate2 ...
 ```
 
 A relative `--source-root` is resolved from the repository root, because the pixi task
@@ -179,5 +219,8 @@ All refusals print `ERROR: ...` and exit 1. Nothing is written.
 | `run_date … conflicts with the recorded run date …` | The record states when it ran. Drop `--run-date`, or fix it. |
 | `stale exception: <s> has resources` | Remove `<s>` from `missing_resources`. |
 | `caller name X was saved with different parameters (…)` | Another bundle of this caller name used other parameters. Use a new caller name for this parameter set. |
+| `no run record <id> …` | Create it: `bench run new <id> --title "…"`. |
+| `run <id>: fill in "Why this run" …` | Write why the run exists in `run.md` and delete the TODO line. |
+| `<bundle> is already listed in run …` / `… has run_id …` | A bundle belongs to one run. Link it to that run only. |
 | `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
 | `STALE <bundle>` (rescore `--check`) | The scoring code changed. Run `bench rescore` and commit `scores/`. |

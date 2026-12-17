@@ -2,7 +2,12 @@
 """bench: manage benchmark result bundles. Run from the repository root.
 
   bench dataset-add   register a dataset's truth + scoring parameters
-  bench save          save a finished run as an immutable bundle
+  bench run new       create a run record (results/runs/<id>/run.md + run.toml)
+  bench run add-job   list a SLURM job id in a run record
+  bench run link      list existing bundles in a run record
+  bench run show      print a run record and its bundles
+  bench save          save a finished run as an immutable bundle (--run <id>)
+  bench check         check that every bundle is listed in exactly one run record
   bench rescore       recompute scores for every bundle (--check: report only)
   bench import-legacy import existing runs from an explicit mapping file
 """
@@ -20,6 +25,7 @@ from bench.datasets import register_dataset
 from bench.io import BenchError
 from bench.manifest import TIERS
 from bench.rescore import rescore
+from bench import runs
 from lib.config import load_config
 
 REPO_ROOT = Path(".")
@@ -54,7 +60,7 @@ def cmd_dataset_add(a) -> int:
 
 
 def cmd_save(a) -> int:
-    _log(f"save dataset={a.dataset} caller={a.caller} version={a.version} tier={a.tier} "
+    _log(f"save run={a.run} dataset={a.dataset} caller={a.caller} version={a.version} tier={a.tier} "
          f"dirty={a.dirty} caller_git_rev={a.caller_git_rev} run_date={a.run_date} "
          f"config={a.config} source_root={a.source_root}")
     bid = save_bundle(cfg=load_config(a.config), dataset=a.dataset, caller=a.caller,
@@ -63,8 +69,44 @@ def cmd_save(a) -> int:
                       dirty=a.dirty, caller_git_rev=a.caller_git_rev, notes=a.notes,
                       provenance={"source_config": a.config}, run_date=a.run_date,
                       benchmark_git_rev=_git_rev(), benchmark_dirty=_git_dirty(),
-                      created=_now(), dry_run=a.dry_run)
-    _log(("would save " if a.dry_run else "saved ") + bid)
+                      created=_now(), dry_run=a.dry_run,
+                      run_id=a.run, config_path=a.config)
+    _log(("would save " if a.dry_run else "saved ") + bid
+         + ("" if a.dry_run else f" (listed in run {a.run})"))
+    return 0
+
+
+def cmd_run_new(a) -> int:
+    path = runs.new_run(a.results_root, a.run_id, title=a.title, created=_now())
+    _log(f"created run record {path}; fill in \"Why this run\" in {path / 'run.md'} "
+         "before saving results into it")
+    return 0
+
+
+def cmd_run_add_job(a) -> int:
+    added = runs.add_job(a.results_root, a.run_id, a.job_id, note=a.note)
+    _log(f"run {a.run_id}: job {a.job_id} " + ("added" if added else "already listed"))
+    return 0
+
+
+def cmd_run_link(a) -> int:
+    for line in runs.link_bundles(a.results_root, a.run_id, a.bundle_ids):
+        print(line)
+    return 0
+
+
+def cmd_run_show(a) -> int:
+    print("\n".join(runs.show_run(a.results_root, a.run_id)))
+    return 0
+
+
+def cmd_check(a) -> int:
+    errors = runs.check_runs(a.results_root)
+    for error in errors:
+        print(f"ERROR: {error}", file=sys.stderr)
+    if errors:
+        return 1
+    _log("run records and bundles are consistent")
     return 0
 
 
@@ -109,8 +151,34 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dataset", required=True)
     sp.set_defaults(func=cmd_dataset_add)
 
+    sp = sub.add_parser("run", help="run records (results/runs/<id>/)")
+    run_sub = sp.add_subparsers(dest="run_command", required=True)
+    rp = run_sub.add_parser("new", help="create a run record")
+    rp.add_argument("run_id", help="YYYY-MM-DD-slug")
+    rp.add_argument("--title", required=True)
+    rp.set_defaults(func=cmd_run_new)
+    rp = run_sub.add_parser("add-job", help="list a SLURM job id in a run record")
+    rp.add_argument("run_id")
+    rp.add_argument("job_id")
+    rp.add_argument("--note", default="")
+    rp.set_defaults(func=cmd_run_add_job)
+    rp = run_sub.add_parser("link", help="list existing bundles in a run record "
+                                         "(the bundles are not modified)")
+    rp.add_argument("run_id")
+    rp.add_argument("bundle_ids", nargs="+", metavar="bundle-id",
+                    help="<dataset>/<caller>/<version>")
+    rp.set_defaults(func=cmd_run_link)
+    rp = run_sub.add_parser("show", help="print a run record and its bundles")
+    rp.add_argument("run_id")
+    rp.set_defaults(func=cmd_run_show)
+
+    sp = sub.add_parser("check", help="check run records against bundles")
+    sp.set_defaults(func=cmd_check)
+
     sp = sub.add_parser("save", help="save a finished run as a bundle")
     source_args(sp)
+    sp.add_argument("--run", required=True,
+                    help="run record id (bench run new); its 'Why this run' must be filled in")
     sp.add_argument("--dataset", required=True)
     sp.add_argument("--caller", required=True)
     sp.add_argument("--version", help="required when the run recorded no caller version")

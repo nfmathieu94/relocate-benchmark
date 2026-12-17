@@ -12,8 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source  # noqa: E402
 
 from bench import cli  # noqa: E402
+from bench import runs  # noqa: E402
 from bench.io import BenchError  # noqa: E402
 from bench.legacy import import_legacy  # noqa: E402
+
+
+RUN = "2026-10-07-legacy-test"
 
 
 class LegacyTest(unittest.TestCase):
@@ -25,10 +29,21 @@ class LegacyTest(unittest.TestCase):
         self.results = self.repo / "results"
         self.mapping = self.repo / "map.toml"
         self.mapping.write_text(self.mapping_text(self.cfg.relative_to(self.repo)))
+        runs.new_run(self.results, RUN, title="Legacy test", created="t")
+        self.fill_purpose()
+
+    def fill_purpose(self, run_id=RUN):
+        md = self.results / "runs" / run_id / "run.md"
+        md.write_text(md.read_text().replace(runs.PURPOSE_TODO, "Import old runs."))
+
+    def run_toml(self):
+        import tomllib
+        return tomllib.loads((self.results / "runs" / RUN / "run.toml").read_text())
 
     @staticmethod
     def mapping_text(config_path) -> str:
-        return f'''
+        return f'''run = "{RUN}"
+
 [[bundle]]
 config = "{config_path}"
 datasets = ["toy"]
@@ -59,12 +74,12 @@ notes = "imported"
     def assert_refused(self, pattern: str) -> None:
         with self.assertRaisesRegex(BenchError, pattern):
             self.run_import()
-        self.assertFalse(self.results.exists())
+        self.assertFalse((self.results / "bundles").exists())
 
     def test_dry_run_writes_nothing(self):
         lines = self.run_import(dry_run=True)
         self.assertIn("would save toy/toycaller/1.0", lines)
-        self.assertFalse(self.results.exists())
+        self.assertFalse((self.results / "bundles").exists())
 
     def test_import_then_rerun_skips(self):
         lines = self.run_import()
@@ -84,8 +99,8 @@ notes = "imported"
         self.assertIs(m["dirty"], True)
 
     def test_missing_keys_refuse(self):
-        self.mapping.write_text('[[bundle]]\nconfig = "x"\n')
-        with self.assertRaisesRegex(BenchError, "missing"):
+        self.mapping.write_text(f'run = "{RUN}"\n[[bundle]]\nconfig = "x"\n')
+        with self.assertRaisesRegex(BenchError, "mapping entry missing version, tier"):
             self.run_import()
 
     def test_empty_mapping_refuses(self):
@@ -117,7 +132,7 @@ notes = "imported"
         self.with_exceptions('\n[bundle.missing_resources.toyy]\ncov5x_rep1 = "r"\n')
         with self.assertRaisesRegex(BenchError, "missing_resources.*toyy"):
             self.run_import()
-        self.assertFalse(self.results.exists())
+        self.assertFalse((self.results / "bundles").exists())
 
     def test_missing_resources_bad_shapes_refuse(self):
         base = self.mapping.read_text()
@@ -136,7 +151,7 @@ notes = "imported"
                     self.mapping.write_text(base + table)
                 with self.assertRaisesRegex(BenchError, "missing_resources"):
                     self.run_import()
-                self.assertFalse(self.results.exists())
+                self.assertFalse((self.results / "bundles").exists())
 
     # strict mapping validation (pre-pass: nothing is written on refusal)
     def test_dirty_must_be_bool(self):
@@ -184,7 +199,7 @@ notes = "imported"
                            "--dry-run"])
         self.assertEqual(rc, 0, out.getvalue())
         self.assertIn("would save toy/toycaller/1.0", out.getvalue())
-        self.assertFalse(self.results.exists())
+        self.assertFalse((self.results / "bundles").exists())
 
     def test_run_date_key(self):
         for value in ('"2026-10-07"', "2026-10-07"):  # string or TOML date
@@ -195,7 +210,7 @@ notes = "imported"
                                .read_text())
                 self.assertEqual(m["run_date"], "2026-10-07")
                 import shutil
-                shutil.rmtree(self.results)
+                shutil.rmtree(self.results / "bundles")
                 self.mapping.write_text(self.mapping_text(self.cfg.relative_to(self.repo)))
 
     def test_bad_run_date_refuses(self):
@@ -220,6 +235,53 @@ notes = "imported"
         self.edit_mapping('version = "1.0"', 'version = "2.0"')
         with self.assertRaisesRegex(BenchError, "different parameters"):
             self.run_import(dry_run=True)
+
+    # Task 6: run records
+    def test_import_links_new_bundles_to_the_run(self):
+        self.run_import()
+        m = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json").read_text())
+        self.assertEqual(m["run_id"], RUN)
+        self.assertEqual(self.run_toml()["bundles"], ["toy/toycaller/1.0"])
+        self.assertEqual(self.run_toml()["configs"], [str(self.cfg.relative_to(self.repo))])
+        before = self.run_toml()
+        self.assertIn("skip (exists) toy/toycaller/1.0", self.run_import())
+        self.assertEqual(self.run_toml(), before)
+
+    def test_dry_run_does_not_link(self):
+        self.assertIn("would save toy/toycaller/1.0", self.run_import(dry_run=True))
+        self.assertEqual(self.run_toml()["bundles"], [])
+
+    def test_mapping_requires_run(self):
+        self.edit_mapping(f'run = "{RUN}"\n', "")
+        self.assert_refused("run")
+
+    def test_mapping_run_must_be_a_valid_id(self):
+        self.edit_mapping(f'run = "{RUN}"', 'run = "legacy"')
+        self.assert_refused("run id")
+
+    def test_run_record_must_exist(self):
+        self.edit_mapping(f'run = "{RUN}"', 'run = "2026-10-08-absent"')
+        self.assert_refused("no run record 2026-10-08-absent")
+        with self.assertRaisesRegex(BenchError, "no run record"):
+            self.run_import(dry_run=True)
+
+    def test_run_purpose_must_be_filled(self):
+        other = "2026-10-08-unfilled"
+        runs.new_run(self.results, other, title="t", created="t")
+        self.edit_mapping(f'run = "{RUN}"', f'run = "{other}"')
+        self.assert_refused("Why this run")
+        with self.assertRaisesRegex(BenchError, "Why this run"):
+            self.run_import(dry_run=True)
+
+    def test_existing_unlisted_bundle_hints_run_link(self):
+        self.run_import()
+        data = self.run_toml()
+        data["bundles"] = []
+        runs.write_run_toml(self.results, RUN, data)
+        lines = self.run_import()
+        self.assertIn("skip (exists) toy/toycaller/1.0", lines)
+        self.assertIn(f"  not listed in run {RUN}: bench run link {RUN} toy/toycaller/1.0",
+                      lines)
 
 
 if __name__ == "__main__":

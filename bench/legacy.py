@@ -1,7 +1,10 @@
 # bench/legacy.py
 """One-time import of existing runs into result bundles, from an explicit mapping.
 
-Mapping (TOML), one or more entries:
+Mapping (TOML): the run record the bundles belong to (required; create it first with
+`bench run new <id>` and fill in "Why this run"), then one or more entries:
+    run = "2026-10-07-checkpoint-213a0df"
+
     [[bundle]]
     config        = "config/benchmark.checkpoint-213a0df.toml"   # repo-relative
     datasets      = ["mping", "ricetelib"]     # or dataset = "..."
@@ -31,6 +34,7 @@ from bench.bundle import caller_params, check_params, save_bundle
 from bench.datasets import register_dataset
 from bench.io import BenchError
 from bench.manifest import bundle_id, check_run_date
+from bench.runs import check_run_id, load_run, require_ready
 from lib.config import load_config
 
 REQUIRED = ("config", "version", "tier")
@@ -100,29 +104,37 @@ def import_legacy(mapping_path, *, results_root, source_root, repo_root,
                   benchmark_dirty: bool | None = None) -> list[str]:
     """Save one bundle per (dataset, caller) in the mapping; return log lines."""
     with open(mapping_path, "rb") as fh:
-        entries = tomllib.load(fh).get("bundle", [])
+        mapping = tomllib.load(fh)
+    entries = mapping.get("bundle", [])
     if not entries:
         raise BenchError(f"no [[bundle]] entries in {mapping_path}")
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise BenchError(f"{mapping_path}: 'bundle' must be an array of tables ([[bundle]])")
+    if "run" not in mapping:
+        raise BenchError(f"{mapping_path}: missing top-level run = \"<run id>\" "
+                         "(create the run record first: bench run new <id>)")
+    run_id = check_run_id(mapping["run"])
     for e in entries:
         missing = [k for k in REQUIRED if k not in e]
         if missing:
             raise BenchError(f"mapping entry missing {', '.join(missing)}: {e}")
         _check_entry(e)
     real_root = Path(results_root)
+    require_ready(real_root, run_id)
     work_root = Path(tempfile.mkdtemp(prefix="bench-dry-run-")) if dry_run else real_root
     try:
-        if dry_run and (real_root / "datasets").is_dir():
-            shutil.copytree(real_root / "datasets", work_root / "datasets")
-        return _run(entries, real_root, work_root, source_root, repo_root,
+        if dry_run:
+            for sub in ("datasets", f"runs/{run_id}"):
+                if (real_root / sub).is_dir():
+                    shutil.copytree(real_root / sub, work_root / sub)
+        return _run(entries, run_id, real_root, work_root, source_root, repo_root,
                     benchmark_git_rev, benchmark_dirty, created, dry_run)
     finally:
         if dry_run:
             shutil.rmtree(work_root, ignore_errors=True)
 
 
-def _run(entries, real_root, work_root, source_root, repo_root,
+def _run(entries, run_id, real_root, work_root, source_root, repo_root,
          benchmark_git_rev, benchmark_dirty, created, dry_run) -> list[str]:
     lines, registered = [], set()
     for e in entries:
@@ -137,6 +149,8 @@ def _run(entries, real_root, work_root, source_root, repo_root,
             bid = bundle_id(dataset, caller, version)
             if (real_root / "bundles" / bid).exists():
                 lines.append(f"skip (exists) {bid}")
+                if bid not in load_run(real_root, run_id)["bundles"]:
+                    lines.append(f"  not listed in run {run_id}: bench run link {run_id} {bid}")
                 continue
             if dry_run:  # the dry run saves into a scratch root without the real bundles
                 check_params(real_root, caller, caller_params(cfg["callers"].get(caller, {})))
@@ -150,6 +164,6 @@ def _run(entries, real_root, work_root, source_root, repo_root,
                         missing_resources=e.get("missing_resources", {}).get(dataset),
                         benchmark_git_rev=benchmark_git_rev, created=created,
                         run_date=_run_date(e), benchmark_dirty=benchmark_dirty,
-                        dry_run=dry_run)
+                        run_id=run_id, config_path=e["config"], dry_run=dry_run)
             lines.append(("would save " if dry_run else "saved ") + bid)
     return lines
