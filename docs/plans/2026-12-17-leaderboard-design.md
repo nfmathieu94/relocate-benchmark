@@ -145,6 +145,36 @@ Build: `bench/site.py` scores/joins bundles → small JSON per page →
 templates in `site/`; plot modules in `site/src/plots/*.js`; libraries
 vendored pinned in `site/vendor/`. `--single-file` inlines JS, CSS, JSON.
 
+## 3b. Comparisons: named, living dashboards (added 2026-12-17)
+
+The maintainer wants several separate dashboards, each revisited and updated
+over time, each spanning several benchmark datasets (not only the current
+simulation):
+
+| Comparison | Contents |
+|---|---|
+| `rt3-aligners` | RelocaTE3 aligner variants / aligner parameters vs RelocaTE2 |
+| `rt3-rust` | RelocaTE3 after Rust conversion vs pre-Rust RelocaTE3 (runtime, memory, accuracy parity) |
+| `short-read` | best RelocaTE3 (optimal settings + Rust) vs RelocaTE2 and other leading short-read TE/SV callers |
+| `long-read` | RelocaTE3 long-read module vs direct long-read TE callers and assembly-based TE callers |
+
+Model: a **comparison** is `results/comparisons/<name>.toml` = title,
+description, list of datasets, list of bundle ids (any caller/version), and
+optional display groups (e.g. "read-based" vs "assembly-based"). It is
+edited over time (git keeps its history) and is served at `/c/<name>/`.
+This generalizes "preview": a preview is just a comparison not yet linked
+from the homepage. A **release** snapshots one comparison at a date
+(`results/releases/<name>/<YYYY.MM>.toml`), so `short-read` and `long-read`
+each get their own versioned public leaderboard, while `rt3-aligners` and
+`rt3-rust` can stay dev comparisons or be published as case studies.
+
+Implications: bundles are unchanged (phase 1 unaffected); same caller key
+with different versions (pre-Rust vs Rust) is a first-class comparison
+axis; new benchmark datasets (third-party truth sets, real data) register
+through `bench dataset-add` like the simulated ones; assembly-based callers
+are ordinary adapters. Phase 2 implements comparisons in place of the
+separate preview mechanism.
+
 ## 4. CI (GitHub Actions)
 
 - `ci.yml` (PR + push main): unit tests + ruff in pinned pixi env
