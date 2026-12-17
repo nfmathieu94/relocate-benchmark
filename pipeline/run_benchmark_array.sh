@@ -168,6 +168,14 @@ ADAPTER="$("$PY" pipeline/config_env.py --config "$CONFIG" adapter "$CALLER")"
 export ADAPTER_DIR="$ADAPTER"
 
 TIME_FILE="$RES_DIR/${SAMPLE}.time-v.txt"
+mkdir -p "$RES_DIR"
+echo "[$(date)] recording caller version"
+"$PY" pipeline/write_caller_version.py \
+  --config "$CONFIG" \
+  --caller "$CALLER" \
+  --repo "${RT3_REPO:-}" \
+  --adapter-dir "$ADAPTER" \
+  --out "$RES_DIR/${SAMPLE}.caller_version.json"
 echo "[$(date)] running caller adapter: $ADAPTER/run.sh"
 /usr/bin/time -v -o "$TIME_FILE" bash "$ADAPTER/run.sh"
 

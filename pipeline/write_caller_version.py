@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# pipeline/write_caller_version.py
+"""Record which caller version an array task is about to run.
+
+Version: '<tag>+<shortrev>' if the caller repo HEAD is tagged, else '<shortrev>',
+with '-dirty' when tracked files are modified; without a repo, the caller's
+config `version` key; otherwise null (bench save then requires --version).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.config import load_config  # noqa: E402
+
+LOCK_FILES = ("pixi.lock", "images.txt", "pinned-modules.txt")
+
+
+def _git(repo, *args):
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
+    block = cfg["callers"][caller]
+    out = {"caller": caller, "version": None, "caller_git_rev": None,
+           "dirty": False, "lock_sha256": {}}
+    for name in LOCK_FILES:
+        path = Path(adapter_dir) / name
+        if path.is_file():
+            out["lock_sha256"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if repo:
+        rev = _git(repo, "rev-parse", "HEAD")
+        if rev is None:
+            raise SystemExit(f"ERROR: caller repo is not a git checkout: {repo}")
+        out["caller_git_rev"] = rev
+        out["dirty"] = bool(_git(repo, "status", "--porcelain", "--untracked-files=no"))
+        tag = _git(repo, "describe", "--tags", "--exact-match", "HEAD")
+        version = f"{tag}+{rev[:7]}" if tag else rev[:7]
+        out["version"] = version + ("-dirty" if out["dirty"] else "")
+    elif block.get("version"):
+        out["version"] = str(block["version"])
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--caller", required=True)
+    ap.add_argument("--repo", default="", help="caller git checkout (RT3_REPO); empty if none")
+    ap.add_argument("--adapter-dir", required=True)
+    ap.add_argument("--out", required=True, type=Path)
+    a = ap.parse_args(argv)
+    record = describe(load_config(a.config), a.caller, a.repo, a.adapter_dir)
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = a.out.with_suffix(a.out.suffix + ".tmp")
+    tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    os.replace(tmp, a.out)
+    print(f"  caller version: {record['version']} (dirty={record['dirty']})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
