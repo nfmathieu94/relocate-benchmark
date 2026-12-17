@@ -1,0 +1,35 @@
+id = "2026-10-07-checkpoint-213a0df"
+title = "RelocaTE3 checkpoint 213a0df vs RelocaTE2 2.0.1: full simulated benchmark"
+created = "2026-12-17T22:29:07+00:00"
+configs = [
+  "config/benchmark.checkpoint-213a0df.toml",
+]
+slurm_jobs = [
+  {id = "29610466", note = "original array 0-431: 72 RelocaTE2 tasks ok, 360 RelocaTE3 tasks failed (adapter settings export bug)"},
+  {id = "29610467", note = "original aggregation (afterok never satisfied; cancelled)"},
+  {id = "29932898", note = "RelocaTE3 recovery array, 360 tasks"},
+  {id = "29932899", note = "aggregation after RelocaTE3 recovery (completed 2026-10-16)"},
+  {id = "30041652", note = "RelocaTE2 recovery array, 6 samples"},
+  {id = "30041653", note = "RelocaTE2 recovery finalizer + aggregation (completed 2026-10-17)"},
+]
+bundles = [
+  "mping/relocate2/2.0.1",
+  "mping/relocate3-blat-bwa/213a0df",
+  "mping/relocate3-blat-bwaaln/213a0df",
+  "mping/relocate3-bowtie2-bwa/213a0df",
+  "mping/relocate3-bwa-bwa/213a0df",
+  "mping/relocate3-minimap2-minimap2/213a0df",
+  "ricetelib_divergence/relocate2/2.0.1",
+  "ricetelib_divergence/relocate3-blat-bwa/213a0df",
+  "ricetelib_divergence/relocate3-blat-bwaaln/213a0df",
+  "ricetelib_divergence/relocate3-bowtie2-bwa/213a0df",
+  "ricetelib_divergence/relocate3-bwa-bwa/213a0df",
+  "ricetelib_divergence/relocate3-minimap2-minimap2/213a0df",
+  "ricetelib/relocate2/2.0.1",
+  "ricetelib/relocate3-blat-bwa/213a0df",
+  "ricetelib/relocate3-blat-bwaaln/213a0df",
+  "ricetelib/relocate3-bowtie2-bwa/213a0df",
+  "ricetelib/relocate3-bwa-bwa/213a0df",
+  "ricetelib/relocate3-minimap2-minimap2/213a0df",
+]
+prunes = []

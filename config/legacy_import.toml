@@ -11,6 +11,11 @@
 # Full-tier entries must state dirty explicitly (no caller_version.json was
 # recorded for these runs).
 
+# Run record the bundles belong to (results/runs/<id>/; created with `bench run new`).
+# The 18 bundles were imported before run records existed and are linked with
+# `bench run link`; the import skips them.
+run = "2026-10-07-checkpoint-213a0df"
+
 [[bundle]]
 config        = "config/benchmark.checkpoint-213a0df.toml"
 datasets      = ["mping", "ricetelib", "ricetelib_divergence"]
