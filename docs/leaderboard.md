@@ -168,22 +168,31 @@ bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa
 be re-normalized without rerunning the caller.
 
 - **Keep list:** `callers/<adapter>/keep.txt`, one glob per line relative to the sample run
-  dir (`runs/.../<dataset>/<caller>/<sample>/`), `#` comments. A line starting with `?`
-  (`?relocate2.driver.log`) is optional. The adapter dir is the caller
-  config's `adapter` (default `callers/<caller>`), read from this repository, **not** from
-  `--source-root`.
+  dir (`runs/.../<dataset>/<caller>/<sample>/`). The adapter dir is the caller config's
+  `adapter` (default `callers/<caller>`), read from this repository, **not** from
+  `--source-root`. A missing keep list is refused at `--tier full` (warning at other tiers).
+- **Glob syntax** (Python `pathlib` glob, matched per sample):
+  - A line starting with `#` is a comment. After whitespace, ` # …` is an inline comment.
+    A `#` with no whitespace before it is part of the glob.
+  - A leading `?` marks the glob optional (`?relocate2.driver.log`).
+  - `*` matches any characters within one path component, including a leading dot (it
+    matches dotfiles). `?` inside a glob matches one character. `[abc]` is a character
+    class, so a literal `[` must be written `[[]`.
+  - Refused: absolute globs, `..`, a line naming the run dir itself (`.` or `./`), and
+    recursive `**`.
 
   | adapter | keeps |
   |---|---|
   | `relocate2` | `raw/repeat/results/ALL.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `?relocate2.driver.log` (optional) |
-  | `relocate3`, `relocate3-checkpoint-213a0df`, `relocate3-replay` | `raw/results/*.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `raw/results/*.all_nonref_supporting.txt` |
-  | `relocate3-longread` | `raw/results/ALL.*.all_nonref_insert.characTErized.*`, `provenance.txt` |
-  | `frozen` | none (no keep list: it copies calls only) |
+  | `relocate3`, `relocate3-checkpoint-213a0df` | `raw/results/*.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `raw/results/*.all_nonref_supporting.txt` |
+| `relocate3-replay` | as `relocate3`, plus `replay_source.txt` (read by `callers/relocate3/run.sh` when the sample is rerun) |
+  | `relocate3-longread` | `raw/results/ALL.*.all_nonref_insert.characTErized.*`, `provenance.txt`; optional `?raw/results/timing.tsv`, `?raw/results/ALL.*.ref_absence.txt` |
+  | `frozen` | `frozen_source.tsv` (the source calls path; the adapter copies calls only) |
 
 - **Stored as** `native/<sample>/<path>.gz` (deterministic gzip). The sha256 of each file's
   uncompressed content is in `provenance.native_sha256` = `{sample: {path: sha256}}`. That
-  key is absent when the adapter has no keep list (save warns), and `{sample: {}}` for a
-  keep list with no globs.
+  key is absent when the adapter has no keep list (only possible below `full`), and
+  `{sample: {}}` for a keep list with no globs.
 - **Only regular files:** symlinks are skipped and symlinked directories are never followed.
   A glob that is absolute or contains `..` is refused. Each file is capped at 50 MB (refused
   above that: fix the keep list).

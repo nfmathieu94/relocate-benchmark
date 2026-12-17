@@ -1,0 +1,5 @@
+# Keep list for `bench save`: globs relative to the sample run dir (OUTDIR); files are
+# stored in the bundle as native/<sample>/<path>.gz before `bench prune` deletes the run
+# dir. Only small final outputs (per-file cap 50 MB). See docs/leaderboard.md.
+# run.sh copies calls only; it records the source calls path here.
+frozen_source.tsv

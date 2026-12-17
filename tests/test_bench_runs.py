@@ -496,6 +496,11 @@ class RunCliTest(unittest.TestCase):
         self.src = Path(self.tmp.name) / "src"
         self.cfg = str(make_source(self.src))
         self.results = str(Path(self.tmp.name) / "results")
+        # keep lists are read from REPO_ROOT; the fixture source has callers/toycaller/keep.txt
+        from bench import cli
+        patcher = mock.patch.object(cli, "REPO_ROOT", self.src)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.tmp.cleanup()

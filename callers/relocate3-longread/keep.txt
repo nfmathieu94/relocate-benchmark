@@ -5,3 +5,6 @@
 raw/results/ALL.*.all_nonref_insert.characTErized.*
 # Run provenance written by run.sh (RelocaTE3 commit, version, command).
 provenance.txt
+# Optional ("?"): runs made before run.sh wrote them do not have them.
+?raw/results/timing.tsv
+?raw/results/ALL.*.ref_absence.txt

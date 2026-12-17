@@ -28,6 +28,10 @@ class CliTest(unittest.TestCase):
         runs.new_run(self.results, RUN, title="CLI test", created="t")
         md = Path(self.results) / "runs" / RUN / "run.md"
         md.write_text(md.read_text().replace(runs.PURPOSE_TODO, "Exercise the CLI."))
+        # keep lists are read from REPO_ROOT; the fixture source has callers/toycaller/keep.txt
+        patcher = mock.patch.object(cli, "REPO_ROOT", self.src)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.tmp.cleanup()

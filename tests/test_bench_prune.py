@@ -240,7 +240,7 @@ class PruneTest(unittest.TestCase):
 
     def test_calls_only_bundle_needs_allow_calls_only(self):
         (self.repo / "callers/toycaller/keep.txt").unlink()  # bundle without native_sha256
-        self.save()
+        self.save(tier="dev")
         self.setup_lines()
         self.prune()
         for s in SAMPLES:

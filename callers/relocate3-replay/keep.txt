@@ -8,3 +8,6 @@ raw/results/*.all_nonref_insert.characTErized.gff
 raw/results/*.all_nonref_insert.txt
 raw/results/*.all_nonref_supporting.txt
 # No driver log: run.sh writes no log into the run dir (its output is in the SLURM log).
+# Replay source tree recorded by callers/relocate3/run.sh; a rerun of the sample reads it
+# (and refuses a different tree).
+replay_source.txt

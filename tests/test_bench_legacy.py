@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -204,7 +205,7 @@ notes = "imported"
         # cli resolves config paths against REPO_ROOT ("."); an absolute path survives that.
         self.mapping.write_text(self.mapping_text(self.cfg.resolve()))
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out), mock.patch.object(cli, "REPO_ROOT", self.repo):
             rc = cli.main(["--results-root", str(self.results), "import-legacy",
                            "--mapping", str(self.mapping), "--source-root", str(self.src),
                            "--dry-run"])

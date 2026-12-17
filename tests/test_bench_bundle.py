@@ -532,6 +532,8 @@ class SaveTest(unittest.TestCase):
             self.save(cfg=self.with_caller(size=300, mismatch=2), version="2.0")
 
     def test_non_parameter_key_differences_are_fine(self):
+        (self.src / "callers/other").mkdir(parents=True)
+        (self.src / "callers/other/keep.txt").write_text("# none\n")
         self.save(cfg=self.with_caller(size=250, repo="/a", label="A"), version="1.0")
         self.assertEqual(self.save(cfg=self.with_caller(size=250, repo="/b", label="B",
                                                         adapter="callers/other"),
@@ -797,9 +799,45 @@ class NativeKeepTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "escape"):
             self.save(tier="dev")
 
+    def keep_globs(self, text):
+        path = self.repo / "parse.keep.txt"
+        path.write_text(text)
+        return bench.bundle.read_keep_list(path)
+
+    def test_bare_dot_line_refused(self):
+        for line in (".", "./", "?.", "? ./"):
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(BenchError, "sample run dir"):
+                    self.keep_globs(f"driver.log\n{line}\n")
+
+    def test_inline_comments_stripped(self):
+        self.assertEqual(self.keep_globs("driver.log  # the driver log\n"
+                                         "?x.txt\t# optional\n# whole line\n"),
+                         [("driver.log", False), ("x.txt", True)])
+
+    def test_hash_without_preceding_space_is_part_of_glob(self):
+        self.assertEqual(self.keep_globs("a#b.txt\n"), [("a#b.txt", False)])
+
+    def test_recursive_glob_refused(self):
+        for line in ("**/x.txt", "raw/**", "?raw/**/y"):
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(BenchError, r"\*\*"):
+                    self.keep_globs(line + "\n")
+
+    def test_dot_line_refused_at_save_not_index_error(self):
+        self.write_keep(self.KEEP + ".\n")
+        with self.assertRaisesRegex(BenchError, "keep glob"):
+            self.save(tier="dev")
+
+    def test_missing_keep_list_refused_at_full_tier(self):
+        (self.repo / "callers/toycaller/keep.txt").unlink()
+        with self.assertRaisesRegex(BenchError, "keep.txt"):
+            self.save()
+        self.assertFalse((self.results / "bundles").exists())
+
     def test_missing_keep_list_warns_and_keeps_nothing(self):
         (self.repo / "callers/toycaller/keep.txt").unlink()
-        bid, warnings = self.save_warnings()
+        bid, warnings = self.save_warnings(tier="dev")
         self.assertEqual(len(warnings), 1)
         self.assertIn("keep.txt", warnings[0])
         self.assertFalse((self.bdir(bid) / "native").exists())
@@ -809,7 +847,7 @@ class NativeKeepTest(unittest.TestCase):
         (self.repo / "callers/toycaller/keep.txt").unlink()
         (self.src / "callers/toycaller").mkdir(parents=True)
         (self.src / "callers/toycaller/keep.txt").write_text(self.KEEP)
-        bid, warnings = self.save_warnings()
+        bid, warnings = self.save_warnings(tier="dev")
         self.assertTrue(any("keep.txt" in w for w in warnings))
         self.assertFalse((self.bdir(bid) / "native").exists())
 
@@ -884,6 +922,21 @@ class RepoKeepListsTest(unittest.TestCase):
                 globs = bench.bundle.read_keep_list(ROOT / "callers" / adapter / "keep.txt")
                 self.assertTrue(any(("characTErized.txt" in g or g.endswith("characTErized.*"))
                                     and not optional for g, optional in globs), globs)
+
+    def keep(self, adapter):
+        return dict(bench.bundle.read_keep_list(ROOT / "callers" / adapter / "keep.txt"))
+
+    def test_replay_keeps_replay_source(self):
+        self.assertIs(self.keep("relocate3-replay")["replay_source.txt"], False)
+
+    def test_frozen_keeps_frozen_source(self):
+        self.assertEqual(self.keep("frozen"), {"frozen_source.tsv": False})
+
+    def test_longread_optional_timing_and_ref_absence(self):
+        globs = self.keep("relocate3-longread")
+        self.assertIs(globs["raw/results/timing.tsv"], True)
+        self.assertIs(globs["raw/results/ALL.*.ref_absence.txt"], True)
+        self.assertIs(globs["raw/results/ALL.*.all_nonref_insert.characTErized.*"], False)
 
     def test_relocate2_driver_log_optional_tables_required(self):
         globs = dict(bench.bundle.read_keep_list(ROOT / "callers/relocate2/keep.txt"))

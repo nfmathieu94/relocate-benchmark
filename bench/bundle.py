@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import stat
 import sys
 import tempfile
@@ -123,24 +124,32 @@ def check_params(results_root, caller: str, params: dict) -> None:
                              "use a new caller name per parameter set")
 
 
+_INLINE_COMMENT = re.compile(r"\s#.*$")
+
+
 def read_keep_list(path: Path) -> list[tuple[str, bool]]:
     """The adapter's keep globs (relative to a sample run dir) as (glob, optional) pairs.
 
-    Blank and # lines are skipped. A line starting with "?" is optional: matching nothing
-    only warns, at any tier. A glob that is absolute or contains '..' would escape the
-    sample run dir: refused.
+    Syntax (pathlib glob, one per line): blank lines and lines starting with # are skipped;
+    " #..." after whitespace is an inline comment; a leading "?" marks the glob optional
+    (matching nothing only warns, at any tier). Refused: absolute globs, '..', a glob
+    naming the sample dir itself ("." or "./"), and recursive "**".
     """
     globs = []
     for line in path.read_text().splitlines():
-        line = line.strip()
+        line = _INLINE_COMMENT.sub("", line).strip()
         if not line or line.startswith("#"):
             continue
         optional = line.startswith("?")
         if optional:
             line = line[1:].strip()
         parts = PurePosixPath(line).parts
-        if not line or PurePosixPath(line).is_absolute() or ".." in parts:
-            raise BenchError(f"{path}: keep glob {line!r} would escape the sample run dir")
+        if not parts or PurePosixPath(line).is_absolute() or ".." in parts:
+            raise BenchError(f"{path}: keep glob {line!r} would escape or name the sample "
+                             "run dir itself")
+        if "**" in line:
+            raise BenchError(f"{path}: keep glob {line!r} uses '**'; recursive globs are not "
+                             "allowed (name each directory level)")
         globs.append((line, optional))
     return globs
 
@@ -194,8 +203,10 @@ def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[
         if path.is_file() and not path.is_symlink():
             files[f"resources/time-v/{s}.txt.gz"] = gz_bytes(_capped_bytes(path))
     if not keep_path.is_file():
-        warnings.append(f"no keep list {keep_path}: no native caller outputs are kept "
-                        "in the bundle")
+        message = f"no keep list {keep_path}: no native caller outputs are kept in the bundle"
+        if tier == "full":
+            raise BenchError(message + " (full tier needs one; add it, or use --tier dev)")
+        warnings.append(message)
         return files, None
     keep = read_keep_list(keep_path)
     globs = [g for g, _ in keep]
