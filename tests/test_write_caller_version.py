@@ -1,5 +1,6 @@
 # tests/test_write_caller_version.py
 import contextlib
+import datetime
 import io
 import json
 import subprocess
@@ -137,8 +138,10 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.run_main(repo), 0)
         record = json.loads(self.out.read_text())
         self.assertEqual(set(record), {"caller", "version", "version_source", "caller_git_rev",
-                                       "dirty", "lock_sha256", "mode"})
+                                       "dirty", "lock_sha256", "mode", "recorded_at"})
         self.assertEqual(record["mode"], "run")
+        stamp = datetime.datetime.fromisoformat(record["recorded_at"])
+        self.assertEqual(stamp.utcoffset(), datetime.timedelta(0))  # UTC, tz-aware
         self.assertEqual(record["version_source"], "git")
         self.assertIs(record["dirty"], False)
         self.assertEqual(list(self.out.parent.iterdir()), [self.out])  # no leftover .tmp

@@ -196,6 +196,18 @@ class RescoreAllTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "^toy/toycaller/1.0: "):
             rescore(self.results, check=True)
 
+    def test_failure_on_a_later_bundle_rewrites_nothing(self):
+        # a second bundle (sorted after the first) whose calls fail their checksum
+        second = self.results / "bundles/toy/toycaller/2.0"
+        import shutil
+        shutil.copytree(self.results / "bundles/toy/toycaller/1.0", second)
+        edit_manifest(second, version="2.0", bundle_id="toy/toycaller/2.0")
+        (second / "calls/cov5x_rep1.tsv.gz").write_bytes(gz_bytes(b"chrom\n"))
+        (self.scores / "precision.tsv").write_text("stale\n")
+        with self.assertRaisesRegex(BenchError, "toy/toycaller/2.0"):
+            rescore(self.results)
+        self.assertEqual((self.scores / "precision.tsv").read_text(), "stale\n")
+
 
 if __name__ == "__main__":
     unittest.main()

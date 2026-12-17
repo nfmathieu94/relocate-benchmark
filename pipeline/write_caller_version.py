@@ -11,6 +11,7 @@ or 'run'; bench save refuses full tier for anything but 'run'.
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -86,6 +87,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args(argv)
     record = describe(load_config(a.config), a.caller, a.repo, a.adapter_dir)
+    # when this task recorded its version (UTC); bench save derives run_date from it
+    record["recorded_at"] = (datetime.datetime.now(datetime.timezone.utc)
+                             .replace(microsecond=0).isoformat())
     a.out.parent.mkdir(parents=True, exist_ok=True)
     tmp = a.out.with_suffix(a.out.suffix + ".tmp")
     tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")

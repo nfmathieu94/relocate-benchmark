@@ -2,6 +2,7 @@
 """Result-bundle manifest: identity, provenance and checksums (immutable)."""
 from __future__ import annotations
 
+import datetime
 import re
 
 from bench.io import BenchError
@@ -11,6 +12,9 @@ TIERS = ("full", "dev", "legacy")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+# Run record ids (results/runs/<id>/): YYYY-MM-DD-slug.
+RUN_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _FIELDS = {
     "schema_version": int, "bundle_id": str, "dataset": str, "caller": str,
     "version": str, "tier": str, "dirty": bool,
@@ -18,6 +22,17 @@ _FIELDS = {
     "samples": list, "truth_sha256": dict, "calls_sha256": dict,
     "created": str, "provenance": dict, "notes": str,
 }
+
+
+def check_run_date(value) -> str | None:
+    """Return an error message unless value is an ISO calendar date YYYY-MM-DD."""
+    if isinstance(value, str) and _DATE.fullmatch(value):
+        try:
+            datetime.date.fromisoformat(value)
+            return None
+        except ValueError:
+            pass
+    return f"run_date must be a YYYY-MM-DD date, not {value!r}"
 
 
 def bundle_id(dataset: str, caller: str, version: str) -> str:
@@ -49,6 +64,11 @@ def validate_manifest(m: dict) -> list[str]:
     else:
         if m["bundle_id"] != expected:
             errors.append(f"bundle_id {m['bundle_id']!r} != {expected!r}")
+    # optional fields (no schema bump): absent in older bundles
+    if "run_date" in m and check_run_date(m["run_date"]):
+        errors.append(check_run_date(m["run_date"]))
+    if "run_id" in m and not (isinstance(m["run_id"], str) and RUN_ID.fullmatch(m["run_id"])):
+        errors.append(f"run_id must match {RUN_ID.pattern}, not {m['run_id']!r}")
     if m["dirty"] != m["version"].endswith("-dirty"):
         errors.append("version must end with '-dirty' exactly when dirty is true")
     samples = m["samples"]

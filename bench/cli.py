@@ -35,6 +35,13 @@ def _git_rev(repo_root=REPO_ROOT) -> str:
     return r.stdout.strip() if r.returncode == 0 else "unknown"
 
 
+def _git_dirty(repo_root=REPO_ROOT) -> bool | None:
+    """True if tracked files of the benchmark repo are modified; None if git fails."""
+    r = subprocess.run(["git", "-C", str(repo_root), "status", "--porcelain",
+                        "--untracked-files=no"], capture_output=True, text=True)
+    return bool(r.stdout.strip()) if r.returncode == 0 else None
+
+
 def _log(msg: str) -> None:
     print(f"[{_now()}] {msg}")
 
@@ -48,14 +55,15 @@ def cmd_dataset_add(a) -> int:
 
 def cmd_save(a) -> int:
     _log(f"save dataset={a.dataset} caller={a.caller} version={a.version} tier={a.tier} "
-         f"dirty={a.dirty} "
+         f"dirty={a.dirty} caller_git_rev={a.caller_git_rev} run_date={a.run_date} "
          f"config={a.config} source_root={a.source_root}")
     bid = save_bundle(cfg=load_config(a.config), dataset=a.dataset, caller=a.caller,
                       results_root=a.results_root, source_root=a.source_root,
                       version=a.version, tier=a.tier,
-                      dirty=a.dirty, notes=a.notes,
-                      provenance={"config": a.config},
-                      benchmark_git_rev=_git_rev(), created=_now(), dry_run=a.dry_run)
+                      dirty=a.dirty, caller_git_rev=a.caller_git_rev, notes=a.notes,
+                      provenance={"source_config": a.config}, run_date=a.run_date,
+                      benchmark_git_rev=_git_rev(), benchmark_dirty=_git_dirty(),
+                      created=_now(), dry_run=a.dry_run)
     _log(("would save " if a.dry_run else "saved ") + bid)
     return 0
 
@@ -78,7 +86,8 @@ def cmd_import_legacy(a) -> int:
     _log(f"import-legacy mapping={a.mapping} source_root={a.source_root} dry_run={a.dry_run}")
     for line in import_legacy(a.mapping, results_root=a.results_root,
                               source_root=a.source_root, repo_root=REPO_ROOT,
-                              benchmark_git_rev=_git_rev(), created=_now(),
+                              benchmark_git_rev=_git_rev(), benchmark_dirty=_git_dirty(),
+                              created=_now(),
                               dry_run=a.dry_run):
         print(line)
     return 0
@@ -112,6 +121,10 @@ def build_parser() -> argparse.ArgumentParser:
     state.add_argument("--clean", dest="dirty", action="store_const", const=False,
                        help="mark the caller source as unmodified (needed for a full-tier "
                             "run with no recorded caller_version.json)")
+    sp.add_argument("--caller-git-rev", help="caller source git revision (must agree with "
+                                             "a recorded one)")
+    sp.add_argument("--run-date", help="YYYY-MM-DD the run was made, when no "
+                                       "caller_version.json recorded it")
     sp.add_argument("--notes", default="")
     sp.add_argument("--dry-run", action="store_true")
     sp.set_defaults(func=cmd_save)

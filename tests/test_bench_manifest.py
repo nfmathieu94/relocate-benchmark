@@ -84,6 +84,27 @@ class ValidateTest(unittest.TestCase):
         m["schema_version"] = True
         self.assertTrue(any("schema_version" in e for e in validate_manifest(m)))
 
+    def test_optional_run_date_and_run_id_accepted(self):
+        m = good()
+        m["run_date"] = "2026-10-07"
+        m["run_id"] = "2026-10-07-checkpoint-213a0df"
+        self.assertEqual(validate_manifest(m), [])
+
+    def test_bad_run_date_rejected(self):
+        for bad in ("2026-13-01", "2026-1-07", "2026-10-07T00:00:00", "", 20261007, None):
+            with self.subTest(bad=bad):
+                m = good()
+                m["run_date"] = bad
+                self.assertTrue(any("run_date" in e for e in validate_manifest(m)))
+
+    def test_bad_run_id_rejected(self):
+        for bad in ("checkpoint", "2026-10-07-", "2026-10-07-Upper", "2026-10-07-a/b",
+                    "../x", "", 5, None):
+            with self.subTest(bad=bad):
+                m = good()
+                m["run_id"] = bad
+                self.assertTrue(any("run_id" in e for e in validate_manifest(m)))
+
 
 if __name__ == "__main__":
     unittest.main()

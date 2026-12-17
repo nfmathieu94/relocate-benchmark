@@ -1,13 +1,17 @@
 # tests/test_bench_cli.py
 import contextlib
 import io
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source
+from bench import cli
 from bench.cli import main
 
 
@@ -92,6 +96,50 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("WARNING: ", err)
         self.assertIn("match_window", err)
+
+    # Task 4: provenance key, --caller-git-rev, --run-date, benchmark_dirty
+    def saved_manifest(self, *extra, version="1.0"):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.run_cli("dataset-add", "--dataset", "toy", *common)
+        code, err = self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+                                 "--version", version, "--clean", *common, *extra)
+        self.assertEqual(code, 0, err)
+        path = Path(self.results) / f"bundles/toy/toycaller/{version}/manifest.json"
+        return json.loads(path.read_text())
+
+    def test_save_records_source_config(self):
+        prov = self.saved_manifest()["provenance"]
+        self.assertEqual(prov["source_config"], self.cfg)
+        self.assertNotIn("config", prov)
+
+    def test_save_caller_git_rev(self):
+        m = self.saved_manifest("--caller-git-rev", "a" * 40)
+        self.assertEqual(m["caller_git_rev"], "a" * 40)
+
+    def test_save_run_date(self):
+        self.assertEqual(self.saved_manifest("--run-date", "2026-10-07")["run_date"],
+                         "2026-10-07")
+
+    def test_save_records_benchmark_dirty(self):
+        with mock.patch.object(cli, "_git_dirty", return_value=True):
+            prov = self.saved_manifest()["provenance"]
+        self.assertIs(prov["benchmark_dirty"], True)
+
+    def test_git_dirty_reads_porcelain_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(cli._git_dirty(tmp))  # not a git repo: unknown
+            run = lambda *a: subprocess.run(["git", "-C", tmp, *a], check=True,  # noqa: E731
+                                            capture_output=True)
+            run("init", "-q")
+            run("config", "user.email", "t@example.invalid")
+            run("config", "user.name", "t")
+            (Path(tmp) / "f").write_text("1\n")
+            run("add", "f")
+            run("commit", "-qm", "x")
+            (Path(tmp) / "untracked").write_text("u\n")
+            self.assertIs(cli._git_dirty(tmp), False)  # untracked files do not count
+            (Path(tmp) / "f").write_text("2\n")
+            self.assertIs(cli._git_dirty(tmp), True)
 
 
 if __name__ == "__main__":

@@ -50,6 +50,13 @@ ruff check bench pipeline/write_caller_version.py tests/test_bench_*.py tests/te
   - the CLI's invalid-TOML message names `args.config`
 
 ## Decisions
+- Tiers: `full` = leaderboard; `dev` = accuracy only (e.g. replay runs); `legacy` = imported
+  without exact provenance, previews only. The 5 checkpoint aligner variants
+  (`relocate3-*` @ `213a0df`) are `full`, not `legacy`, because their caller source is pinned
+  file by file (`config/checkpoint-213a0df.source.json`, checked by `verify_source.py`).
+- `bench` runs through the pixi task, which `cd`s to the repository root: relative
+  `--results-root` / `--source-root` resolve from there. Global options (`--results-root`)
+  go before the subcommand.
 - Each dataset has fixed scoring parameters, recorded at registration:
   `coordinate_policy = tsd-interval`, `match_window = 10`.
 - `caller_version.json` is written beside the resource rows

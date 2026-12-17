@@ -83,8 +83,11 @@ def rescore(results_root, check: bool = False) -> list[str]:
     """Recompute every bundle's scores/; return ids whose stored scores differ.
 
     With check=True nothing is written (used by CI).
+    Every bundle is scored before anything is written, so a failure in any bundle
+    leaves all stored scores as they were.
     """
     stale = []
+    pending = []
     bundles_root = Path(results_root) / "bundles"
     for bundle_dir in iter_bundles(results_root):
         bid = bundle_dir.relative_to(bundles_root).as_posix()
@@ -96,8 +99,10 @@ def rescore(results_root, check: bool = False) -> list[str]:
         old = {n: (scores / n).read_bytes() for n in SCORE_FILES if (scores / n).is_file()}
         if old != new:
             stale.append(bid)
-            if not check:
-                _replace_files(scores, new)
+            pending.append((scores, new))
+    if not check:
+        for scores, new in pending:
+            _replace_files(scores, new)
     return stale
 
 

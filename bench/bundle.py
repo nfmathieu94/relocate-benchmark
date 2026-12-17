@@ -2,6 +2,7 @@
 """Save one finished caller run on one dataset as an immutable result bundle."""
 from __future__ import annotations
 
+import datetime
 import json
 import sys
 import tempfile
@@ -11,7 +12,8 @@ from pathlib import Path
 from bench.datasets import load_dataset
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes,
                       staged_dir, tsv_bytes, write_files)
-from bench.manifest import SCHEMA_VERSION, TIERS, bundle_id, validate_manifest
+from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, check_run_date,
+                            validate_manifest)
 from bench.rescore import compute_scores
 
 
@@ -19,11 +21,11 @@ class BundleExists(BenchError):
     """The target bundle already exists (bundles are never overwritten)."""
 
 
-RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "recorded_caller_version",
-                       "missing_resources")
+RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "source_root",
+                       "recorded_caller_version", "missing_resources", "benchmark_dirty")
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
                  "caller_git_rev": (str, type(None)), "version_source": (str, type(None)),
-                 "mode": (str,)}
+                 "mode": (str,), "recorded_at": (str,)}
 REPLAY_FULL_TIER = "replay/frozen runs measure replays or copies; save with --tier dev"
 
 
@@ -44,9 +46,26 @@ def _config_mode(block: dict) -> str:
     return "run"
 
 
-def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
-    """Return the run's recorded caller version, or None if none was recorded."""
+def _recorded_utc(path: Path, stamp: str) -> datetime.datetime:
+    try:
+        when = datetime.datetime.fromisoformat(stamp)
+    except ValueError:
+        when = None
+    if when is None or when.utcoffset() is None:
+        raise BenchError(f"{path}: recorded_at must be an ISO timestamp with a time zone, "
+                         f"not {stamp!r}")
+    return when.astimezone(datetime.timezone.utc)
+
+
+def read_caller_version(res_dir: Path, samples: list[str]) -> tuple[dict | None, str | None]:
+    """Return (the run's recorded caller version, run date), or (None, None) if none.
+
+    Each sample's record carries its own recorded_at, so it is left out of the
+    comparison and of the returned record; the run date is the earliest
+    recorded_at as a UTC date (None if no record has one).
+    """
     found = {}
+    stamps: list[datetime.datetime] = []
     for s in samples:
         path = res_dir / f"{s}.caller_version.json"
         if path.is_file():
@@ -55,16 +74,18 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
             except json.JSONDecodeError as exc:
                 raise BenchError(f"{path} is not valid JSON: {exc}") from exc
             _check_record(path, record)
+            if "recorded_at" in record:
+                stamps.append(_recorded_utc(path, record.pop("recorded_at")))
             found[s] = record
     if not found:
-        return None
+        return None, None
     missing = [s for s in samples if s not in found]
     if missing:
         raise BenchError("caller_version.json missing for: " + ", ".join(missing))
     if len({json.dumps(v, sort_keys=True) for v in found.values()}) != 1:
         raise BenchError("samples were run with different caller versions; "
                          "rerun them with one version before saving")
-    return next(iter(found.values()))
+    return next(iter(found.values())), (min(stamps).date().isoformat() if stamps else None)
 
 
 def _check_missing_resources(missing_resources, samples: list[str]) -> dict[str, str]:
@@ -110,17 +131,24 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                 notes: str = "", provenance: dict | None = None,
                 missing_resources: dict[str, str] | None = None,
                 benchmark_git_rev: str, created: str, dry_run: bool = False,
+                run_date: str | None = None, benchmark_dirty: bool | None = None,
                 warn: Callable[[str], None] = warn_stderr) -> str:
     """Validate a finished run and write it as a bundle; return its bundle id.
 
     missing_resources records samples known to have no resource rows (sample -> reason);
     a full-tier bundle accepts missing resource rows only for those samples.
     warn receives non-fatal findings (default: print "WARNING: ..." to stderr).
+    run_date (YYYY-MM-DD) comes from the records' recorded_at when present, else from
+    this argument; benchmark_dirty is the benchmark repo's git state (None: unknown).
     """
     if tier not in TIERS:
         raise BenchError(f"tier must be one of {TIERS}")
     if caller not in cfg.get("callers", {}):
         raise BenchError(f"caller {caller!r} is not in the config")
+    if run_date is not None and check_run_date(run_date):
+        raise BenchError(check_run_date(run_date))
+    if benchmark_dirty is not None and not isinstance(benchmark_dirty, bool):
+        raise BenchError(f"benchmark_dirty must be true, false or None, not {benchmark_dirty!r}")
     if tier == "full" and _config_mode(cfg["callers"][caller]) != "run":
         raise BenchError(f"caller {caller!r} is a {_config_mode(cfg['callers'][caller])} "
                          f"run in the config: {REPLAY_FULL_TIER}")
@@ -129,7 +157,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     missing_resources = _check_missing_resources(missing_resources, samples)
     scoring_warning = _scoring_warning(cfg, ds["meta"]["scoring"])
     run = cfg["run"]
-    src = Path(source_root)
+    src = Path(source_root).resolve()
     work_dir = src / run["work_root"] / dataset / caller
     res_dir = src / run["report_root"] / "datasets" / dataset / "resources" / caller
     truth_dir = src / run["truth_root"] / dataset / "per_sample"
@@ -145,7 +173,12 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if sha256_bytes(path.read_bytes()) != ds["truth"][s]:
             raise BenchError(f"truth for {s} at {path} differs from registered dataset {dataset!r}")
 
-    recorded = read_caller_version(res_dir, samples)
+    recorded, recorded_date = read_caller_version(res_dir, samples)
+    if recorded_date:
+        if run_date and run_date != recorded_date:
+            raise BenchError(f"run_date {run_date} conflicts with the recorded run date "
+                             f"{recorded_date} (caller_version.json recorded_at)")
+        run_date = recorded_date
     if recorded is not None:
         if tier == "full" and "mode" in recorded and recorded["mode"] != "run":
             raise BenchError(f"recorded caller_version.json has mode {recorded['mode']!r}: "
@@ -158,7 +191,11 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if version and rec_version and version != rec_version:
             raise BenchError(f"--version {version} conflicts with recorded version {rec_version}")
         version = version or rec_version
-        if dirty is None and "dirty" in recorded:
+        if "dirty" in recorded:
+            if dirty is not None and dirty != recorded["dirty"]:
+                raise BenchError(f"--{'dirty' if dirty else 'clean'} contradicts the recorded "
+                                 f"git state (dirty = {recorded['dirty']}) in "
+                                 "caller_version.json")
             dirty = recorded["dirty"]
         rec_rev = recorded.get("caller_git_rev")
         if caller_git_rev and rec_rev and caller_git_rev != rec_rev:
@@ -229,9 +266,12 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         "caller_git_rev": caller_git_rev, "benchmark_git_rev": benchmark_git_rev,
         "samples": samples, "truth_sha256": {s: ds["truth"][s] for s in samples},
         "calls_sha256": calls_sha, "created": created, "notes": notes,
+        **({"run_date": run_date} if run_date else {}),
         "provenance": {"caller_config": cfg["callers"][caller],
                        "run_scoring": cfg.get("scoring", {}),
                        "work_dir": str(work_dir),
+                       "source_root": str(src),
+                       "benchmark_dirty": benchmark_dirty,
                        "recorded_caller_version": recorded,
                        **({"missing_resources": missing_resources} if missing_resources else {}),
                        **(provenance or {})},

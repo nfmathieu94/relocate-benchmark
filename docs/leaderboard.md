@@ -11,6 +11,13 @@ alias bench='pixi run --manifest-path env/benchmark/pixi.toml bench'   # task cd
 bench --help
 ```
 
+- **Global options go before the subcommand:** `bench --results-root R save …`, not
+  `bench save --results-root R …`.
+- **Relative paths resolve from the repository root**, because the pixi task `cd`s there
+  first. This applies to `--results-root`, `--source-root`, `--config` and `--mapping`, so
+  `--source-root ../relocate-benchmark` means the sibling of the repository root, whatever
+  directory you ran `pixi run` from.
+
 ## Layout
 
 ```
@@ -65,11 +72,27 @@ bench save --dataset mping --caller relocate3-bwa-bwa
   bench save --dataset mping --caller relocate2 --version 2.0.1 --dirty   # adds -dirty to the version
   bench save --dataset mping --caller relocate2 --version 2.0.1 --tier dev   # dev/legacy: defaults to clean
   ```
-- **Tiers:** `full` (leaderboard: every sample has resource rows, or a recorded exception),
-  `dev`, and `legacy`. Replay and frozen runs (caller config has `replay_manifest`, adapter
+- **Tiers:**
+  - `full`: leaderboard. Every sample has resource rows, or a recorded exception.
+  - `dev`: accuracy only, for example replay runs; resources are not compared.
+  - `legacy`: older runs imported without exact provenance (unknown caller revision or
+    source state). For previews only, never for releases.
+
+  The five RelocaTE3 checkpoint aligner variants (`relocate3-*` at `213a0df`) are `full`,
+  not `legacy`: their caller source is pinned file by file in
+  `config/checkpoint-213a0df.source.json` and checked by `verify_source.py` before each task. Replay and frozen runs (caller config has `replay_manifest`, adapter
   `callers/frozen`, or the recorded `mode` is not `run`) re-use earlier results, so they can
   only be saved with `--tier dev`.
 - `--notes "..."` is stored in the manifest.
+- `--caller-git-rev REV` records the caller's git revision when nothing recorded it. It must
+  agree with a recorded one.
+- `--clean` / `--dirty` must agree with a recorded git `dirty` state, if there is one.
+- **Run date:** `run_date` (YYYY-MM-DD) is the UTC date of the earliest `recorded_at` in the
+  samples' `caller_version.json`. When no record has one, pass `--run-date YYYY-MM-DD`
+  (legacy import: `run_date = "…"` in the mapping entry); otherwise it is left out.
+- **Provenance:** `source_config` (the config path), `source_root` and `work_dir` (absolute,
+  resolved), and `benchmark_dirty` (tracked files of this repository modified at save time,
+  from `git status --porcelain --untracked-files=no`; `null` if git failed).
 - **Scoring:** a bundle is always scored with the dataset's registered scoring. If the
   config's `[scoring]` differs (a missing `coordinate_policy` counts as `legacy`, as in the
   pipeline), the save still succeeds and prints `WARNING: the config's [scoring] differs …`:
@@ -147,6 +170,8 @@ All refusals print `ERROR: ...` and exit 1. Nothing is written.
 | `version '…-dirty' … marked clean` | Drop the suffix, or mark the run `--dirty`. |
 | `full tier needs resource rows; missing for: …` | Recover the timing rows, use `--tier dev`, or (legacy import) record a `missing_resources` exception. |
 | `… replay/frozen runs measure replays or copies; save with --tier dev` | The run re-used cached or copied results; its timings and calls are not a real run. Use `--tier dev`. |
+| `--clean/--dirty contradicts the recorded git state …` | The run recorded the opposite. Drop the flag; the record wins. |
+| `run_date … conflicts with the recorded run date …` | The record states when it ran. Drop `--run-date`, or fix it. |
 | `stale exception: <s> has resources` | Remove `<s>` from `missing_resources`. |
 | `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
 | `STALE <bundle>` (rescore `--check`) | The scoring code changed. Run `bench rescore` and commit `scores/`. |

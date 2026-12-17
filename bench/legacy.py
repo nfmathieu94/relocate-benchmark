@@ -13,6 +13,7 @@ Mapping (TOML), one or more entries:
                                                # explicit, reviewed statement of source
                                                # state); other tiers default to false
     golden_report = "reports/checkpoint-213a0df/datasets/{dataset}"   # optional
+    run_date      = "2026-10-07"               # optional, YYYY-MM-DD (string or TOML date)
     notes         = "..."                      # optional
 
     [bundle.missing_resources.mping]           # optional, per dataset: samples with
@@ -20,6 +21,7 @@ Mapping (TOML), one or more entries:
 """
 from __future__ import annotations
 
+import datetime
 import shutil
 import tempfile
 import tomllib
@@ -28,7 +30,7 @@ from pathlib import Path
 from bench.bundle import save_bundle
 from bench.datasets import register_dataset
 from bench.io import BenchError
-from bench.manifest import bundle_id
+from bench.manifest import bundle_id, check_run_date
 from lib.config import load_config
 
 REQUIRED = ("config", "version", "tier")
@@ -81,10 +83,21 @@ def _check_entry(entry: dict) -> None:
                 raise BenchError(f"mapping entry: bad golden_report template {template!r} "
                                  f"(only {{dataset}} is allowed): {exc!r}") from exc
     _check_missing_resources(entry)
+    if "run_date" in entry and check_run_date(_run_date(entry)):
+        raise BenchError(f"mapping entry: {check_run_date(entry['run_date'])}: {entry}")
+
+
+def _run_date(entry: dict):
+    """The entry's run_date as a string; a TOML date (not a datetime) becomes YYYY-MM-DD."""
+    value = entry.get("run_date")
+    if isinstance(value, datetime.date) and not isinstance(value, datetime.datetime):
+        return value.isoformat()
+    return value
 
 
 def import_legacy(mapping_path, *, results_root, source_root, repo_root,
-                  benchmark_git_rev: str, created: str, dry_run: bool) -> list[str]:
+                  benchmark_git_rev: str, created: str, dry_run: bool,
+                  benchmark_dirty: bool | None = None) -> list[str]:
     """Save one bundle per (dataset, caller) in the mapping; return log lines."""
     with open(mapping_path, "rb") as fh:
         entries = tomllib.load(fh).get("bundle", [])
@@ -103,14 +116,14 @@ def import_legacy(mapping_path, *, results_root, source_root, repo_root,
         if dry_run and (real_root / "datasets").is_dir():
             shutil.copytree(real_root / "datasets", work_root / "datasets")
         return _run(entries, real_root, work_root, source_root, repo_root,
-                    benchmark_git_rev, created, dry_run)
+                    benchmark_git_rev, benchmark_dirty, created, dry_run)
     finally:
         if dry_run:
             shutil.rmtree(work_root, ignore_errors=True)
 
 
 def _run(entries, real_root, work_root, source_root, repo_root,
-         benchmark_git_rev, created, dry_run) -> list[str]:
+         benchmark_git_rev, benchmark_dirty, created, dry_run) -> list[str]:
     lines, registered = [], set()
     for e in entries:
         cfg = load_config(Path(repo_root) / e["config"])
@@ -134,6 +147,7 @@ def _run(entries, real_root, work_root, source_root, repo_root,
                         notes=e.get("notes", ""), provenance=provenance,
                         missing_resources=e.get("missing_resources", {}).get(dataset),
                         benchmark_git_rev=benchmark_git_rev, created=created,
+                        run_date=_run_date(e), benchmark_dirty=benchmark_dirty,
                         dry_run=dry_run)
             lines.append(("would save " if dry_run else "saved ") + bid)
     return lines

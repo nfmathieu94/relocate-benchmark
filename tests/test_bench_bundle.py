@@ -398,6 +398,96 @@ class SaveTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "mode has wrong type"):
             self.save(version=None, tier="dev")
 
+    # Task 4: provenance paths, clean/dirty contradictions, run_date, benchmark_dirty
+    def manifest(self, bid):
+        return json.loads((self.bdir(bid) / "manifest.json").read_text())
+
+    def test_work_dir_and_source_root_are_absolute_resolved(self):
+        rel = Path("rel-src")
+        cwd = Path.cwd()
+        import os
+        os.chdir(self.tmp.name)
+        try:
+            (Path(self.tmp.name) / rel).symlink_to(self.src)
+            bid = self.save(source_root=rel)
+        finally:
+            os.chdir(cwd)
+        prov = self.manifest(bid)["provenance"]
+        self.assertEqual(prov["source_root"], str(self.src.resolve()))
+        self.assertEqual(prov["work_dir"], str((self.src / "runs/toy/toycaller").resolve()))
+        self.assertTrue(Path(prov["work_dir"]).is_absolute())
+
+    def test_source_root_is_reserved_provenance(self):
+        with self.assertRaisesRegex(BenchError, "reserved.*source_root"):
+            self.save(provenance={"source_root": "/x"})
+
+    def test_explicit_dirty_contradicting_record_refuses(self):
+        for recorded, explicit in ((False, True), (True, False)):
+            with self.subTest(recorded=recorded):
+                self.record({"version": "abc1234", "dirty": recorded})
+                with self.assertRaisesRegex(BenchError, "contradicts the recorded"):
+                    self.save(version=None, dirty=explicit)
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_explicit_dirty_agreeing_with_record_is_fine(self):
+        self.record({"version": "abc1234", "dirty": False})
+        self.assertEqual(self.save(version=None, dirty=False), "toy/toycaller/abc1234")
+
+    def test_run_date_from_earliest_recorded_at(self):
+        base = {"caller": "toycaller", "version": "abc1234", "dirty": False, "mode": "run"}
+        for s, stamp in (("cov5x_rep1", "2026-12-02T01:00:00+00:00"),
+                         ("cov5x_rep2", "2026-12-01T23:30:00+00:00")):
+            (self.src / f"reports/datasets/toy/resources/toycaller/{s}.caller_version.json"
+             ).write_text(json.dumps({**base, "recorded_at": stamp}))
+        bid = self.save(version=None)  # differing recorded_at is not a different version
+        m = self.manifest(bid)
+        self.assertEqual(m["run_date"], "2026-12-01")
+        self.assertNotIn("recorded_at", m["provenance"]["recorded_caller_version"])
+
+    def test_recorded_at_is_converted_to_utc_date(self):
+        self.record({"version": "abc1234", "dirty": False,
+                     "recorded_at": "2026-12-01T20:00:00-08:00"})
+        self.assertEqual(self.manifest(self.save(version=None))["run_date"], "2026-12-02")
+
+    def test_bad_recorded_at_refuses(self):
+        for bad in ("yesterday", "2026-12-01T00:00:00", 5):
+            with self.subTest(bad=bad):
+                self.record({"version": "abc1234", "dirty": False, "recorded_at": bad})
+                with self.assertRaisesRegex(BenchError, "recorded_at"):
+                    self.save(version=None)
+
+    def test_run_date_explicit_when_nothing_recorded(self):
+        self.assertEqual(self.manifest(self.save(run_date="2026-10-07"))["run_date"],
+                         "2026-10-07")
+
+    def test_no_run_date_key_when_unknown(self):
+        self.assertNotIn("run_date", self.manifest(self.save()))
+
+    def test_bad_explicit_run_date_refuses(self):
+        for bad in ("2026-10-7", "2026-02-30", "today"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(BenchError, "run_date"):
+                    self.save(run_date=bad)
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_explicit_run_date_conflicting_with_record_refuses(self):
+        self.record({"version": "abc1234", "dirty": False,
+                     "recorded_at": "2026-12-01T10:00:00+00:00"})
+        with self.assertRaisesRegex(BenchError, "run_date 2026-10-07 conflicts"):
+            self.save(version=None, run_date="2026-10-07")
+        self.assertEqual(self.save(version=None, run_date="2026-12-01"),
+                         "toy/toycaller/abc1234")
+
+    def test_benchmark_dirty_recorded(self):
+        for value, version in ((True, "a"), (False, "b"), (None, "c")):
+            with self.subTest(value=value):
+                bid = self.save(version=version, benchmark_dirty=value)
+                self.assertIs(self.manifest(bid)["provenance"]["benchmark_dirty"], value)
+
+    def test_benchmark_dirty_is_reserved_provenance(self):
+        with self.assertRaisesRegex(BenchError, "reserved.*benchmark_dirty"):
+            self.save(provenance={"benchmark_dirty": False})
+
 
 if __name__ == "__main__":
     unittest.main()

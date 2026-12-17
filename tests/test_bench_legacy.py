@@ -186,6 +186,33 @@ notes = "imported"
         self.assertIn("would save toy/toycaller/1.0", out.getvalue())
         self.assertFalse(self.results.exists())
 
+    def test_run_date_key(self):
+        for value in ('"2026-10-07"', "2026-10-07"):  # string or TOML date
+            with self.subTest(value=value):
+                self.edit_mapping('notes = "imported"', f'notes = "imported"\nrun_date = {value}')
+                self.run_import()
+                m = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json")
+                               .read_text())
+                self.assertEqual(m["run_date"], "2026-10-07")
+                import shutil
+                shutil.rmtree(self.results)
+                self.mapping.write_text(self.mapping_text(self.cfg.relative_to(self.repo)))
+
+    def test_bad_run_date_refuses(self):
+        for value in ('"2026-10-7"', "3", "2026-10-07T01:00:00"):
+            with self.subTest(value=value):
+                self.mapping.write_text(self.mapping_text(self.cfg.relative_to(self.repo))
+                                        .replace('notes = "imported"',
+                                                 f'notes = "imported"\nrun_date = {value}'))
+                self.assert_refused("run_date")
+
+    def test_benchmark_dirty_passed_through(self):
+        import_legacy(self.mapping, results_root=self.results, source_root=self.src,
+                      repo_root=self.repo, benchmark_git_rev="f" * 40, created="t",
+                      dry_run=False, benchmark_dirty=False)
+        m = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json").read_text())
+        self.assertIs(m["provenance"]["benchmark_dirty"], False)
+
 
 if __name__ == "__main__":
     unittest.main()
