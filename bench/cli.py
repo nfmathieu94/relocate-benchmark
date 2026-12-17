@@ -8,6 +8,7 @@
   bench run show      print a run record and its bundles
   bench save          save a finished run as an immutable bundle (--run <id>)
   bench check         check that every bundle is listed in exactly one run record
+  bench prune         delete a run's verified sample intermediates (dry run unless --yes)
   bench rescore       recompute scores for every bundle (--check: report only)
   bench import-legacy import existing runs from an explicit mapping file
 """
@@ -25,7 +26,7 @@ from bench.datasets import register_dataset
 from bench.io import BenchError
 from bench.manifest import TIERS
 from bench.rescore import rescore
-from bench import runs
+from bench import prune, runs
 from lib.config import load_config
 
 REPO_ROOT = Path(".")
@@ -108,6 +109,19 @@ def cmd_check(a) -> int:
     if errors:
         return 1
     _log("run records and bundles are consistent")
+    return 0
+
+
+def cmd_prune(a) -> int:
+    protected = REPO_ROOT / prune.PROTECTED_CONFIG
+    _log(f"prune run={a.run} source_root={a.source_root} results_root={a.results_root} "
+         f"yes={a.yes} allow_calls_only={a.allow_calls_only} "
+         f"no_slurm_check={a.no_slurm_check} protected_config={protected}")
+    prune.prune_run(a.results_root, a.run, source_root=a.source_root,
+                    protected_config=protected, yes=a.yes,
+                    allow_calls_only=a.allow_calls_only, no_slurm_check=a.no_slurm_check,
+                    out=print)
+    _log("prune finished" + ("" if a.yes else " (dry run: nothing changed)"))
     return 0
 
 
@@ -199,6 +213,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--notes", default="")
     sp.add_argument("--dry-run", action="store_true")
     sp.set_defaults(func=cmd_save)
+
+    sp = sub.add_parser("prune", help="delete a run's verified sample intermediates "
+                                      "(dry run unless --yes)")
+    sp.add_argument("--run", required=True, help="run record id whose bundles are checked")
+    sp.add_argument("--source-root", default=".",
+                    help="checkout holding the run dirs; every pruned dir must resolve "
+                         "inside it (default: .)")
+    sp.add_argument("--yes", action="store_true",
+                    help="delete (default: dry run, report bytes that would be freed)")
+    sp.add_argument("--allow-calls-only", action="store_true",
+                    help="also prune samples whose bundle keeps no native outputs "
+                         "(saved without a keep list, e.g. imported bundles)")
+    sp.add_argument("--no-slurm-check", action="store_true",
+                    help="allow pruning where squeue is not available (when squeue exists "
+                         "the run's SLURM jobs are always checked)")
+    sp.set_defaults(func=cmd_prune)
 
     sp = sub.add_parser("rescore", help="recompute scores for every bundle")
     sp.add_argument("--check", action="store_true", help="report stale bundles; write nothing")

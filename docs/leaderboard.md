@@ -196,6 +196,62 @@ be re-normalized without rerunning the caller.
 - `--dry-run` makes the same checks and writes nothing. Bundles saved before the keep list
   (the 18 checkpoint bundles) have no `native/`; they stay valid.
 
+### Prune a run's intermediates (`bench prune`)
+
+A sample run dir holds ~24-35 GB of intermediates (BAMs, `raw/`). Once a run's bundles are
+saved, `bench prune` deletes them. It checks every sample of every bundle listed in the
+run's `run.toml`, and prunes a sample only if all checks pass. Otherwise it skips that
+sample and prints the reason. A sample is never pruned in part.
+
+**Always dry run first.** Without `--yes` nothing changes (not even `run.toml`):
+
+```bash
+bench prune --run 2026-12-20-example --source-root ../relocate-benchmark          # dry run
+bench prune --run 2026-12-20-example --source-root ../relocate-benchmark --yes    # delete
+```
+
+The dry run prints one line per sample (`would prune … would free 31.2 GiB (412 files)`,
+`skip …: <reason>` or `already pruned …`) and a total.
+
+Checks for each sample (run dir = the bundle's `provenance.work_dir/<sample>`):
+
+- The bundle's manifest is valid, and its stored `calls/<sample>.tsv.gz` matches
+  `calls_sha256`.
+- `work_dir` is absolute. The run dir is a real directory with no symlinked path component.
+  It lies strictly inside `realpath(--source-root)`, and it is neither inside nor around a
+  protected root.
+- `calls.normalized.tsv` is a regular file whose sha256 equals the bundle's
+  `calls_sha256[sample]`.
+- Every file in the bundle's `native_sha256[sample]` exists in the bundle and in the run
+  dir, and both copies have that sha256. A native output whose kept copy differs is never
+  deleted. A bundle without `native_sha256` (saved without a keep list, such as the 18
+  imported checkpoint bundles) is skipped unless you pass `--allow-calls-only`.
+- **SLURM:** if `squeue` exists, prune refuses while any job in `run.toml` `slurm_jobs` is
+  still queued or running (`squeue -h -j <ids> -o %i`). Purged job ids ("Invalid job id
+  specified") count as finished. Without `squeue`, you must pass `--no-slurm-check`.
+
+**Protected runs:** `config/protected_runs.toml` lists run roots, relative to
+`--source-root`, that prune never deletes from. The default entry is
+`runs/checkpoint-213a0df`, which the dev replay tier
+(`config/replay/checkpoint-213a0df.json`) and the frozen RelocaTE2 baseline read. Prune
+refuses to run if this file is missing.
+
+**What is deleted:** everything in the sample dir except these top-level files:
+`calls.normalized.tsv`, `.run_complete`, `caller_version.json`, `provenance.txt` and
+`PRUNED.json`. Keeping `.run_complete` lets the pipeline's skip logic still work. Symlinks
+are unlinked and never followed, so their targets are untouched. Directories are removed
+bottom-up.
+
+**Records:**
+
+- Each pruned sample gets a `PRUNED.json` (date, run, bundle, sample, `bytes_freed`,
+  `files_removed`). A rerun reports the sample as `already pruned` and leaves it alone.
+- `--yes` appends `{date, samples, bytes_freed, files_removed}` to `run.toml` `prunes`,
+  under the run lock. `samples` lists `<bundle id>/<sample>`.
+
+If a deletion fails part way, that sample gets no `PRUNED.json`. Prune exits 1 and names
+the sample so you can inspect it by hand.
+
 ### Rescore / check
 
 ```bash

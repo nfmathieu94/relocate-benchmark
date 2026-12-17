@@ -75,6 +75,17 @@ ruff check bench pipeline/write_caller_version.py tests/test_bench_*.py tests/te
 - Legacy import uses an explicit mapping, `config/legacy_import.toml`. The main checkout is
   read only (`--source-root ../relocate-benchmark`).
 
+## Phase 1b Task 8: `bench prune` (2026-12-17)
+- `bench prune --run <id> [--source-root S] [--yes] [--allow-calls-only] [--no-slurm-check]`:
+  a dry run unless `--yes`. See `docs/leaderboard.md` "Prune a run's intermediates".
+- `config/protected_runs.toml` protects `runs/checkpoint-213a0df`, which both the replay
+  manifest `run_root` and the `relocate2-frozen` `source_root` read.
+- No real prune has run: the tests use temp dirs only. Before the first real prune, dry run
+  against the main checkout once its SLURM arrays are done.
+- Small fixes: the run lock is removed only by its owner; `run.toml` `bundles` and
+  `configs` entries must be strings; keep-list lines starting with `?` are optional
+  (`?relocate2.driver.log`).
+
 ## Next steps
 1. Phase 2 plan: comparisons between bundles + a static leaderboard site.
 2. Bundles for truthless datasets and long-read runs:

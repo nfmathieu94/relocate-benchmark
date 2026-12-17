@@ -1,0 +1,6 @@
+# Run directories that bench prune must never delete from (paths relative to the
+# --source-root checkout; a sample dir inside, or containing, one of these is refused).
+# runs/checkpoint-213a0df: cached BAMs used by the dev replay tier
+# (config/replay/checkpoint-213a0df.json run_root) and the source of the
+# relocate2-frozen baseline (config/benchmark.dev.toml source_root).
+protected = ["runs/checkpoint-213a0df"]
