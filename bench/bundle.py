@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 from bench.datasets import load_dataset
@@ -16,6 +17,19 @@ class BundleExists(BenchError):
     """The target bundle already exists (bundles are never overwritten)."""
 
 
+RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "recorded_caller_version")
+_RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
+                 "caller_git_rev": (str, type(None))}
+
+
+def _check_record(path: Path, record) -> None:
+    if not isinstance(record, dict):
+        raise BenchError(f"{path} must hold a JSON object, not {type(record).__name__}")
+    for key, kinds in _RECORD_TYPES.items():
+        if key in record and not isinstance(record[key], kinds):
+            raise BenchError(f"{path}: {key} has wrong type {type(record[key]).__name__}")
+
+
 def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
     """Return the run's recorded caller version, or None if none was recorded."""
     found = {}
@@ -26,9 +40,7 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
                 record = json.loads(path.read_text())
             except json.JSONDecodeError as exc:
                 raise BenchError(f"{path} is not valid JSON: {exc}") from exc
-            if not isinstance(record, dict):
-                raise BenchError(f"{path} must hold a JSON object, "
-                                 f"not {type(record).__name__}")
+            _check_record(path, record)
             found[s] = record
     if not found:
         return None
@@ -71,16 +83,31 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
             raise BenchError(f"truth for {s} at {path} differs from registered dataset {dataset!r}")
 
     recorded = read_caller_version(res_dir, samples)
-    if recorded:
+    if recorded is not None:
+        rec_caller = recorded.get("caller")
+        if rec_caller is not None and rec_caller != caller:
+            raise BenchError(f"recorded caller_version.json is for caller {rec_caller!r}, "
+                             f"not {caller!r}")
         rec_version = recorded.get("version")
         if version and rec_version and version != rec_version:
             raise BenchError(f"--version {version} conflicts with recorded version {rec_version}")
         version = version or rec_version
-        if dirty is None:
-            dirty = bool(recorded.get("dirty"))
-        caller_git_rev = caller_git_rev or recorded.get("caller_git_rev")
+        if dirty is None and "dirty" in recorded:
+            dirty = recorded["dirty"]
+        rec_rev = recorded.get("caller_git_rev")
+        if caller_git_rev and rec_rev and caller_git_rev != rec_rev:
+            raise BenchError(f"caller_git_rev {caller_git_rev} conflicts with recorded {rec_rev}")
+        caller_git_rev = caller_git_rev or rec_rev
     if not version:
         raise BenchError("no caller version was recorded for this run; pass --version")
+    if version.endswith("-dirty"):
+        if dirty is False:
+            raise BenchError(f"version {version!r} ends with '-dirty' but the run is "
+                             "marked clean; drop the suffix or mark it dirty")
+        dirty = True
+    if tier == "full" and recorded is None and dirty is None:
+        raise BenchError("no caller_version.json recorded for this run; "
+                         "pass --clean or --dirty explicitly, or use --tier dev")
     dirty = bool(dirty)
     if dirty and not version.endswith("-dirty"):
         version += "-dirty"
@@ -101,6 +128,11 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if not rows:
             res_missing.append(s)
             continue
+        if len(rows) != 1:
+            raise BenchError(f"{path}: expected exactly one resource row, found {len(rows)}")
+        if rows[0].get("sample") != s or rows[0].get("caller") != caller:
+            raise BenchError(f"{path}: resource row is for caller {rows[0].get('caller')!r} "
+                             f"sample {rows[0].get('sample')!r}, expected {caller!r} {s!r}")
         res_fields += [f for f in fields if f not in res_fields]
         res_rows += rows
     if tier == "full" and res_missing:
@@ -114,6 +146,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         files[f"calls/{s}.tsv.gz"] = gz_bytes(data)
     if res_rows:
         files["resources.tsv"] = tsv_bytes(res_fields, res_rows)
+    clash = sorted(set(provenance or {}) & set(RESERVED_PROVENANCE))
+    if clash:
+        raise BenchError("provenance keys are reserved: " + ", ".join(clash))
     manifest = {
         "schema_version": SCHEMA_VERSION, "bundle_id": bid, "dataset": dataset,
         "caller": caller, "version": version, "tier": tier, "dirty": dirty,
@@ -131,8 +166,16 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         raise BenchError("invalid manifest: " + "; ".join(errors))
     files["manifest.json"] = json_bytes(manifest)
     if dry_run:
+        with tempfile.TemporaryDirectory() as tmp:
+            write_files(tmp, files)
+            compute_scores(results_root, tmp)
         return bid
-    with staged_dir(target) as tmp:
-        write_files(tmp, files)
-        write_files(tmp / "scores", compute_scores(results_root, tmp))
+    try:
+        with staged_dir(target) as tmp:
+            write_files(tmp, files)
+            write_files(tmp / "scores", compute_scores(results_root, tmp))
+    except BenchError as exc:
+        if not isinstance(exc, BundleExists) and target.exists():
+            raise BundleExists(f"bundle already exists: {bid}") from exc
+        raise
     return bid

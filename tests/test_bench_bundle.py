@@ -4,9 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source
+import bench.bundle
 from bench.bundle import BundleExists, save_bundle
 from bench.datasets import register_dataset
 from bench.io import BenchError, parse_tsv
@@ -29,7 +31,7 @@ class SaveTest(unittest.TestCase):
 
     def save(self, **kw):
         args = dict(cfg=self.cfg, dataset="toy", caller="toycaller", results_root=self.results,
-                    source_root=self.src, version="1.0", tier="full",
+                    source_root=self.src, version="1.0", tier="full", dirty=False,
                     benchmark_git_rev="f" * 40, created="2026-12-17T00:00:00+00:00")
         args.update(kw)
         return save_bundle(**args)
@@ -126,6 +128,116 @@ class SaveTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "resource rows.*cov5x_rep1"):
             self.save()
         self.assertFalse((self.results / "bundles").exists())
+
+    def record(self, rec):
+        for s in ("cov5x_rep1", "cov5x_rep2"):
+            (self.src / f"reports/datasets/toy/resources/toycaller/{s}.caller_version.json"
+             ).write_text(json.dumps(rec))
+
+    def resources(self, sample):
+        return self.src / f"reports/datasets/toy/resources/toycaller/{sample}.tsv"
+
+    # 1. explicit caller_git_rev must agree with the recorded one
+    def test_explicit_git_rev_conflicting_with_record_refuses(self):
+        self.record({"version": "abc1234", "dirty": False, "caller_git_rev": "a" * 40})
+        with self.assertRaisesRegex(BenchError, "caller_git_rev .* conflicts with recorded"):
+            self.save(version=None, caller_git_rev="b" * 40)
+
+    # 2. full tier needs an explicit clean/dirty decision when nothing was recorded
+    def test_full_tier_without_record_needs_explicit_dirty(self):
+        with self.assertRaisesRegex(BenchError, "no caller_version.json recorded.*--clean or "
+                                                "--dirty.*--tier dev"):
+            self.save(dirty=None)
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_dev_tier_without_record_defaults_to_clean(self):
+        bid = self.save(tier="dev", dirty=None)
+        self.assertEqual(bid, "toy/toycaller/1.0")
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertFalse(m["dirty"])
+
+    # 3. recorded field types are validated
+    def test_recorded_field_types_are_checked(self):
+        for bad in ({"version": 7}, {"version": "abc1234", "dirty": "no"},
+                    {"version": "abc1234", "caller_git_rev": 5}):
+            self.record(bad)
+            with self.assertRaisesRegex(BenchError, "caller_version.json"):
+                self.save(version=None)
+
+    def test_empty_record_is_still_a_record(self):
+        self.record({})
+        with self.assertRaisesRegex(BenchError, "--version"):
+            self.save(version=None, dirty=None)
+        bid = self.save(dirty=None)  # an (empty) record exists, so full tier is allowed
+        self.assertEqual(bid, "toy/toycaller/1.0")
+
+    # 4. recorded caller must match
+    def test_recorded_caller_mismatch_refuses(self):
+        self.record({"caller": "othercaller", "version": "abc1234", "dirty": False})
+        with self.assertRaisesRegex(BenchError, "othercaller"):
+            self.save(version=None)
+
+    # 5. a -dirty version implies dirty
+    def test_dirty_version_infers_dirty(self):
+        bid = self.save(version="1.0-dirty", dirty=None)
+        self.assertEqual(bid, "toy/toycaller/1.0-dirty")
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertTrue(m["dirty"])
+
+    def test_dirty_version_with_clean_flag_refuses(self):
+        with self.assertRaisesRegex(BenchError, "ends with '-dirty'"):
+            self.save(version="1.0-dirty", dirty=False)
+
+    # 6. user provenance cannot replace reserved keys
+    def test_reserved_provenance_keys_refuse(self):
+        with self.assertRaisesRegex(BenchError, "work_dir"):
+            self.save(provenance={"work_dir": "/elsewhere", "legacy_report": "x"})
+        bid = self.save(provenance={"legacy_report": "x"})
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertEqual(m["provenance"]["legacy_report"], "x")
+
+    # 7. dry run scores the staged files
+    def test_dry_run_runs_scoring(self):
+        with mock.patch.object(bench.bundle, "compute_scores",
+                               side_effect=BenchError("scoring broke")):
+            with self.assertRaisesRegex(BenchError, "scoring broke"):
+                self.save(dry_run=True)
+        self.assertFalse((self.results / "bundles").exists())
+
+    # 8. resource rows must belong to their file
+    def test_resource_row_for_wrong_sample_refuses(self):
+        p = self.resources("cov5x_rep1")
+        p.write_text(p.read_text().replace("cov5x_rep1", "cov5x_rep2"))
+        with self.assertRaisesRegex(BenchError, "cov5x_rep1.tsv"):
+            self.save()
+
+    def test_resource_row_for_wrong_caller_refuses(self):
+        p = self.resources("cov5x_rep1")
+        p.write_text(p.read_text().replace("toycaller", "other"))
+        with self.assertRaisesRegex(BenchError, "cov5x_rep1.tsv"):
+            self.save()
+
+    def test_resource_file_with_two_rows_refuses(self):
+        p = self.resources("cov5x_rep1")
+        p.write_text(p.read_text() + p.read_text().splitlines()[1] + "\n")
+        with self.assertRaisesRegex(BenchError, "cov5x_rep1.tsv"):
+            self.save()
+
+    # 10. a bundle appearing while staging is reported as BundleExists
+    def test_concurrent_save_raises_bundle_exists(self):
+        real = bench.bundle.compute_scores
+        target = self.bdir("toy/toycaller/1.0")
+
+        def racing(results_root, bundle_dir):
+            out = real(results_root, bundle_dir)
+            if Path(bundle_dir).parent == target.parent:  # the real staging dir
+                target.mkdir(parents=True)
+                (target / "manifest.json").write_text("{}")
+            return out
+
+        with mock.patch.object(bench.bundle, "compute_scores", side_effect=racing):
+            with self.assertRaises(BundleExists):
+                self.save()
 
 
 if __name__ == "__main__":

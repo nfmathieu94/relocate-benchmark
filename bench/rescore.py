@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import tempfile
 from pathlib import Path
 
@@ -86,11 +87,23 @@ def rescore(results_root, check: bool = False) -> list[str]:
     stale = []
     bundles_root = Path(results_root) / "bundles"
     for bundle_dir in iter_bundles(results_root):
-        new = compute_scores(results_root, bundle_dir)
+        bid = bundle_dir.relative_to(bundles_root).as_posix()
+        try:
+            new = compute_scores(results_root, bundle_dir)
+        except BenchError as exc:
+            raise BenchError(f"{bid}: {exc}") from exc
         scores = bundle_dir / "scores"
         old = {n: (scores / n).read_bytes() for n in SCORE_FILES if (scores / n).is_file()}
         if old != new:
-            stale.append(bundle_dir.relative_to(bundles_root).as_posix())
+            stale.append(bid)
             if not check:
-                write_files(scores, new)
+                _replace_files(scores, new)
     return stale
+
+
+def _replace_files(directory: Path, files: dict[str, bytes]) -> None:
+    """Write each file to <name>.tmp, then os.replace it (atomic per file)."""
+    for name, data in files.items():
+        tmp_name = f"{name}.tmp"
+        write_files(directory, {tmp_name: data})
+        os.replace(directory / tmp_name, directory / name)

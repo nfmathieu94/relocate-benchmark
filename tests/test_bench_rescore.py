@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source
+import bench.rescore
 from bench.bundle import save_bundle
 from bench.datasets import load_dataset, register_dataset
 from bench.io import BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes
@@ -147,7 +148,7 @@ class RescoreAllTest(unittest.TestCase):
         cfg = load_config(make_source(src))
         register_dataset(cfg, "toy", self.results, src)
         save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=self.results,
-                    source_root=src, version="1.0",
+                    source_root=src, version="1.0", dirty=False,
                     benchmark_git_rev="f" * 40, created="t")
         self.scores = self.results / "bundles/toy/toycaller/1.0/scores"
 
@@ -177,6 +178,23 @@ class RescoreAllTest(unittest.TestCase):
         self.assertEqual(rescore(self.results, check=True), [])
         self.assertEqual(rescore(self.results), [])
         self.assertFalse((self.results / "bundles/toy/toycaller/.1.0.tmp-x/scores").exists())
+
+    def test_rescore_replaces_each_file_atomically(self):
+        for name in ("correctness.tsv", "precision.tsv", "scoring.json"):
+            (self.scores / name).write_text("stale\n")
+        with mock.patch.object(bench.rescore.os, "replace",
+                               wraps=bench.rescore.os.replace) as replace:
+            self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
+        self.assertEqual(sorted(Path(c.args[1]).name for c in replace.call_args_list),
+                         ["correctness.tsv", "precision.tsv", "scoring.json"])
+        self.assertEqual(sorted(p.name for p in self.scores.iterdir()),
+                         ["correctness.tsv", "precision.tsv", "scoring.json"])
+        self.assertEqual(rescore(self.results, check=True), [])
+
+    def test_errors_name_the_bundle(self):
+        edit_manifest(self.results / "bundles/toy/toycaller/1.0", tier="bogus")
+        with self.assertRaisesRegex(BenchError, "^toy/toycaller/1.0: "):
+            rescore(self.results, check=True)
 
 
 if __name__ == "__main__":
