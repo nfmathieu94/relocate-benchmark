@@ -3,7 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lib.caller_mode import adapter_key, caller_mode  # noqa: E402
+from lib.caller_mode import adapter_dir, adapter_key, caller_mode  # noqa: E402
 
 
 class CallerModeTest(unittest.TestCase):
@@ -30,6 +30,15 @@ class CallerModeTest(unittest.TestCase):
         for block, caller, mode in cases:
             with self.subTest(block=block, caller=caller):
                 self.assertEqual(caller_mode(block, caller), mode)
+
+    def test_adapter_dir(self):
+        cases = [({"adapter": "callers/relocate3-checkpoint-213a0df", "adapter_type": "relocate3"},
+                  "x", "callers/relocate3-checkpoint-213a0df"),
+                 ({}, "relocate2", "callers/relocate2"),
+                 ({"adapter": ""}, "relocate2", "callers/relocate2")]
+        for block, caller, path in cases:
+            with self.subTest(block=block, caller=caller):
+                self.assertEqual(adapter_dir(block, caller), path)
 
 
 if __name__ == "__main__":

@@ -186,6 +186,7 @@ def _run(entries, run_id, real_root, work_root, source_root, repo_root,
                         missing_resources=e.get("missing_resources", {}).get(dataset),
                         benchmark_git_rev=benchmark_git_rev, created=created,
                         run_date=_run_date(e), benchmark_dirty=benchmark_dirty,
-                        run_id=run_id, config_path=e["config"], dry_run=dry_run)
+                        run_id=run_id, config_path=e["config"], dry_run=dry_run,
+                        repo_root=repo_root)
             lines.append(("would save " if dry_run else "saved ") + bid)
     return lines

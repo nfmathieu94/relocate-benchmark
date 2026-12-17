@@ -26,6 +26,9 @@ class LegacyTest(unittest.TestCase):
         self.repo = Path(self.tmp.name)            # mapping paths are repo-relative
         self.src = self.repo / "src"
         self.cfg = make_source(self.src)
+        self.keep = self.repo / "callers/toycaller/keep.txt"   # read from the repo root
+        self.keep.parent.mkdir(parents=True)
+        self.keep.write_text("# nothing native\n")
         self.results = self.repo / "results"
         self.mapping = self.repo / "map.toml"
         self.mapping.write_text(self.mapping_text(self.cfg.relative_to(self.repo)))
@@ -89,6 +92,14 @@ notes = "imported"
         self.assertEqual(m["provenance"]["import"], "legacy")
         self.assertIs(m["dirty"], False)
         self.assertIn("skip (exists) toy/toycaller/1.0", self.run_import())
+
+    def test_import_keeps_native_files_from_repo_keep_list(self):
+        self.keep.write_text("calls.normalized.tsv\n")
+        self.run_import()
+        bundle = self.results / "bundles/toy/toycaller/1.0"
+        self.assertTrue((bundle / "native/cov5x_rep1/calls.normalized.tsv.gz").is_file())
+        m = json.loads((bundle / "manifest.json").read_text())
+        self.assertEqual(sorted(m["provenance"]["native_sha256"]), ["cov5x_rep1", "cov5x_rep2"])
 
     def test_dirty_entry_gets_dirty_suffix(self):
         self.mapping.write_text(self.mapping.read_text().replace(

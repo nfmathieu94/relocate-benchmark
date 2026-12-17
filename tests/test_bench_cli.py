@@ -63,6 +63,23 @@ class CliTest(unittest.TestCase):
                                       "--version", "1.0", "--dirty", *common)[0], 0)
         self.assertTrue((Path(self.results) / "bundles/toy/toycaller/1.0-dirty").is_dir())
 
+    def test_save_reads_keep_list_from_repo_root(self):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.run_cli("dataset-add", "--dataset", "toy", *common)
+        (self.src / "callers/toycaller/keep.txt").write_text("calls.normalized.tsv\n")
+        repo = Path(self.tmp.name) / "repo"
+        (repo / "callers/toycaller").mkdir(parents=True)
+        (repo / "callers/toycaller/keep.txt").write_text("# nothing native\n")
+        with mock.patch.object(cli, "REPO_ROOT", repo):
+            code, err = self.run_cli("save", "--run", RUN, "--dataset", "toy", "--caller",
+                                     "toycaller", "--version", "1.0", "--clean", *common)
+        self.assertEqual(code, 0, err)
+        bundle = Path(self.results) / "bundles/toy/toycaller/1.0"
+        self.assertFalse((bundle / "native").exists())   # the source root's list is ignored
+        m = json.loads((bundle / "manifest.json").read_text())
+        self.assertEqual(m["provenance"]["native_sha256"],
+                         {"cov5x_rep1": {}, "cov5x_rep2": {}})
+
     def test_dry_run_writes_nothing(self):
         common = ["--config", self.cfg, "--source-root", str(self.src)]
         self.run_cli("dataset-add", "--dataset", "toy", *common)

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import datetime
 import json
+import stat
 import sys
 import tempfile
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from bench.datasets import load_dataset
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes,
@@ -16,7 +17,7 @@ from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, che
                             params_sha256, read_manifest, validate_manifest)
 from bench.rescore import compute_scores, iter_bundles
 from bench.runs import check_linkable, link_bundles, require_ready
-from lib.caller_mode import caller_mode
+from lib.caller_mode import adapter_dir, caller_mode
 
 
 class BundleExists(BenchError):
@@ -25,11 +26,13 @@ class BundleExists(BenchError):
 
 RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "source_root",
                        "recorded_caller_version", "missing_resources", "benchmark_dirty",
-                       "params_sha256")
+                       "params_sha256", "native_sha256")
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
                  "caller_git_rev": (str, type(None)), "version_source": (str, type(None)),
                  "mode": (str,), "recorded_at": (str,)}
 REPLAY_FULL_TIER = "replay/frozen runs measure replays or copies; save with --tier dev"
+# Per-file cap for keep-list and time -v files copied into a bundle (design §6).
+NATIVE_MAX_BYTES = 50 * 1024 * 1024
 
 
 def _check_record(path: Path, record) -> None:
@@ -120,6 +123,95 @@ def check_params(results_root, caller: str, params: dict) -> None:
                              "use a new caller name per parameter set")
 
 
+def read_keep_list(path: Path) -> list[str]:
+    """The adapter's keep globs (relative to a sample run dir); blank and # lines skipped.
+
+    A glob that is absolute or contains '..' would escape the sample run dir: refused.
+    """
+    globs = []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = PurePosixPath(line).parts
+        if PurePosixPath(line).is_absolute() or ".." in parts:
+            raise BenchError(f"{path}: keep glob {line!r} would escape the sample run dir")
+        globs.append(line)
+    return globs
+
+
+def _reached_without_symlink(root: Path, rel: Path) -> bool:
+    """True if root/rel is a regular file and no path component below root is a symlink."""
+    path = root
+    for part in rel.parts:
+        path = path / part
+        if path.is_symlink():
+            return False
+    return stat.S_ISREG(path.lstat().st_mode)
+
+
+def _capped_bytes(path: Path) -> bytes:
+    size = path.lstat().st_size
+    if size > NATIVE_MAX_BYTES:
+        raise BenchError(f"{path} is {size} bytes, over the per-file cap of "
+                         f"{NATIVE_MAX_BYTES} bytes ({NATIVE_MAX_BYTES / 2**20:g} MB); "
+                         "keep lists hold only small final outputs: fix the keep list")
+    return path.read_bytes()
+
+
+def keep_files(sample_dir: Path, globs: list[str]) -> tuple[dict[str, Path], list[str]]:
+    """(relative path -> file, globs matching nothing) for one sample run dir.
+
+    Only regular files reached without following a symlink count as matches.
+    """
+    found: dict[str, Path] = {}
+    unmatched = []
+    for pattern in globs:
+        hits = [p for p in sorted(sample_dir.glob(pattern))
+                if _reached_without_symlink(sample_dir, p.relative_to(sample_dir))]
+        if not hits:
+            unmatched.append(pattern)
+        for path in hits:
+            found.setdefault(path.relative_to(sample_dir).as_posix(), path)
+    return dict(sorted(found.items())), unmatched
+
+
+def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[str],
+                  tier: str, warnings: list[str]) -> tuple[dict[str, bytes], dict | None]:
+    """Bundle files for the keep list and time -v files, and native_sha256 (None: no list).
+
+    A keep glob matching nothing for a sample is refused at full tier, a warning otherwise.
+    """
+    files: dict[str, bytes] = {}
+    for s in samples:
+        path = res_dir / f"{s}.time-v.txt"
+        if path.is_file() and not path.is_symlink():
+            files[f"resources/time-v/{s}.txt.gz"] = gz_bytes(_capped_bytes(path))
+    if not keep_path.is_file():
+        warnings.append(f"no keep list {keep_path}: no native caller outputs are kept "
+                        "in the bundle")
+        return files, None
+    globs = read_keep_list(keep_path)
+    native_sha: dict[str, dict[str, str]] = {}
+    unmatched = []
+    for s in samples:
+        found, missing = keep_files(work_dir / s, globs)
+        unmatched += [f"{s}: {g}" for g in missing]
+        native_sha[s] = {}
+        for rel, path in found.items():
+            data = _capped_bytes(path)
+            native_sha[s][rel] = sha256_bytes(data)
+            files[f"native/{s}/{rel}.gz"] = gz_bytes(data)
+    if unmatched:
+        message = (f"keep globs from {keep_path} matched no regular file in "
+                   f"{work_dir}/<sample> for: " + "; ".join(unmatched))
+        if tier == "full":
+            raise BenchError(message + " (full tier keeps every keep-list file; "
+                             "fix the run or the keep list, or use --tier dev)")
+        warnings.append(message)
+    return files, native_sha
+
+
 def warn_stderr(message: str) -> None:
     print(f"WARNING: {message}", file=sys.stderr)
 
@@ -150,7 +242,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                 benchmark_git_rev: str, created: str, dry_run: bool = False,
                 run_date: str | None = None, benchmark_dirty: bool | None = None,
                 run_id: str | None = None, config_path: str | None = None,
-                warn: Callable[[str], None] = warn_stderr) -> str:
+                repo_root=".", warn: Callable[[str], None] = warn_stderr) -> str:
     """Validate a finished run and write it as a bundle; return its bundle id.
 
     missing_resources records samples known to have no resource rows (sample -> reason);
@@ -161,6 +253,11 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     run_id names the run record (results/runs/<id>/) the bundle belongs to: it must exist
     with its purpose filled in; the bundle id and config_path are then listed in its
     run.toml. (`bench save` always passes one; None is for tests and library use.)
+    Native caller outputs: the globs in <repo_root>/<adapter dir>/keep.txt (adapter dir from
+    the caller config, default callers/<caller>; repo_root is the benchmark repository, not
+    source_root) are matched in each sample run dir and stored gzipped as
+    native/<sample>/<path>.gz, their sha256 in provenance native_sha256; each sample's
+    <sample>.time-v.txt goes to resources/time-v/<sample>.txt.gz.
     """
     if tier not in TIERS:
         raise BenchError(f"tier must be one of {TIERS}")
@@ -278,7 +375,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     if tier == "full" and res_missing:
         raise BenchError("full tier needs resource rows; missing for: " + ", ".join(res_missing))
 
-    files: dict[str, bytes] = {}
+    warnings: list[str] = []
+    keep_path = Path(repo_root) / adapter_dir(cfg["callers"][caller], caller) / "keep.txt"
+    files, native_sha = _native_files(keep_path, work_dir, res_dir, samples, tier, warnings)
     calls_sha = {}
     for s in samples:
         data = (work_dir / s / "calls.normalized.tsv").read_bytes()
@@ -305,6 +404,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                        "params_sha256": params_sha256(params),
                        "recorded_caller_version": recorded,
                        **({"missing_resources": missing_resources} if missing_resources else {}),
+                       **({"native_sha256": native_sha} if native_sha is not None else {}),
                        **(provenance or {})},
     }
     errors = validate_manifest(manifest)
@@ -315,8 +415,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         with tempfile.TemporaryDirectory() as tmp:
             write_files(tmp, files)
             compute_scores(results_root, tmp)
-        if scoring_warning:
-            warn(scoring_warning)
+        for message in warnings + ([scoring_warning] if scoring_warning else []):
+            warn(message)
         return bid
     try:
         with staged_dir(target) as tmp:
@@ -334,6 +434,6 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                 f" --config {config_path}" if config_path else "")
             raise BenchError(f"bundle {bid} saved but not listed; run: {repair} "
                              f"({exc})") from exc
-    if scoring_warning:
-        warn(scoring_warning)
+    for message in warnings + ([scoring_warning] if scoring_warning else []):
+        warn(message)
     return bid

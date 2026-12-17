@@ -1,0 +1,7 @@
+# Keep list for `bench save`: globs relative to the sample run dir (OUTDIR); files are
+# stored in the bundle as native/<sample>/<path>.gz before `bench prune` deletes the run
+# dir. Only small final outputs (per-file cap 50 MB). See docs/leaderboard.md.
+# Native final tables (normalize.py reads ALL.<TE_NAME>.all_nonref_insert.characTErized.txt).
+raw/results/ALL.*.all_nonref_insert.characTErized.*
+# Run provenance written by run.sh (RelocaTE3 commit, version, command).
+provenance.txt

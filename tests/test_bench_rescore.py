@@ -149,7 +149,7 @@ class RescoreAllTest(unittest.TestCase):
         register_dataset(cfg, "toy", self.results, src)
         save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=self.results,
                     source_root=src, version="1.0", dirty=False,
-                    benchmark_git_rev="f" * 40, created="t")
+                    benchmark_git_rev="f" * 40, created="t", repo_root=src)
         self.scores = self.results / "bundles/toy/toycaller/1.0/scores"
 
     def tearDown(self):

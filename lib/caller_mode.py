@@ -11,9 +11,14 @@ from pathlib import Path
 MODES = ("run", "replay", "frozen")
 
 
+def adapter_dir(block: dict, caller: str) -> str:
+    """The adapter directory as configured (repo-relative), default callers/<caller>."""
+    return block.get("adapter") or f"callers/{caller}"
+
+
 def adapter_key(block: dict, caller: str) -> str:
     """adapter_type, else the adapter directory's name (default callers/<caller>)."""
-    return block.get("adapter_type") or Path(block.get("adapter") or f"callers/{caller}").name
+    return block.get("adapter_type") or Path(adapter_dir(block, caller)).name
 
 
 def caller_mode(block: dict, caller: str) -> str:

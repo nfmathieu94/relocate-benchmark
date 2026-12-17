@@ -51,7 +51,7 @@ class RunsTest(unittest.TestCase):
         return save_bundle(cfg=self.cfg, dataset="toy", caller="toycaller",
                            results_root=self.results, source_root=self.src, version=version,
                            tier="full", dirty=False, benchmark_git_rev="f" * 40,
-                           created=CREATED, **kw)
+                           created=CREATED, repo_root=self.src, **kw)
 
     def toml(self, run_id=RUN):
         return tomllib.loads((self.results / "runs" / run_id / "run.toml").read_text())
@@ -393,10 +393,12 @@ class RunsTest(unittest.TestCase):
         self.cfg["callers"]["acaller"] = {"adapter": "callers/acaller"}
         import shutil
         shutil.copytree(self.src / "runs/toy/toycaller", self.src / "runs/toy/acaller")
+        shutil.copytree(self.src / "callers/toycaller", self.src / "callers/acaller")
         b = self.save()
         a = save_bundle(cfg=self.cfg, dataset="toy", caller="acaller",
                         results_root=self.results, source_root=self.src, version="1.0",
-                        tier="dev", benchmark_git_rev="f" * 40, created=CREATED)
+                        tier="dev", benchmark_git_rev="f" * 40, created=CREATED,
+                        repo_root=self.src)
         runs.link_bundles(self.results, RUN, [b, a])
         rows = [line.split()[1] for line in runs.show_run(self.results, RUN)[-2:]]
         self.assertEqual(rows, ["acaller", "toycaller"])
@@ -501,7 +503,7 @@ class RunCliTest(unittest.TestCase):
         cfg = load_config(self.cfg)
         bid = save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=self.results,
                           source_root=self.src, version="1.0", dirty=False,
-                          benchmark_git_rev="f" * 40, created=CREATED)
+                          benchmark_git_rev="f" * 40, created=CREATED, repo_root=self.src)
         code, _, err = self.run_cli("check")
         self.assertEqual(code, 1)
         self.assertIn(f"{bid} is not listed in any run record", err)
@@ -516,7 +518,8 @@ class RunCliTest(unittest.TestCase):
         self.run_cli("run", "new", RUN, "--title", "Toy run")
         bid = save_bundle(cfg=load_config(self.cfg), dataset="toy", caller="toycaller",
                           results_root=self.results, source_root=self.src, version="1.0",
-                          dirty=False, benchmark_git_rev="f" * 40, created=CREATED)
+                          dirty=False, benchmark_git_rev="f" * 40, created=CREATED,
+                          repo_root=self.src)
         code, _, err = self.run_cli("run", "link", RUN, bid, "--config", "config/x.toml")
         self.assertEqual(code, 0, err)
         toml = tomllib.loads((Path(self.results) / "runs" / RUN / "run.toml").read_text())

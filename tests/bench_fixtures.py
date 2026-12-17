@@ -39,9 +39,20 @@ def write_tsv(path, header, rows):
     path.write_text("\t".join(header) + "\n" + "".join("\t".join(r) + "\n" for r in rows))
 
 
-def make_source(root, *, caller="toycaller", calls=True, resources=True):
-    """Create the source tree under root; return the config path."""
+NO_NATIVE_KEEP = "# toy caller: no native outputs kept\n"
+
+
+def make_source(root, *, caller="toycaller", calls=True, resources=True,
+                keep=NO_NATIVE_KEEP):
+    """Create the source tree under root; return the config path.
+
+    keep: text of root/callers/<caller>/keep.txt (the keep list, read from the benchmark
+    repo root; tests pass root as repo_root), or None for no keep list.
+    """
     root = Path(root)
+    if keep is not None:
+        (root / "callers" / caller).mkdir(parents=True, exist_ok=True)
+        (root / "callers" / caller / "keep.txt").write_text(keep)
     cfg = root / "benchmark.toml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(CONFIG_TOML)

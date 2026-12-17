@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -13,8 +14,9 @@ from bench_fixtures import make_source
 import bench.bundle
 from bench.bundle import BundleExists, save_bundle
 from bench.datasets import register_dataset
-from bench.io import BenchError, parse_tsv
+from bench.io import BenchError, gz_bytes, parse_tsv, read_content, sha256_bytes
 from bench.manifest import validate_manifest
+from bench.rescore import rescore
 from lib.config import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +36,8 @@ class SaveTest(unittest.TestCase):
     def save(self, **kw):
         args = dict(cfg=self.cfg, dataset="toy", caller="toycaller", results_root=self.results,
                     source_root=self.src, version="1.0", tier="full", dirty=False,
-                    benchmark_git_rev="f" * 40, created="2026-12-17T00:00:00+00:00")
+                    benchmark_git_rev="f" * 40, created="2026-12-17T00:00:00+00:00",
+                    repo_root=self.src)
         args.update(kw)
         return save_bundle(**args)
 
@@ -615,6 +618,243 @@ class SaveTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "require_both_junctions"):
             self.save(cfg=self.with_caller(adapter_type="relocate3", require_both_junctions=0),
                       version="3.0")
+
+
+class NativeKeepTest(unittest.TestCase):
+    """Task 7: keep-list files (native outputs + logs) and time -v files go into bundles."""
+
+    KEEP = "# native tables\n\nraw/results/*.characTErized.txt\ndriver.log\n"
+    SAMPLES = ("cov5x_rep1", "cov5x_rep2")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.repo = Path(self.tmp.name) / "repo"
+        self.results = Path(self.tmp.name) / "results"
+        self.cfg = load_config(make_source(self.src, keep=None))
+        self.write_keep(self.KEEP)
+        for s in self.SAMPLES:
+            self.native(s, "raw/results/ALL.mPing.characTErized.txt", f"table {s}\n")
+            self.native(s, "driver.log", f"log {s}\n")
+        register_dataset(self.cfg, "toy", self.results, self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_keep(self, text, adapter="callers/toycaller"):
+        path = self.repo / adapter / "keep.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def sample_dir(self, sample):
+        return self.src / "runs/toy/toycaller" / sample
+
+    def native(self, sample, rel, text):
+        path = self.sample_dir(sample) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def save(self, **kw):
+        args = dict(cfg=self.cfg, dataset="toy", caller="toycaller", results_root=self.results,
+                    source_root=self.src, version="1.0", tier="full", dirty=False,
+                    benchmark_git_rev="f" * 40, created="2026-12-17T00:00:00+00:00",
+                    repo_root=self.repo)
+        args.update(kw)
+        return save_bundle(**args)
+
+    def save_warnings(self, **kw):
+        warnings = []
+        bid = self.save(warn=warnings.append, **kw)
+        return bid, warnings
+
+    def bdir(self, bid="toy/toycaller/1.0"):
+        return self.results / "bundles" / bid
+
+    def manifest(self, bid="toy/toycaller/1.0"):
+        return json.loads((self.bdir(bid) / "manifest.json").read_text())
+
+    def native_files(self, bid="toy/toycaller/1.0"):
+        root = self.bdir(bid) / "native"
+        return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+
+    def test_keep_list_files_stored_gzipped_with_sha256(self):
+        self.save()
+        self.assertEqual(self.native_files(), [
+            "cov5x_rep1/driver.log.gz", "cov5x_rep1/raw/results/ALL.mPing.characTErized.txt.gz",
+            "cov5x_rep2/driver.log.gz", "cov5x_rep2/raw/results/ALL.mPing.characTErized.txt.gz"])
+        stored = self.bdir() / "native/cov5x_rep1/raw/results/ALL.mPing.characTErized.txt.gz"
+        self.assertEqual(stored.read_bytes(), gz_bytes(b"table cov5x_rep1\n"))  # deterministic
+        m = self.manifest()
+        self.assertEqual(validate_manifest(m), [])
+        self.assertEqual(m["provenance"]["native_sha256"], {
+            s: {"driver.log": sha256_bytes(f"log {s}\n".encode()),
+                "raw/results/ALL.mPing.characTErized.txt": sha256_bytes(f"table {s}\n".encode())}
+            for s in self.SAMPLES})
+
+    def test_symlinked_file_is_skipped(self):
+        outside = Path(self.tmp.name) / "outside.log"
+        outside.write_text("not mine\n")
+        self.write_keep(self.KEEP + "*.extra.log\n")
+        for s in self.SAMPLES:
+            (self.sample_dir(s) / "a.extra.log").symlink_to(outside)
+            self.native(s, "b.extra.log", "real\n")
+        self.save()
+        files = self.native_files()
+        self.assertIn("cov5x_rep1/b.extra.log.gz", files)
+        self.assertNotIn("cov5x_rep1/a.extra.log.gz", files)
+        self.assertNotIn("a.extra.log", self.manifest()["provenance"]["native_sha256"]["cov5x_rep1"])
+
+    def test_symlinked_directory_is_not_followed(self):
+        outside = Path(self.tmp.name) / "outside"
+        (outside / "results").mkdir(parents=True)
+        (outside / "results/X.characTErized.txt").write_text("outside\n")
+        self.write_keep(self.KEEP + "linked/results/*.characTErized.txt\n")
+        for s in self.SAMPLES:
+            (self.sample_dir(s) / "linked").symlink_to(outside)
+        bid, warnings = self.save_warnings(tier="dev")
+        self.assertFalse(any(f.split("/", 1)[1].startswith("linked/") for f in self.native_files()))
+        self.assertTrue(any("linked/results" in w for w in warnings))
+
+    def test_only_symlink_matches_counts_as_no_match_at_full_tier(self):
+        outside = Path(self.tmp.name) / "outside.log"
+        outside.write_text("x\n")
+        self.write_keep(self.KEEP + "only.link\n")
+        for s in self.SAMPLES:
+            (self.sample_dir(s) / "only.link").symlink_to(outside)
+        with self.assertRaisesRegex(BenchError, "only.link"):
+            self.save()
+
+    def test_oversize_file_refused_naming_it(self):
+        big = self.native("cov5x_rep2", "driver.log", "x" * 101)
+        with mock.patch.object(bench.bundle, "NATIVE_MAX_BYTES", 100):
+            with self.assertRaisesRegex(BenchError, re.escape(str(big))):
+                self.save()
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_default_cap_is_50_mb(self):
+        self.assertEqual(bench.bundle.NATIVE_MAX_BYTES, 50 * 1024 * 1024)
+
+    def test_glob_escaping_sample_dir_refused(self):
+        for glob in ("../cov5x_rep2/driver.log", "/etc/passwd", "raw/../../x"):
+            with self.subTest(glob=glob):
+                self.write_keep(self.KEEP + glob + "\n")
+                with self.assertRaisesRegex(BenchError, "escape|outside"):
+                    self.save(tier="dev")
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_glob_matching_nothing_refused_at_full_tier(self):
+        self.write_keep(self.KEEP + "raw/missing.*\n")
+        with self.assertRaisesRegex(BenchError, r"cov5x_rep1.*raw/missing\.\*|"
+                                                r"raw/missing\.\*.*cov5x_rep1"):
+            self.save()
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_glob_matching_nothing_for_one_sample_names_it(self):
+        (self.sample_dir("cov5x_rep2") / "driver.log").unlink()
+        with self.assertRaisesRegex(BenchError, "cov5x_rep2") as cm:
+            self.save()
+        self.assertIn("driver.log", str(cm.exception))
+        self.assertNotIn("cov5x_rep1", str(cm.exception))
+
+    def test_glob_matching_nothing_warns_below_full_tier(self):
+        (self.sample_dir("cov5x_rep2") / "driver.log").unlink()
+        for tier in ("dev", "legacy"):
+            with self.subTest(tier=tier):
+                bid, warnings = self.save_warnings(tier=tier, version=f"1.{tier}")
+                self.assertEqual(len(warnings), 1)
+                self.assertIn("cov5x_rep2", warnings[0])
+                self.assertIn("driver.log", warnings[0])
+                self.assertNotIn("driver.log", self.manifest(bid)["provenance"]["native_sha256"]
+                                 ["cov5x_rep2"])
+
+    def test_missing_keep_list_warns_and_keeps_nothing(self):
+        (self.repo / "callers/toycaller/keep.txt").unlink()
+        bid, warnings = self.save_warnings()
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("keep.txt", warnings[0])
+        self.assertFalse((self.bdir(bid) / "native").exists())
+        self.assertNotIn("native_sha256", self.manifest(bid)["provenance"])
+
+    def test_keep_list_read_from_repo_root_not_source_root(self):
+        (self.repo / "callers/toycaller/keep.txt").unlink()
+        (self.src / "callers/toycaller").mkdir(parents=True)
+        (self.src / "callers/toycaller/keep.txt").write_text(self.KEEP)
+        bid, warnings = self.save_warnings()
+        self.assertTrue(any("keep.txt" in w for w in warnings))
+        self.assertFalse((self.bdir(bid) / "native").exists())
+
+    def test_keep_list_follows_config_adapter(self):
+        self.cfg["callers"]["toycaller"]["adapter"] = "callers/other-adapter"
+        (self.repo / "callers/toycaller/keep.txt").unlink()
+        self.write_keep("driver.log\n", adapter="callers/other-adapter")
+        self.save()
+        self.assertEqual(self.native_files(), ["cov5x_rep1/driver.log.gz",
+                                               "cov5x_rep2/driver.log.gz"])
+
+    def test_keep_list_default_adapter_is_callers_caller(self):
+        del self.cfg["callers"]["toycaller"]["adapter"]
+        self.save()
+        self.assertIn("cov5x_rep1/driver.log.gz", self.native_files())
+
+    def test_comment_only_keep_list_records_empty_native(self):
+        self.write_keep("# nothing native\n\n")
+        _, warnings = self.save_warnings()
+        self.assertEqual(warnings, [])
+        self.assertFalse((self.bdir() / "native").exists())
+        self.assertEqual(self.manifest()["provenance"]["native_sha256"],
+                         {s: {} for s in self.SAMPLES})
+
+    def test_overlapping_globs_store_a_file_once(self):
+        self.write_keep(self.KEEP + "driver.*\n")
+        self.save()
+        self.assertEqual(self.native_files().count("cov5x_rep1/driver.log.gz"), 1)
+
+    def test_directories_matched_by_a_glob_are_not_files(self):
+        self.write_keep("raw/*\n")
+        with self.assertRaisesRegex(BenchError, "raw/\\*"):
+            self.save()
+
+    def test_time_v_copied_when_present(self):
+        res = self.src / "reports/datasets/toy/resources/toycaller"
+        (res / "cov5x_rep1.time-v.txt").write_text("Maximum resident set size (kbytes): 1\n")
+        self.save()
+        files = sorted(p.name for p in (self.bdir() / "resources/time-v").iterdir())
+        self.assertEqual(files, ["cov5x_rep1.txt.gz"])
+        self.assertEqual(read_content(self.bdir() / "resources/time-v/cov5x_rep1.txt.gz"),
+                         b"Maximum resident set size (kbytes): 1\n")
+
+    def test_no_time_v_dir_without_time_v_files(self):
+        self.save()
+        self.assertFalse((self.bdir() / "resources").exists())
+
+    def test_dry_run_checks_and_writes_nothing(self):
+        self.assertEqual(self.save(dry_run=True), "toy/toycaller/1.0")
+        self.assertFalse((self.results / "bundles").exists())
+        self.write_keep(self.KEEP + "raw/missing.*\n")
+        with self.assertRaisesRegex(BenchError, "raw/missing"):
+            self.save(dry_run=True)
+
+    def test_native_sha256_is_reserved_provenance(self):
+        with self.assertRaisesRegex(BenchError, "reserved.*native_sha256"):
+            self.save(provenance={"native_sha256": {}})
+
+    def test_rescore_ignores_native_files(self):
+        self.save()
+        self.assertEqual(rescore(self.results, check=True), [])
+
+
+
+class RepoKeepListsTest(unittest.TestCase):
+    """The adapters that write native tables ship a parseable keep list."""
+
+    def test_adapter_keep_lists_parse(self):
+        for adapter in ("relocate2", "relocate3", "relocate3-checkpoint-213a0df",
+                        "relocate3-longread", "relocate3-replay"):
+            with self.subTest(adapter=adapter):
+                globs = bench.bundle.read_keep_list(ROOT / "callers" / adapter / "keep.txt")
+                self.assertTrue(any("characTErized.txt" in g or g.endswith("characTErized.*")
+                                    for g in globs), globs)
 
 
 if __name__ == "__main__":

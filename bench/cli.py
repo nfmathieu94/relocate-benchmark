@@ -70,7 +70,7 @@ def cmd_save(a) -> int:
                       provenance={"source_config": a.config}, run_date=a.run_date,
                       benchmark_git_rev=_git_rev(), benchmark_dirty=_git_dirty(),
                       created=_now(), dry_run=a.dry_run,
-                      run_id=a.run, config_path=a.config)
+                      run_id=a.run, config_path=a.config, repo_root=REPO_ROOT)
     _log(("would save " if a.dry_run else "saved ") + bid
          + ("" if a.dry_run else f" (listed in run {a.run})"))
     return 0
