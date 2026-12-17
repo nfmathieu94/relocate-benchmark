@@ -90,6 +90,11 @@ ruff check bench pipeline/write_caller_version.py tests/test_bench_*.py tests/te
   keep-list parsing. A missing keep list is refused at full tier. `provenance.native_keep`
   is recorded. `bench check` and prune verify `native/` files. Prune adds
   `--allow-incomplete-keep`. Resubmitting pipeline tasks over pruned dirs is unsupported.
+- Task 8 review fixes: `--source-root` must match the bundle's saved `source_root`.
+  `slurm_jobs` entries are validated. `prune --yes` holds the run lock throughout. Run dirs
+  are deduplicated. Exit code 2 on skipped or failed samples. Freed bytes exclude
+  hard-linked files. `time_v_sha256` is recorded and checked. The r2-recovery runs are
+  protected.
 
 ## Next steps
 1. Phase 2 plan: comparisons between bundles + a static leaderboard site.

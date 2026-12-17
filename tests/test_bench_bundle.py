@@ -15,7 +15,7 @@ import bench.bundle
 from bench.bundle import BundleExists, save_bundle
 from bench.datasets import register_dataset
 from bench.io import BenchError, gz_bytes, parse_tsv, read_content, sha256_bytes
-from bench.manifest import native_errors, validate_manifest
+from bench.manifest import kept_file_errors, native_errors, validate_manifest
 from bench.rescore import rescore
 from lib.config import load_config
 
@@ -967,6 +967,58 @@ class NativeKeepTest(unittest.TestCase):
         self.assertEqual(files, ["cov5x_rep1.txt.gz"])
         self.assertEqual(read_content(self.bdir() / "resources/time-v/cov5x_rep1.txt.gz"),
                          b"Maximum resident set size (kbytes): 1\n")
+
+    def write_time_v(self, sample, text):
+        res = self.src / "reports/datasets/toy/resources/toycaller"
+        (res / f"{sample}.time-v.txt").write_text(text)
+
+    def test_time_v_sha256_recorded(self):
+        self.write_time_v("cov5x_rep1", "rss 1\n")
+        self.save()
+        self.assertEqual(self.manifest()["provenance"]["time_v_sha256"],
+                         {"cov5x_rep1": sha256_bytes(b"rss 1\n")})
+        self.assertEqual(kept_file_errors(self.bdir(), self.manifest()), [])
+
+    def test_time_v_sha256_empty_without_files(self):
+        self.save()
+        self.assertEqual(self.manifest()["provenance"]["time_v_sha256"], {})
+
+    def test_time_v_is_reserved_provenance(self):
+        with self.assertRaisesRegex(BenchError, "reserved.*time_v_sha256"):
+            self.save(provenance={"time_v_sha256": {}})
+
+    def test_time_v_errors(self):
+        self.write_time_v("cov5x_rep1", "rss 1\n")
+        self.write_time_v("cov5x_rep2", "rss 2\n")
+        self.save()
+        tv = self.bdir() / "resources/time-v"
+        (tv / "cov5x_rep1.txt.gz").write_bytes(gz_bytes(b"tampered\n"))
+        (tv / "cov5x_rep2.txt.gz").unlink()
+        (tv / "extra.txt.gz").write_bytes(gz_bytes(b"x"))
+        errors = kept_file_errors(self.bdir(), self.manifest())
+        text = "\n".join(errors)
+        self.assertEqual(len(errors), 3, errors)
+        for name in ("cov5x_rep1.txt.gz", "cov5x_rep2.txt.gz", "extra.txt.gz"):
+            self.assertIn(name, text)
+
+    def test_time_v_absent_key_accepted(self):
+        self.write_time_v("cov5x_rep1", "rss 1\n")
+        self.save()
+        m = self.manifest()
+        del m["provenance"]["time_v_sha256"]
+        self.assertEqual(kept_file_errors(self.bdir(), m), [])
+
+    def test_bench_check_reports_time_v_errors(self):
+        from bench import runs
+        runs.new_run(self.results, "2026-12-17-x", title="x", created="t")
+        md = self.results / "runs/2026-12-17-x/run.md"
+        md.write_text(md.read_text().replace(runs.PURPOSE_TODO, "x"))
+        self.write_time_v("cov5x_rep1", "rss 1\n")
+        self.save(run_id="2026-12-17-x")
+        (self.bdir() / "resources/time-v/cov5x_rep1.txt.gz").write_bytes(gz_bytes(b"bad"))
+        errors = runs.check_runs(self.results)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("time-v", errors[0])
 
     def test_no_time_v_dir_without_time_v_files(self):
         self.save()

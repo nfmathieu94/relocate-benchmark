@@ -3,4 +3,7 @@
 # runs/checkpoint-213a0df: cached BAMs used by the dev replay tier
 # (config/replay/checkpoint-213a0df.json run_root) and the source of the
 # relocate2-frozen baseline (config/benchmark.dev.toml source_root).
-protected = ["runs/checkpoint-213a0df"]
+# runs/checkpoint-213a0df-r2-recovery: the RelocaTE2 recovery runs and, under
+# original-results/, the original pre-recovery RelocaTE2 outputs and reports
+# (docs/2026-10-16-r2-recovery-setup.md).
+protected = ["runs/checkpoint-213a0df", "runs/checkpoint-213a0df-r2-recovery"]

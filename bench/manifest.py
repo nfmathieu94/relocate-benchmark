@@ -186,3 +186,38 @@ def native_errors(bundle_dir, m: dict) -> list[str]:
                     errors.append(f"native/{name} differs from native_sha256 for {s}/{rel}")
     errors += [f"native/{name} has no native_sha256 entry" for name in sorted(on_disk - expected)]
     return errors
+
+
+def time_v_errors(bundle_dir, m: dict) -> list[str]:
+    """Integrity of resources/time-v/<sample>.txt.gz against provenance.time_v_sha256
+    (sha256 of the uncompressed file). Bundles without the key (older) are not checked."""
+    tv = m.get("provenance", {}).get("time_v_sha256")
+    if tv is None:
+        return []
+    if not isinstance(tv, dict):
+        return ["provenance.time_v_sha256 must map sample -> sha256"]
+    root = Path(bundle_dir) / "resources" / "time-v"
+    on_disk = {p.name for p in root.iterdir()} if root.is_dir() else set()
+    errors, expected = [], set()
+    for s, digest in sorted(tv.items()):
+        if s not in m.get("samples", []):
+            errors.append(f"provenance.time_v_sha256 lists unknown sample {s!r}")
+            continue
+        if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+            errors.append(f"provenance.time_v_sha256[{s}] is not a sha256")
+            continue
+        name = f"{s}.txt.gz"
+        expected.add(name)
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            errors.append(f"resources/time-v/{name} is missing")
+        elif sha256_bytes(read_content(path)) != digest:
+            errors.append(f"resources/time-v/{name} differs from time_v_sha256[{s}]")
+    errors += [f"resources/time-v/{name} has no time_v_sha256 entry"
+               for name in sorted(on_disk - expected)]
+    return errors
+
+
+def kept_file_errors(bundle_dir, m: dict) -> list[str]:
+    """native_errors + time_v_errors: the bundle's kept raw files match the manifest."""
+    return native_errors(bundle_dir, m) + time_v_errors(bundle_dir, m)

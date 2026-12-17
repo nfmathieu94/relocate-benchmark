@@ -22,8 +22,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from bench.io import BenchError, staged_dir, write_files
-from bench.manifest import (RUN_ID, bundle_id, caller_params, native_errors, params_sha256,
-                            read_manifest)
+from bench.manifest import (RUN_ID, bundle_id, caller_params, kept_file_errors,
+                            params_sha256, read_manifest)
 from bench.rescore import iter_bundles
 
 PURPOSE_TODO = "<!-- TODO: describe why this run exists -->"
@@ -152,8 +152,10 @@ def run_lock(results_root, run_id):
                     holder = "unknown holder"
                 raise BenchError(
                     f"run {run_id} is locked ({holder}); waited {LOCK_TIMEOUT:g} s for "
-                    f"{path}. If no bench command is still running for this run, the lock "
-                    f"is stale: remove it with: rm {path}") from None
+                    f"{path}. Another bench command is probably running for this run (save, "
+                    "run add-job/link, or prune --yes, which holds the lock while it deletes "
+                    "and can take many minutes). Only if none is running (check that "
+                    f"process) is the lock stale: remove it with: rm {path}") from None
             time.sleep(LOCK_POLL)
     stamp = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
     mine = f"pid {os.getpid()} on {socket.gethostname()} at {stamp}\n"
@@ -201,6 +203,13 @@ def load_run(results_root, run_id) -> dict:
         bad = [v for v in data[key] if not isinstance(v, str)]
         if bad:
             raise BenchError(f"{path}: every {key} entry must be a string, not {bad[0]!r}")
+    for job in data["slurm_jobs"]:
+        if (not isinstance(job, dict) or not isinstance(job.get("id"), str)
+                or not _JOB_ID.fullmatch(job["id"]) or not isinstance(job.get("note", ""), str)
+                or set(job) - {"id", "note"}):
+            raise BenchError(f"{path}: every slurm_jobs entry must be a table "
+                             '{id = "<digits or digits_digits>", note = "<optional text>"}, '
+                             f"not {job!r}")
     return data
 
 
@@ -325,7 +334,8 @@ def link_bundles(results_root, run_id, bids, config_path: str | None = None) -> 
 
 
 def check_runs(results_root) -> list[str]:
-    """Run/bundle linkage and native-file integrity errors (empty list: consistent)."""
+    """Run/bundle linkage and kept-file (native/, time-v) integrity errors (empty list:
+    consistent)."""
     errors = []
     listed: dict[str, list[str]] = {}
     for run_id in _run_ids(results_root):
@@ -353,7 +363,7 @@ def check_runs(results_root) -> list[str]:
         except BenchError as exc:
             errors.append(f"{bid}: {exc}")
             continue
-        errors += [f"{bid}: {e}" for e in native_errors(bundle_dir, manifest)]
+        errors += [f"{bid}: {e}" for e in kept_file_errors(bundle_dir, manifest)]
         if not owners:
             errors.append(f"{bid} is not listed in any run record")
         elif len(owners) > 1:

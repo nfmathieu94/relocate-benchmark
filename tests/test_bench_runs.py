@@ -361,6 +361,25 @@ class RunsTest(unittest.TestCase):
                 self.assertEqual(len(errors), 1)
                 self.assertIn("string", errors[0])
 
+    def test_load_run_refuses_malformed_slurm_jobs(self):
+        self.new()
+        clean = self.toml()
+        for jobs in (["33246718"], [{"note": "x"}], [{"id": "abc"}], [{"id": 5}],
+                     [{"id": "1", "note": 3}]):
+            with self.subTest(jobs=jobs):
+                data = dict(clean, slurm_jobs=jobs)
+                (self.results / "runs" / RUN / "run.toml").write_bytes(runs.toml_bytes(data))
+                with self.assertRaisesRegex(BenchError, "slurm_jobs"):
+                    runs.load_run(self.results, RUN)
+                self.assertEqual(len(runs.check_runs(self.results)), 1)
+
+    def test_lock_timeout_names_running_commands(self):
+        self.new()
+        self.lock_path().write_text("pid 1 on otherhost at 2026-12-17T00:00:00+00:00\n")
+        with mock.patch.object(runs, "LOCK_TIMEOUT", 0.1):
+            with self.assertRaisesRegex(BenchError, "prune.*minutes"):
+                runs.add_job(self.results, RUN, "1")
+
     def test_waits_for_a_lock_that_is_released(self):
         import threading
         self.new()

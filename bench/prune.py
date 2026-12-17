@@ -42,7 +42,7 @@ from bench.runs import _check_bundle_id, load_run, run_lock, write_run_toml
 PROTECTED_CONFIG = "config/protected_runs.toml"
 TOMBSTONE = "PRUNED.json"
 KEEP_TOP = frozenset({"calls.normalized.tsv", ".run_complete", "caller_version.json",
-                      "provenance.txt", TOMBSTONE})
+                      "provenance.txt", "replay_source.txt", "frozen_source.tsv", TOMBSTONE})
 _INVALID_JOB = "Invalid job id specified"
 # indirection for tests
 _which = shutil.which
@@ -56,7 +56,8 @@ class SampleResult:
     path: str
     status: str            # skip | already-pruned | would-prune | pruned | failed
     reason: str = ""
-    bytes: int = 0
+    bytes: int = 0         # freed: files with no other hard link
+    apparent: int = 0      # sum of sizes of everything removed
     files: int = 0
 
 
@@ -108,7 +109,11 @@ def check_slurm(job_ids: list[str], no_slurm_check: bool) -> None:
     if not job_ids:
         return
     cmd = ["squeue", "-h", "-j", ",".join(job_ids), "-o", "%i"]
-    r = _run(cmd, capture_output=True, text=True, timeout=120)
+    try:
+        r = _run(cmd, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise BenchError("squeue timed out after 120 s; cannot check the run's SLURM jobs "
+                         "(try again later)") from None
     if r.returncode != 0:
         if _INVALID_JOB in (r.stderr or "") and not (r.stdout or "").strip():
             return
@@ -224,31 +229,35 @@ def _raise(exc: OSError) -> None:
     raise exc
 
 
-def _walk(sample_dir: Path, *, delete: bool) -> tuple[int, int]:
-    """Bytes and entries (files, symlinks) below sample_dir except KEEP_TOP; delete them
-    and the emptied directories when delete is true. Never follows a symlink."""
+def _walk(sample_dir: Path, *, delete: bool) -> tuple[int, int, int]:
+    """(freed bytes, apparent bytes, entries) for the files and symlinks below sample_dir
+    except KEEP_TOP; deletes them and the emptied directories when delete is true. Never
+    follows a symlink. Freed bytes count only entries with no other hard link
+    (st_nlink == 1), so it is a lower bound; apparent bytes count every size."""
     top = str(sample_dir)
-    total = count = 0
+    freed = apparent = count = 0
+
+    def remove(path: str) -> None:
+        nonlocal freed, apparent, count
+        st = os.lstat(path)
+        apparent += st.st_size
+        freed += st.st_size if st.st_nlink == 1 else 0
+        count += 1
+        if delete:
+            os.unlink(path)
+
     for dirpath, dirnames, filenames in os.walk(top, topdown=False, followlinks=False,
                                                 onerror=_raise):
         for name in filenames:
-            if dirpath == top and name in KEEP_TOP:
-                continue
-            path = os.path.join(dirpath, name)
-            total += os.lstat(path).st_size
-            count += 1
-            if delete:
-                os.unlink(path)
+            if not (dirpath == top and name in KEEP_TOP):
+                remove(os.path.join(dirpath, name))
         for name in dirnames:
             path = os.path.join(dirpath, name)
             if os.path.islink(path):       # a symlink to a directory: not walked
-                total += os.lstat(path).st_size
-                count += 1
-                if delete:
-                    os.unlink(path)
+                remove(path)
             elif delete:
                 os.rmdir(path)
-    return total, count
+    return freed, apparent, count
 
 
 def _write_tombstone(sample_dir: Path, record: dict) -> None:
@@ -267,20 +276,38 @@ def _now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
 
 
+def _source_root_problem(manifest: dict, src_real: str) -> str | None:
+    saved = manifest["provenance"].get("source_root")
+    if not isinstance(saved, str) or not os.path.isabs(saved):
+        return f"provenance.source_root {saved!r} is not an absolute path"
+    if os.path.realpath(saved) != src_real:
+        return (f"saved from source root {saved}; pass --source-root {saved} "
+                f"(not {src_real}) so protected roots resolve against it")
+    return None
+
+
 def plan(results_root, run_id, *, source_root, protected: list[str],
          allow_calls_only: bool = False, allow_incomplete_keep: bool = False
          ) -> list[SampleResult]:
-    """Check every sample of every bundle in the run; nothing is changed."""
+    """Check every sample of every bundle in the run; nothing is changed.
+
+    A bundle saved from another source root is skipped whole (protected roots are relative
+    to the source root, so a broader --source-root must not widen what may be deleted). A
+    run dir listed by two bundles is checked once, for the first bundle in run.toml.
+    """
     data = load_run(results_root, run_id)
     if not data["bundles"]:
         raise BenchError(f"run {run_id} lists no bundles; nothing to prune")
     src_real = os.path.realpath(source_root)
     prot = {e: os.path.realpath(os.path.join(src_real, e)) for e in protected}
+    covered: dict[str, str] = {}
     results = []
     for bid in data["bundles"]:
         bid = _check_bundle_id(bid)
         bundle_dir = Path(results_root) / "bundles" / bid
         manifest, problem = _bundle_problem(bundle_dir, bid, run_id)
+        if not problem:
+            problem = _source_root_problem(manifest, src_real)
         if problem:
             results.append(SampleResult(bid, "*", str(bundle_dir), "skip", problem))
             continue
@@ -298,17 +325,65 @@ def plan(results_root, run_id, *, source_root, protected: list[str],
             if problem:
                 result.reason = problem
                 continue
+            real = os.path.realpath(sample_dir)
+            if real in covered:
+                result.reason = f"run dir {real} already covered by {covered[real]}"
+                continue
+            covered[real] = bid
             if os.path.lexists(os.path.join(sample_dir, TOMBSTONE)):
                 result.status = "already-pruned"
                 continue
-            problem = _sample_problem(manifest, bundle_dir, sample, Path(sample_dir),
-                                      allow_calls_only, allow_incomplete_keep)
+            try:
+                problem = _sample_problem(manifest, bundle_dir, sample, Path(sample_dir),
+                                          allow_calls_only, allow_incomplete_keep)
+                if not problem:
+                    result.bytes, result.apparent, result.files = _walk(Path(sample_dir),
+                                                                        delete=False)
+            except OSError as exc:
+                problem = f"cannot read the run dir: {exc}"
             if problem:
                 result.reason = problem
                 continue
-            result.bytes, result.files = _walk(Path(sample_dir), delete=False)
             result.status = "would-prune"
     return results
+
+
+def _sizes(r: SampleResult) -> str:
+    size = format_bytes(r.bytes)
+    if r.apparent != r.bytes:
+        size += f" (apparent {format_bytes(r.apparent)}; hard-linked files not counted)"
+    return size
+
+
+def _report(results: list[SampleResult], yes: bool, out) -> None:
+    for r in results:
+        label = f"{r.bundle} {r.sample}"
+        if r.status == "skip":
+            out(f"skip {label}: {r.reason}")
+        elif r.status == "already-pruned":
+            out(f"already pruned {label} ({r.path}/{TOMBSTONE})")
+        elif r.status == "would-prune" and not yes:
+            out(f"would prune {label}: would free {_sizes(r)} ({r.files} files) in {r.path}")
+
+
+def _delete(results: list[SampleResult], run_id: str, date: str, out) -> None:
+    for r in results:
+        if r.status != "would-prune":
+            continue
+        label = f"{r.bundle} {r.sample}"
+        try:
+            r.bytes, r.apparent, r.files = _walk(Path(r.path), delete=True)
+            _write_tombstone(Path(r.path), {"date": date, "run": run_id, "bundle": r.bundle,
+                                            "sample": r.sample, "bytes_freed": r.bytes,
+                                            "apparent_bytes": r.apparent,
+                                            "files_removed": r.files})
+        except OSError as exc:
+            r.status, r.reason = "failed", str(exc)
+            out(f"FAILED {label}: {exc} (partly deleted; no {TOMBSTONE} written; "
+                "inspect it by hand)")
+            continue
+        r.status = "pruned"
+        out(f"pruned {label}: freed {_sizes(r)} ({r.files} files)")
 
 
 def prune_run(results_root, run_id, *, source_root=".", protected_config=PROTECTED_CONFIG,
@@ -316,60 +391,57 @@ def prune_run(results_root, run_id, *, source_root=".", protected_config=PROTECT
               allow_incomplete_keep: bool = False,
               out: Callable[[str], None] = print) -> list[SampleResult]:
     """Dry run (default) or, with yes, delete verified intermediates; return per-sample
-    results. With yes, appends {date, samples, bytes_freed, files_removed} to run.toml
-    prunes (under the run lock) when anything was pruned."""
+    results (status skip / already-pruned / would-prune / pruned / failed).
+
+    With yes, the run lock is held from planning through deletion and the run.toml
+    append, so a second prune (or a save into the run) waits, then refuses. The appended
+    prunes entry is {date, samples, bytes_freed, files_removed[, failed]}. A dry run
+    takes no lock and changes nothing.
+    """
     protected = load_protected(protected_config)
-    jobs = [str(j.get("id")) for j in load_run(results_root, run_id)["slurm_jobs"]
-            if isinstance(j, dict)]
+    jobs = [j["id"] for j in load_run(results_root, run_id)["slurm_jobs"]]
     check_slurm(jobs, no_slurm_check)
-    results = plan(results_root, run_id, source_root=source_root, protected=protected,
-                   allow_calls_only=allow_calls_only,
-                   allow_incomplete_keep=allow_incomplete_keep)
-    date = _now()
-    failed = []
-    for r in results:
-        label = f"{r.bundle} {r.sample}"
-        if r.status == "skip":
-            out(f"skip {label}: {r.reason}")
-        elif r.status == "already-pruned":
-            out(f"already pruned {label} ({r.path}/{TOMBSTONE})")
-        elif not yes:
-            out(f"would prune {label}: would free {format_bytes(r.bytes)} "
-                f"({r.files} files) in {r.path}")
-        else:
-            try:
-                r.bytes, r.files = _walk(Path(r.path), delete=True)
-                _write_tombstone(Path(r.path), {"date": date, "run": run_id,
-                                                "bundle": r.bundle, "sample": r.sample,
-                                                "bytes_freed": r.bytes,
-                                                "files_removed": r.files})
-            except OSError as exc:
-                r.status, r.reason = "failed", str(exc)
-                failed.append(r)
-                out(f"FAILED {label}: {exc} (partly deleted; no {TOMBSTONE} written)")
-                continue
-            r.status = "pruned"
-            out(f"pruned {label}: freed {format_bytes(r.bytes)} ({r.files} files)")
-    done = [r for r in results if r.status in ("pruned", "would-prune")]
-    total = sum(r.bytes for r in done)
-    skipped = sum(r.status == "skip" for r in results)
-    already = sum(r.status == "already-pruned" for r in results)
-    tail = f"; {skipped} skipped, {already} already pruned"
+    kwargs = dict(source_root=source_root, protected=protected,
+                  allow_calls_only=allow_calls_only,
+                  allow_incomplete_keep=allow_incomplete_keep)
     if not yes:
-        out(f"total: would free {format_bytes(total)} in {len(done)} sample(s){tail}. "
-            "Dry run: nothing was changed; rerun with --yes to delete")
+        results = plan(results_root, run_id, **kwargs)
+        _report(results, False, out)
+        done = [r for r in results if r.status == "would-prune"]
+        out(f"total: would free {format_bytes(sum(r.bytes for r in done))} in {len(done)} "
+            f"sample(s){_tail(results)}. Dry run: nothing was changed; rerun with --yes "
+            "to delete")
         return results
-    if done:
-        with run_lock(results_root, run_id):
+    date = _now()
+    with run_lock(results_root, run_id):
+        results = plan(results_root, run_id, **kwargs)
+        _report(results, True, out)
+        _delete(results, run_id, date, out)
+        done = [r for r in results if r.status == "pruned"]
+        failed = [r for r in results if r.status == "failed"]
+        if done or failed:
             data = load_run(results_root, run_id)
-            data["prunes"].append({"date": date,
-                                   "samples": [f"{r.bundle}/{r.sample}" for r in done],
-                                   "bytes_freed": total,
-                                   "files_removed": sum(r.files for r in done)})
+            entry = {"date": date, "samples": [f"{r.bundle}/{r.sample}" for r in done],
+                     "bytes_freed": sum(r.bytes for r in done),
+                     "files_removed": sum(r.files for r in done)}
+            if failed:
+                entry["failed"] = [{"sample": f"{r.bundle}/{r.sample}", "reason": r.reason}
+                                   for r in failed]
+            data["prunes"].append(entry)
             write_run_toml(results_root, run_id, data)
-    out(f"total: freed {format_bytes(total)} in {len(done)} sample(s){tail}")
-    if failed:
-        raise BenchError(f"{len(failed)} sample(s) failed part way: "
-                         + ", ".join(f"{r.bundle} {r.sample}" for r in failed)
-                         + "; inspect them by hand (they have no PRUNED.json)")
+    out(f"total: freed {format_bytes(sum(r.bytes for r in done))} in {len(done)} "
+        f"sample(s){_tail(results)}")
     return results
+
+
+def _tail(results: list[SampleResult]) -> str:
+    counts = {k: sum(r.status == k for r in results)
+              for k in ("skip", "already-pruned", "failed")}
+    return (f"; {counts['skip']} skipped, {counts['already-pruned']} already pruned"
+            + (f", {counts['failed']} FAILED" if counts["failed"] else ""))
+
+
+def exit_code(results: list[SampleResult]) -> int:
+    """0 if every sample was (or would be) pruned or was already pruned; 2 if any was
+    skipped or failed."""
+    return 2 if any(r.status in ("skip", "failed") for r in results) else 0

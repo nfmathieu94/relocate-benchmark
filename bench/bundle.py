@@ -27,7 +27,7 @@ class BundleExists(BenchError):
 
 RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "source_root",
                        "recorded_caller_version", "missing_resources", "benchmark_dirty",
-                       "params_sha256", "native_sha256", "native_keep")
+                       "params_sha256", "native_sha256", "native_keep", "time_v_sha256")
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
                  "caller_git_rev": (str, type(None)), "version_source": (str, type(None)),
                  "mode": (str,), "recorded_at": (str,)}
@@ -192,9 +192,10 @@ def keep_files(sample_dir: Path, globs: list[str]) -> tuple[dict[str, Path], lis
 
 def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[str],
                   tier: str, warnings: list[str], keep_rel: str = ""
-                  ) -> tuple[dict[str, bytes], dict | None, dict | None]:
+                  ) -> tuple[dict[str, bytes], dict | None, dict | None, dict[str, str]]:
     """Bundle files for the keep list and time -v files, native_sha256 and native_keep
-    (both None without a keep list).
+    (both None without a keep list), and time_v_sha256 ({sample: sha256 of the time -v
+    file}; {} when there are none).
 
     native_keep = {keep_list: keep_rel, sha256 of keep.txt, globs as written ("?" prefix
     for optional), unmatched: {sample: [globs matching nothing, optional ones "?"-marked]}}.
@@ -203,16 +204,19 @@ def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[
     otherwise; an optional ("?") glob matching nothing is always only a warning.
     """
     files: dict[str, bytes] = {}
+    time_v: dict[str, str] = {}
     for s in samples:
         path = res_dir / f"{s}.time-v.txt"
         if path.is_file() and not path.is_symlink():
-            files[f"resources/time-v/{s}.txt.gz"] = gz_bytes(_capped_bytes(path))
+            data = _capped_bytes(path)
+            time_v[s] = sha256_bytes(data)
+            files[f"resources/time-v/{s}.txt.gz"] = gz_bytes(data)
     if not keep_path.is_file():
         message = f"no keep list {keep_path}: no native caller outputs are kept in the bundle"
         if tier == "full":
             raise BenchError(message + " (full tier needs one; add it, or use --tier dev)")
         warnings.append(message)
-        return files, None, None
+        return files, None, None, time_v
     keep = read_keep_list(keep_path)
     globs = [g for g, _ in keep]
     optional = {g for g, opt in keep if opt}
@@ -241,7 +245,7 @@ def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[
     if optional_unmatched:
         warnings.append(f"optional keep globs from {keep_path} matched no regular file in "
                         f"{work_dir}/<sample> for: " + "; ".join(optional_unmatched))
-    return files, native_sha, native_keep
+    return files, native_sha, native_keep, time_v
 
 
 def warn_stderr(message: str) -> None:
@@ -410,8 +414,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     warnings: list[str] = []
     keep_rel = f"{adapter_dir(cfg['callers'][caller], caller)}/keep.txt"
     keep_path = Path(repo_root) / keep_rel
-    files, native_sha, native_keep = _native_files(keep_path, work_dir, res_dir, samples,
-                                                   tier, warnings, keep_rel)
+    files, native_sha, native_keep, time_v = _native_files(keep_path, work_dir, res_dir,
+                                                           samples, tier, warnings, keep_rel)
     calls_sha = {}
     for s in samples:
         data = (work_dir / s / "calls.normalized.tsv").read_bytes()
@@ -440,6 +444,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                        **({"missing_resources": missing_resources} if missing_resources else {}),
                        **({"native_sha256": native_sha} if native_sha is not None else {}),
                        **({"native_keep": native_keep} if native_keep is not None else {}),
+                       "time_v_sha256": time_v,
                        **(provenance or {})},
     }
     errors = validate_manifest(manifest)

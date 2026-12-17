@@ -118,12 +118,15 @@ def cmd_prune(a) -> int:
          f"yes={a.yes} allow_calls_only={a.allow_calls_only} "
          f"no_slurm_check={a.no_slurm_check} allow_incomplete_keep={a.allow_incomplete_keep} "
          f"protected_config={protected}")
-    prune.prune_run(a.results_root, a.run, source_root=a.source_root,
-                    protected_config=protected, yes=a.yes,
-                    allow_calls_only=a.allow_calls_only, no_slurm_check=a.no_slurm_check,
-                    allow_incomplete_keep=a.allow_incomplete_keep, out=print)
-    _log("prune finished" + ("" if a.yes else " (dry run: nothing changed)"))
-    return 0
+    results = prune.prune_run(a.results_root, a.run, source_root=a.source_root,
+                              protected_config=protected, yes=a.yes,
+                              allow_calls_only=a.allow_calls_only,
+                              no_slurm_check=a.no_slurm_check,
+                              allow_incomplete_keep=a.allow_incomplete_keep, out=print)
+    code = prune.exit_code(results)
+    _log("prune finished" + ("" if a.yes else " (dry run: nothing changed)")
+         + (" with skipped or failed samples (exit 2)" if code else ""))
+    return code
 
 
 def cmd_rescore(a) -> int:

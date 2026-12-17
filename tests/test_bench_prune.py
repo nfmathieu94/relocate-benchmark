@@ -343,7 +343,38 @@ class PruneTest(unittest.TestCase):
         self.prune(source_root=other)
         for s in SAMPLES:
             self.assertIn("aln.bam", tree(self.sdir(s)))
-        self.assertTrue(any("outside" in line for line in self.lines), self.lines)
+        self.assertTrue(any(f"pass --source-root {self.src}" in line for line in self.lines),
+                        self.lines)
+
+    def test_broader_source_root_does_not_bypass_protection(self):
+        self.save()
+        self.write_protected(["runs/toy"])
+        for root in (self.base, Path("/")):
+            with self.subTest(root=root):
+                self.lines = []
+                self.prune(source_root=root)
+                for s in SAMPLES:
+                    self.assertIn("aln.bam", tree(self.sdir(s)))
+                self.assertTrue(all("saved from source root" in line for line in self.lines
+                                    if line.startswith("skip")), self.lines)
+                self.assertEqual(self.run_toml()["prunes"], [])
+
+    def test_source_root_given_through_a_symlink_matches(self):
+        self.save()
+        link = self.base / "srclink"
+        link.symlink_to(self.src)
+        self.prune(source_root=link)
+        self.assertEqual(set(tree(self.sdir("cov5x_rep1"))), KEPT_TOP)
+
+    def test_bundle_without_absolute_source_root_skipped(self):
+        self.save()
+        path = self.results / "bundles" / BID / "manifest.json"
+        m = json.loads(path.read_text())
+        m["provenance"]["source_root"] = None
+        path.write_text(json.dumps(m))
+        self.prune()
+        for s in SAMPLES:
+            self.assertIn("aln.bam", tree(self.sdir(s)))
 
     def test_source_root_itself_is_not_a_sample_dir(self):
         self.save()
@@ -463,6 +494,143 @@ class PruneTest(unittest.TestCase):
             self.prune(no_slurm_check=True)
         self.assertNotIn("aln.bam", tree(self.sdir("cov5x_rep1")))
 
+    # C2: malformed slurm_jobs entries refuse
+    def test_malformed_slurm_jobs_refused(self):
+        self.save()
+        for jobs in (['"33246718"'], ['{note = "x"}'], ['{id = "abc"}'], ['{id = 5}'],
+                     ['{id = "1", note = 3}']):
+            with self.subTest(jobs=jobs):
+                path = self.results / "runs" / RUN / "run.toml"
+                text = path.read_text()
+                import re
+                path.write_text(re.sub(r"slurm_jobs = \[[^\]]*\]",
+                                       "slurm_jobs = [" + ", ".join(jobs) + "]", text))
+                with mock.patch.object(prune, "_which", return_value=None):
+                    with self.assertRaisesRegex(BenchError, "slurm_jobs"):
+                        self.prune(no_slurm_check=True)
+        for s in SAMPLES:
+            self.assertIn("aln.bam", tree(self.sdir(s)))
+
+    # I3: errors while measuring / squeue timeout
+    def test_unreadable_dir_skipped_in_plan(self):
+        self.save()
+        locked = self.sdir("cov5x_rep1") / "raw/bwa"
+        locked.chmod(0)
+        try:
+            self.prune(yes=False)
+        finally:
+            locked.chmod(0o755)
+        self.assertTrue(any(line.startswith("skip") and "cov5x_rep1" in line
+                            and "cannot read" in line for line in self.lines), self.lines)
+        self.assertTrue(any(line.startswith("would prune") and "cov5x_rep2" in line
+                            for line in self.lines), self.lines)
+
+    def test_squeue_timeout_refused(self):
+        self.save()
+        self.add_jobs("123")
+        with mock.patch.multiple(prune, _which=mock.Mock(return_value="/usr/bin/squeue"),
+                                 _run=mock.Mock(side_effect=subprocess.TimeoutExpired(
+                                     ["squeue"], 120))):
+            with self.assertRaisesRegex(BenchError, "squeue.*timed out"):
+                self.prune(no_slurm_check=False)
+        self.assertIn("aln.bam", tree(self.sdir("cov5x_rep1")))
+
+    # I1: the run lock is held from planning through the run.toml append
+    def test_second_prune_refused_while_lock_held(self):
+        self.save()
+        with runs.run_lock(self.results, RUN):
+            with mock.patch.object(runs, "LOCK_TIMEOUT", 0.2):
+                with self.assertRaisesRegex(BenchError, "locked.*prune"):
+                    self.prune()
+        for s in SAMPLES:
+            self.assertIn("aln.bam", tree(self.sdir(s)))
+
+    def test_lock_held_during_deletion(self):
+        self.save()
+        seen = []
+        real_walk = prune._walk
+
+        def walk(path, *, delete):
+            if delete:
+                seen.append((self.results / "runs" / RUN / ".run.lock").exists())
+            return real_walk(path, delete=delete)
+        with mock.patch.object(prune, "_walk", side_effect=walk):
+            self.prune()
+        self.assertEqual(seen, [True, True])
+        self.assertFalse((self.results / "runs" / RUN / ".run.lock").exists())
+
+    def test_dry_run_takes_no_lock(self):
+        self.save()
+        with runs.run_lock(self.results, RUN):
+            self.prune(yes=False)   # no wait, no refusal
+        self.assertTrue(any(line.startswith("would prune") for line in self.lines))
+
+    # I2: the same run dir listed by two bundles
+    def test_duplicate_sample_dir_skipped_for_later_bundle(self):
+        self.save()
+        self.save(version="2.0")
+        self.prune(yes=False)
+        dup = [line for line in self.lines if "toy/toycaller/2.0" in line]
+        self.assertEqual(len(dup), 2, self.lines)
+        self.assertTrue(all(line.startswith("skip") and "already covered by toy/toycaller/1.0"
+                            in line for line in dup), dup)
+        self.prune()
+        self.assertEqual(self.run_toml()["prunes"][0]["samples"],
+                         [f"{BID}/{s}" for s in SAMPLES])
+
+    # M1/M2: failures recorded; statuses
+    def test_failed_sample_recorded_in_run_toml(self):
+        self.save()
+        real_walk = prune._walk
+
+        def walk(path, *, delete):
+            if delete and Path(path).name == "cov5x_rep2":
+                raise PermissionError(13, "Permission denied", str(path))
+            return real_walk(path, delete=delete)
+        with mock.patch.object(prune, "_walk", side_effect=walk):
+            results = self.prune()
+        self.assertEqual({r.sample: r.status for r in results},
+                         {"cov5x_rep1": "pruned", "cov5x_rep2": "failed"})
+        entry = self.run_toml()["prunes"][0]
+        self.assertEqual(entry["samples"], [f"{BID}/cov5x_rep1"])
+        self.assertEqual(len(entry["failed"]), 1)
+        self.assertEqual(entry["failed"][0]["sample"], f"{BID}/cov5x_rep2")
+        self.assertIn("Permission denied", entry["failed"][0]["reason"])
+        self.assertNotIn("PRUNED.json", tree(self.sdir("cov5x_rep2")))
+        self.assertTrue(any(line.startswith("FAILED") for line in self.lines))
+
+    def test_no_failed_key_without_failures(self):
+        self.save()
+        self.prune()
+        self.assertNotIn("failed", self.run_toml()["prunes"][0])
+
+    # M3: hard links
+    def test_hard_linked_bytes_not_counted_as_freed(self):
+        outside = self.base / "shared.bam"
+        outside.write_text("H" * 300)
+        self.save()
+        os.link(outside, self.sdir("cov5x_rep1") / "hard.bam")
+        self.prune()
+        pruned = json.loads((self.sdir("cov5x_rep1") / "PRUNED.json").read_text())
+        expected = 1000 + 500 + len("table cov5x_rep1\n") + len("log cov5x_rep1\n")
+        self.assertEqual(pruned["bytes_freed"], expected)
+        self.assertEqual(pruned["apparent_bytes"], expected + 300)
+        self.assertEqual(pruned["files_removed"], 5)
+        self.assertEqual(outside.read_text(), "H" * 300)
+        self.assertTrue(any("cov5x_rep1" in line and "(apparent" in line
+                            for line in self.lines), self.lines)
+        self.assertFalse(any("cov5x_rep2" in line and "(apparent" in line
+                             for line in self.lines), self.lines)
+
+    # M4
+    def test_replay_and_frozen_source_records_kept(self):
+        self.save()
+        self.write("cov5x_rep1", "replay_source.txt", "tree\n")
+        self.write("cov5x_rep1", "frozen_source.tsv", "source\tx\n")
+        self.prune()
+        self.assertEqual(set(tree(self.sdir("cov5x_rep1"))),
+                         KEPT_TOP | {"replay_source.txt", "frozen_source.tsv"})
+
     # idempotence
     def test_idempotent_rerun(self):
         self.save()
@@ -533,12 +701,20 @@ class PruneCliOnlyTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(set(tree(h.sdir("cov5x_rep1"))), KEPT_TOP)
 
-    def test_skipped_sample_gives_exit_code_0_with_report(self):
+    def test_skipped_sample_gives_exit_code_2(self):
         h = self.helper
         h.write("cov5x_rep2", "calls.normalized.tsv", "changed\n")
+        for args in ((), ("--yes",)):
+            with self.subTest(args=args):
+                code, out, err = self.run_cli(*args)
+                self.assertEqual(code, 2, err)
+                self.assertIn("skip", out)
+
+    def test_all_done_or_already_pruned_gives_0(self):
+        self.assertEqual(self.run_cli("--yes")[0], 0)
         code, out, err = self.run_cli("--yes")
         self.assertEqual(code, 0, err)
-        self.assertIn("skip", out)
+        self.assertIn("already pruned", out)
 
     def test_refusal_exits_1(self):
         self.helper.protected.unlink()
@@ -553,6 +729,7 @@ class RepoProtectedRunsTest(unittest.TestCase):
     def test_protects_checkpoint_and_every_replay_and_frozen_source(self):
         protected = prune.load_protected(ROOT / "config/protected_runs.toml")
         self.assertIn("runs/checkpoint-213a0df", protected)
+        self.assertIn("runs/checkpoint-213a0df-r2-recovery", protected)
         sources = set()
         for path in (ROOT / "config/replay").glob("*.json"):
             sources.add(json.loads(path.read_text())["run_root"])

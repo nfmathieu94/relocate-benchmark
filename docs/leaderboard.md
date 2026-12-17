@@ -84,12 +84,18 @@ bench check                                        # every bundle in exactly one
   a bundle that does not exist, or when a bundle's `run_id` names another run. Bundles saved
   before run records (no `run_id`) pass if they are listed exactly once. It also fails when a bundle's
   `native/` files do not match `native_sha256`, or are not listed there (see Keep list).
-- Every change to `run.toml` (`save --run`, `run add-job`, `run link`) holds the run's lock
-  file `results/runs/<id>/.run.lock` (created exclusively; it records pid, host and time)
-  from reading to writing, so concurrent saves into one run do not lose listings. A command
-  waits up to 30 s for another writer, then stops with an error naming the lock. If no bench
-  command is still running for that run, the lock is stale (a killed process): remove it
-  with `rm results/runs/<id>/.run.lock`. The new `run.toml` is written to a unique
+- Every change to `run.toml` (`save --run`, `run add-job`, `run link`, `prune --yes`)
+  holds the run's lock file `results/runs/<id>/.run.lock` (created exclusively; it records
+  pid, host and time) from reading to writing, so concurrent saves into one run do not lose
+  listings. `prune --yes` holds it for its whole run, including deletion, which can take
+  many minutes. A command waits up to 30 s for another writer, then stops with an error
+  naming the lock. If no bench command is still running for that run, the lock is stale
+  (a killed process): remove it with `rm results/runs/<id>/.run.lock`. A process removes
+  the lock only while it still holds that process's own line. Otherwise it leaves the lock
+  and warns.
+- `run.toml` `slurm_jobs` entries must be tables `{id = "<digits or digits_digits>",
+  note = "..."}`. `bench check` and `bench prune` refuse anything else (a bare `"1234"`
+  would otherwise escape prune's SLURM check). The new `run.toml` is written to a unique
   temporary file, fsynced, checked to parse back to the same content, then renamed into
   place.
 - `save --run` checks that the run and every other run record are readable, and that no
@@ -205,12 +211,13 @@ be re-normalized without rerunning the caller.
   `{keep_list: "callers/<adapter>/keep.txt", sha256: <of keep.txt>, globs: [as written,
   "?"-prefixed if optional], unmatched: {sample: [globs that matched nothing; optional ones
   keep their "?"]}}`. Bundles saved before this have no `native_keep`.
-- **Integrity:** `bench check` (and `bench prune`) decompress every
-  `native/<sample>/<path>.gz` and require its sha256 to equal
-  `native_sha256[sample][path]`. A file under `native/` with no manifest entry is an error.
-  Bundles without `native/` and `native_sha256` (the 18 imported ones) pass.
 - **`time -v`:** `reports/.../resources/<caller>/<sample>.time-v.txt` is copied to
-  `resources/time-v/<sample>.txt.gz` when present.
+  `resources/time-v/<sample>.txt.gz` when present. Its sha256 (uncompressed) goes in
+  `provenance.time_v_sha256` = `{sample: sha256}`, which is `{}` when there are none.
+- **Integrity:** `bench check` (and `bench prune`) decompress every
+  `native/<sample>/<path>.gz` and `resources/time-v/<sample>.txt.gz`. Each sha256 must
+  equal its `native_sha256` / `time_v_sha256` entry. A file in either directory with no
+  manifest entry is an error. Bundles without these keys (the 18 imported ones) pass.
 - `--dry-run` makes the same checks and writes nothing. Bundles saved before the keep list
   (the 18 checkpoint bundles) have no `native/`; they stay valid.
 
@@ -229,7 +236,18 @@ bench prune --run 2026-12-20-example --source-root ../relocate-benchmark --yes  
 ```
 
 The dry run prints one line per sample (`would prune … would free 31.2 GiB (412 files)`,
-`skip …: <reason>` or `already pruned …`) and a total.
+`skip …: <reason>` or `already pruned …`) and a total. It takes no lock.
+
+**`--source-root` must be the checkout the bundle was saved from.** It must match the
+bundle's `provenance.source_root` after resolving symlinks. Otherwise the whole bundle is
+skipped: `saved from source root X; pass --source-root X`. Protected roots are resolved
+against it, so a broader root (a parent directory, or `/`) cannot bypass them. Bundles
+with a relative or missing `source_root`/`work_dir` (the 18 imported ones) are always
+skipped.
+
+**Exit code:** 0 when every sample was (or would be) pruned or was already pruned. 2 when
+any sample was skipped or failed. 1 for a refusal before anything happens: running SLURM
+jobs, a malformed `run.toml`, a missing protected-runs config, or a held lock.
 
 Checks for each sample (run dir = the bundle's `provenance.work_dir/<sample>`):
 
@@ -239,6 +257,9 @@ Checks for each sample (run dir = the bundle's `provenance.work_dir/<sample>`):
 - `work_dir` is absolute. The run dir is a real directory with no symlinked path component.
   It lies strictly inside `realpath(--source-root)`, and it is neither inside nor around a
   protected root.
+- A run dir listed by two bundles is checked once, for the first bundle in `run.toml`. The
+  later one is skipped: `already covered by <bundle id>`.
+- An error reading the run dir (e.g. a permission error) skips the sample with the reason.
 - `calls.normalized.tsv` is a regular file whose sha256 equals the bundle's
   `calls_sha256[sample]`.
 - Every file in the bundle's `native_sha256[sample]` exists in the bundle and in the run
@@ -250,29 +271,37 @@ Checks for each sample (run dir = the bundle's `provenance.work_dir/<sample>`):
   the sample is skipped unless you pass `--allow-incomplete-keep`.
 - **SLURM:** if `squeue` exists, prune refuses while any job in `run.toml` `slurm_jobs` is
   still queued or running (`squeue -h -j <ids> -o %i`). Purged job ids ("Invalid job id
-  specified") count as finished. Without `squeue`, you must pass `--no-slurm-check`.
+  specified") count as finished. Any other `squeue` failure, or a timeout (120 s), refuses.
+  Without `squeue`, you must pass `--no-slurm-check`.
 
 **Protected runs:** `config/protected_runs.toml` lists run roots, relative to
-`--source-root`, that prune never deletes from. The default entry is
+`--source-root`, that prune never deletes from. One default entry is
 `runs/checkpoint-213a0df`, which the dev replay tier
 (`config/replay/checkpoint-213a0df.json`) and the frozen RelocaTE2 baseline read. Prune
-refuses to run if this file is missing.
+refuses to run if this file is missing. The default also protects
+`runs/checkpoint-213a0df-r2-recovery`, which holds the RelocaTE2 recovery runs and, under
+`original-results/`, the original pre-recovery RelocaTE2 outputs.
 
 **What is deleted:** everything in the sample dir except these top-level files:
-`calls.normalized.tsv`, `.run_complete`, `caller_version.json`, `provenance.txt` and
-`PRUNED.json`. Keeping `.run_complete` lets the pipeline's skip logic still work. Symlinks
+`calls.normalized.tsv`, `.run_complete`, `caller_version.json`, `provenance.txt`,
+`replay_source.txt`, `frozen_source.tsv` and `PRUNED.json`. Keeping `.run_complete` lets the pipeline's skip logic still work. Symlinks
 are unlinked and never followed, so their targets are untouched. Directories are removed
 bottom-up.
 
 **Records:**
 
 - Each pruned sample gets a `PRUNED.json` (date, run, bundle, sample, `bytes_freed`,
-  `files_removed`). A rerun reports the sample as `already pruned` and leaves it alone.
+  `apparent_bytes`, `files_removed`). A rerun reports the sample as `already pruned` and
+  leaves it alone.
+- `bytes_freed` counts only files with no other hard link (`st_nlink == 1`), so it is a
+  lower bound. `apparent_bytes` counts every size. Output shows `(apparent …)` when the two
+  differ.
 - `--yes` appends `{date, samples, bytes_freed, files_removed}` to `run.toml` `prunes`,
-  under the run lock. `samples` lists `<bundle id>/<sample>`.
+  under the run lock. `samples` lists `<bundle id>/<sample>`. If any sample failed, the
+  entry also has `failed = [{sample, reason}]`.
 
-If a deletion fails part way, that sample gets no `PRUNED.json`. Prune exits 1 and names
-the sample so you can inspect it by hand.
+If a deletion fails part way, that sample gets no `PRUNED.json`. The output marks it
+`FAILED`, `run.toml` records it, and prune exits 2, so you can inspect it by hand.
 
 **Do not resubmit pipeline tasks over a pruned run dir.** This is unsupported: the
 `.run_complete` skip logic is not enough on its own. For example, RelocaTE2's `run.sh`
