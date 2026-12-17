@@ -356,6 +356,18 @@ class RunCliTest(unittest.TestCase):
         self.assertIn(f"linked {bid}", out)
         self.assertEqual(self.run_cli("check")[0], 0)
 
+    def test_link_records_config(self):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.run_cli("dataset-add", "--dataset", "toy", *common)
+        self.run_cli("run", "new", RUN, "--title", "Toy run")
+        bid = save_bundle(cfg=load_config(self.cfg), dataset="toy", caller="toycaller",
+                          results_root=self.results, source_root=self.src, version="1.0",
+                          dirty=False, benchmark_git_rev="f" * 40, created=CREATED)
+        code, _, err = self.run_cli("run", "link", RUN, bid, "--config", "config/x.toml")
+        self.assertEqual(code, 0, err)
+        toml = tomllib.loads((Path(self.results) / "runs" / RUN / "run.toml").read_text())
+        self.assertEqual(toml["configs"], ["config/x.toml"])
+
     def test_new_refuses_existing(self):
         self.run_cli("run", "new", RUN, "--title", "t")
         code, _, err = self.run_cli("run", "new", RUN, "--title", "t")

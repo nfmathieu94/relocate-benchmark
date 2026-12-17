@@ -74,7 +74,7 @@ bench check                                        # every bundle in exactly one
 - Caller versions, parameters and datasets are not written into the record: `bench run show`
   derives them from the listed bundles' manifests (dataset, caller, version, tier, dirty,
   params = first 12 characters of `params_sha256`, samples, run_date).
-- `bench run link <id> <dataset>/<caller>/<version>...` lists bundles that were saved before
+- `bench run link <id> <dataset>/<caller>/<version>... [--config PATH]` lists bundles that were saved before
   run records existed (the 18 checkpoint bundles). The bundles are not modified. A bundle that
   is listed in another run, or whose manifest has another `run_id`, is refused.
 - `bench check` fails when a bundle is in no run record or in more than one, when a run lists

@@ -90,7 +90,8 @@ def cmd_run_add_job(a) -> int:
 
 
 def cmd_run_link(a) -> int:
-    for line in runs.link_bundles(a.results_root, a.run_id, a.bundle_ids):
+    for line in runs.link_bundles(a.results_root, a.run_id, a.bundle_ids,
+                                  config_path=a.config):
         print(line)
     return 0
 
@@ -167,6 +168,8 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("run_id")
     rp.add_argument("bundle_ids", nargs="+", metavar="bundle-id",
                     help="<dataset>/<caller>/<version>")
+    rp.add_argument("--config", help="config path the bundles were run with "
+                                     "(added to run.toml configs)")
     rp.set_defaults(func=cmd_run_link)
     rp = run_sub.add_parser("show", help="print a run record and its bundles")
     rp.add_argument("run_id")
