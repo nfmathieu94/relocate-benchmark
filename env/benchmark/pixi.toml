@@ -21,3 +21,5 @@ streamlit = ">=1.45,<2"
 # Run from the repository root so dashboard defaults and relative report paths
 # behave the same whether this task is launched directly or through the wrapper.
 dashboard = "cd ../.. && streamlit run dashboard/app.py --"
+# Result bundles (bench/): run from the repository root.
+bench = "cd ../.. && python -m bench"
