@@ -9,16 +9,41 @@ from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, read_content,
                       sha256_bytes, staged_dir, tsv_bytes, write_files)
 from scoring.combine_reports import SAMPLE_META_FIELDS
 
+COORDINATE_POLICIES = ("legacy", "tsd-interval")
+
+
+def scoring_params(cfg: dict) -> dict:
+    """Validated scoring parameters; registration is irreversible, so refuse bad values.
+
+    Mirrors the pipeline: match_window is required (pipeline/config_env.py),
+    coordinate_policy defaults to "legacy".
+    """
+    scoring = cfg.get("scoring", {})
+    if "match_window" not in scoring:
+        raise BenchError("config [scoring] has no match_window")
+    window = scoring["match_window"]
+    if not isinstance(window, int) or isinstance(window, bool) or window < 0:
+        raise BenchError(f"[scoring] match_window must be an integer >= 0, not {window!r}")
+    policy = scoring.get("coordinate_policy", "legacy")
+    if policy not in COORDINATE_POLICIES:
+        raise BenchError(f"[scoring] coordinate_policy must be one of "
+                         f"{COORDINATE_POLICIES}, not {policy!r}")
+    return {"match_window": window, "coordinate_policy": policy}
+
 
 def build_dataset_files(cfg: dict, dataset: str, source_root=".") -> dict[str, bytes]:
     """Return the registration files for one dataset, read from the source tree."""
     ds = cfg.get("datasets", {}).get(dataset)
     if ds is None:
         raise BenchError(f"dataset {dataset!r} is not in the config")
-    if not ds.get("truth", True):
+    truth = ds.get("truth", True)
+    if not isinstance(truth, bool):
+        raise BenchError(f"dataset {dataset!r}: truth must be true or false, not {truth!r}")
+    if not truth:
         raise BenchError(f"dataset {dataset!r} has truth = false; "
                          "truthless datasets are not supported by bundles yet")
-    truth_dir = Path(source_root) / cfg["run"]["truth_root"] / dataset
+    scoring = scoring_params(cfg)
+    truth_dir = Path(source_root) / cfg.get("run", {}).get("truth_root", "truth") / dataset
     samples_path = truth_dir / "samples.tsv"
     if not samples_path.is_file():
         raise BenchError(f"missing exported truth manifest: {samples_path}")
@@ -27,15 +52,22 @@ def build_dataset_files(cfg: dict, dataset: str, source_root=".") -> dict[str, b
     keep = ["sample"] + [f for f in SAMPLE_META_FIELDS if f in fields]
     files: dict[str, bytes] = {}
     index = []
+    digests: dict[str, str] = {}
     for row in rows:
         path = truth_dir / "per_sample" / f"{row['sample']}.tsv"
         if not path.is_file():
             raise BenchError(f"missing per-sample truth: {path}")
         data = path.read_bytes()
+        if not data:
+            raise BenchError(f"per-sample truth is empty: {path}")
         digest = sha256_bytes(data)
-        files[f"truth/{digest[:16]}.tsv.gz"] = gz_bytes(data)
+        name = f"truth/{digest[:16]}.tsv.gz"
+        if name in digests and digests[name] != digest:
+            raise BenchError(f"truth digests {digests[name]} and {digest} share the "
+                             f"16-character prefix used for {name}")
+        digests[name] = digest
+        files[name] = gz_bytes(data)
         index.append({"sample": row["sample"], "truth_sha256": digest})
-    scoring = cfg.get("scoring", {})
     files["samples.tsv"] = tsv_bytes(keep, rows)
     files["truth_index.tsv"] = tsv_bytes(["sample", "truth_sha256"], index)
     files["dataset.json"] = json_bytes({
@@ -44,8 +76,7 @@ def build_dataset_files(cfg: dict, dataset: str, source_root=".") -> dict[str, b
         "te_name": ds.get("te_name", ""),
         "read_type": ds.get("read_type", "short"),
         "truth": True,
-        "scoring": {"match_window": int(scoring.get("match_window", 10)),
-                    "coordinate_policy": scoring.get("coordinate_policy", "legacy")},
+        "scoring": scoring,
         "source_panel_root": ds.get("panel_root", ""),
         "description": "",
         "doi": None,
@@ -71,7 +102,11 @@ def _check_same(target: Path, files: dict[str, bytes], dataset: str) -> None:
         if name == "dataset.json":
             # description/doi/label are hand-curated after registration;
             # only the scoring parameters must never change.
-            old = json.loads(path.read_text()).get("scoring") if path.is_file() else None
+            try:
+                old = json.loads(path.read_text()).get("scoring") if path.is_file() else None
+            except (json.JSONDecodeError, AttributeError) as exc:
+                raise BenchError(f"dataset {dataset!r}: registered {path} is not "
+                                 f"a valid dataset.json: {exc}") from exc
             new = json.loads(data)["scoring"]
             if old != new:
                 raise BenchError(f"dataset {dataset!r} is registered with scoring {old}; "

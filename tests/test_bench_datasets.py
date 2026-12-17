@@ -4,11 +4,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source
 from bench.datasets import load_dataset, register_dataset, truth_bytes
-from bench.io import BenchError
+from bench.io import BenchError, sha256_bytes
 from lib.config import load_config
 
 
@@ -73,6 +74,75 @@ class RegisterTest(unittest.TestCase):
     def test_load_unregistered_refuses(self):
         with self.assertRaisesRegex(BenchError, "dataset-add"):
             load_dataset(self.results, "toy")
+
+
+    def _refuses_scoring(self, scoring, pattern):
+        self.cfg["scoring"] = scoring
+        with self.assertRaisesRegex(BenchError, pattern):
+            register_dataset(self.cfg, "toy", self.results, self.src)
+        self.assertFalse((self.results / "datasets/toy").exists())
+
+    def test_invalid_coordinate_policy_refuses(self):
+        self._refuses_scoring({"match_window": 10, "coordinate_policy": "fuzzy"},
+                              "coordinate_policy")
+
+    def test_invalid_match_window_refuses(self):
+        for bad in (-1, True, "10", 10.0):
+            with self.subTest(match_window=bad):
+                self._refuses_scoring({"match_window": bad, "coordinate_policy": "legacy"},
+                                      "match_window")
+
+    def test_missing_match_window_refuses(self):
+        self._refuses_scoring({"coordinate_policy": "legacy"}, "match_window")
+
+    def test_missing_coordinate_policy_defaults_to_legacy(self):
+        self.cfg["scoring"] = {"match_window": 0}
+        register_dataset(self.cfg, "toy", self.results, self.src)
+        meta = json.loads((self.results / "datasets/toy/dataset.json").read_text())
+        self.assertEqual(meta["scoring"], {"match_window": 0, "coordinate_policy": "legacy"})
+
+    def test_missing_truth_root_defaults_to_truth(self):
+        del self.cfg["run"]["truth_root"]
+        self.assertEqual(register_dataset(self.cfg, "toy", self.results, self.src), "registered")
+
+    def test_non_bool_truth_flag_refuses(self):
+        self.cfg["datasets"]["toy"]["truth"] = "yes"
+        with self.assertRaisesRegex(BenchError, "truth must be"):
+            register_dataset(self.cfg, "toy", self.results, self.src)
+
+    def test_empty_truth_file_refuses(self):
+        (self.src / "truth/toy/per_sample/cov5x_rep2.tsv").write_bytes(b"")
+        with self.assertRaisesRegex(BenchError, "empty"):
+            register_dataset(self.cfg, "toy", self.results, self.src)
+
+    def test_corrupt_dataset_json_refuses(self):
+        register_dataset(self.cfg, "toy", self.results, self.src)
+        (self.results / "datasets/toy/dataset.json").write_text("{not json")
+        with self.assertRaisesRegex(BenchError, "dataset.json"):
+            register_dataset(self.cfg, "toy", self.results, self.src)
+
+    def test_different_truths_stored_separately(self):
+        p = self.src / "truth/toy/per_sample/cov5x_rep2.tsv"
+        p.write_text(p.read_text() + "E3\tChr2\t100\tmPing\t\t\t\t\thomozygous\t1.0\t1.0\t+\tTTA\t3\n")
+        register_dataset(self.cfg, "toy", self.results, self.src)
+        root = self.results / "datasets/toy"
+        self.assertEqual(len(list((root / "truth").iterdir())), 2)
+        ds = load_dataset(self.results, "toy")
+        for s in ("cov5x_rep1", "cov5x_rep2"):
+            src = (self.src / f"truth/toy/per_sample/{s}.tsv").read_bytes()
+            self.assertEqual(ds["truth"][s], sha256_bytes(src))
+            self.assertEqual(truth_bytes(ds, s), src)
+
+    def test_digest_prefix_collision_refuses(self):
+        p = self.src / "truth/toy/per_sample/cov5x_rep2.tsv"
+        p.write_text(p.read_text() + "E3\tChr2\t100\tmPing\t\t\t\t\thomozygous\t1.0\t1.0\t+\tTTA\t3\n")
+
+        def colliding(data):
+            return "0" * 16 + sha256_bytes(data)[16:]
+
+        with mock.patch("bench.datasets.sha256_bytes", side_effect=colliding):
+            with self.assertRaisesRegex(BenchError, "prefix"):
+                register_dataset(self.cfg, "toy", self.results, self.src)
 
 
 if __name__ == "__main__":
