@@ -12,6 +12,8 @@
 
 **Worktree:** `../relocate-benchmark-leaderboard` on branch `feat/leaderboard`. All paths below are relative to it. Gitignored run data (`runs/`, `truth/*/`, `reports/**/resources/`) exists only in the main checkout `../relocate-benchmark`, so commands that read run data pass `--source-root ../relocate-benchmark`.
 
+**Amendments (2026-12-17, after review of Tasks 1-4):** `compute_scores(results_root, bundle_dir)`, `scoring_version()` and `rescore(results_root, check=False)` take no `repo_root` (scoring_version hashes the imported scoring modules). `save_bundle` has no `repo_root` parameter. `validate_manifest` requires 64-hex checksums and safe sample names. Dataset registration requires `[scoring].match_window`. Code below is updated accordingly.
+
 **Conventions:**
 - Test command (from worktree root): `pixi run --manifest-path env/benchmark/pixi.toml python -m unittest <module> -v`
 - Lint: `ruff check bench pipeline/write_caller_version.py tests/test_bench_*.py`
@@ -841,7 +843,7 @@ class SaveTest(unittest.TestCase):
 
     def save(self, **kw):
         args = dict(cfg=self.cfg, dataset="toy", caller="toycaller", results_root=self.results,
-                    source_root=self.src, repo_root=ROOT, version="1.0", tier="full",
+                    source_root=self.src, version="1.0", tier="full",
                     benchmark_git_rev="f" * 40, created="2026-12-17T00:00:00+00:00")
         args.update(kw)
         return save_bundle(**args)
@@ -975,7 +977,7 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
 
 
 def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_root=".",
-                repo_root=".", version: str | None = None, tier: str = "full",
+                version: str | None = None, tier: str = "full",
                 dirty: bool | None = None, caller_git_rev: str | None = None,
                 notes: str = "", provenance: dict | None = None,
                 benchmark_git_rev: str, created: str, dry_run: bool = False) -> str:
@@ -1064,7 +1066,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         return bid
     with staged_dir(target) as tmp:
         write_files(tmp, files)
-        write_files(tmp / "scores", compute_scores(results_root, tmp, repo_root))
+        write_files(tmp / "scores", compute_scores(results_root, tmp))
     return bid
 ```
 
@@ -1103,7 +1105,7 @@ class RescoreAllTest(unittest.TestCase):
         cfg = load_config(make_source(src))
         register_dataset(cfg, "toy", self.results, src)
         save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=self.results,
-                    source_root=src, repo_root=ROOT, version="1.0",
+                    source_root=src, version="1.0",
                     benchmark_git_rev="f" * 40, created="t")
         self.scores = self.results / "bundles/toy/toycaller/1.0/scores"
 
@@ -1111,17 +1113,17 @@ class RescoreAllTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_fresh_bundles_are_current(self):
-        self.assertEqual(rescore(self.results, ROOT, check=True), [])
+        self.assertEqual(rescore(self.results, check=True), [])
 
     def test_check_reports_stale_without_writing(self):
         (self.scores / "precision.tsv").write_text("stale\n")
-        self.assertEqual(rescore(self.results, ROOT, check=True), ["toy/toycaller/1.0"])
+        self.assertEqual(rescore(self.results, check=True), ["toy/toycaller/1.0"])
         self.assertEqual((self.scores / "precision.tsv").read_text(), "stale\n")
 
     def test_rescore_rewrites_stale(self):
         (self.scores / "precision.tsv").write_text("stale\n")
-        self.assertEqual(rescore(self.results, ROOT), ["toy/toycaller/1.0"])
-        self.assertEqual(rescore(self.results, ROOT, check=True), [])
+        self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
+        self.assertEqual(rescore(self.results, check=True), [])
 ```
 
 **Step 2: Run to verify it fails**
@@ -1136,7 +1138,7 @@ def iter_bundles(results_root) -> list[Path]:
     return sorted(p.parent for p in Path(results_root).glob("bundles/*/*/*/manifest.json"))
 
 
-def rescore(results_root, repo_root=".", check: bool = False) -> list[str]:
+def rescore(results_root, check: bool = False) -> list[str]:
     """Recompute every bundle's scores/; return ids whose stored scores differ.
 
     With check=True nothing is written (used by CI).
@@ -1144,7 +1146,7 @@ def rescore(results_root, repo_root=".", check: bool = False) -> list[str]:
     stale = []
     bundles_root = Path(results_root) / "bundles"
     for bundle_dir in iter_bundles(results_root):
-        new = compute_scores(results_root, bundle_dir, repo_root)
+        new = compute_scores(results_root, bundle_dir)
         scores = bundle_dir / "scores"
         old = {n: (scores / n).read_bytes() for n in SCORE_FILES if (scores / n).is_file()}
         if old != new:
@@ -1288,7 +1290,7 @@ def cmd_save(a) -> int:
          f"config={a.config} source_root={a.source_root}")
     bid = save_bundle(cfg=load_config(a.config), dataset=a.dataset, caller=a.caller,
                       results_root=a.results_root, source_root=a.source_root,
-                      repo_root=REPO_ROOT, version=a.version, tier=a.tier,
+                      version=a.version, tier=a.tier,
                       dirty=True if a.dirty else None, notes=a.notes,
                       provenance={"config": a.config},
                       benchmark_git_rev=_git_rev(), created=_now(), dry_run=a.dry_run)
@@ -1298,7 +1300,7 @@ def cmd_save(a) -> int:
 
 def cmd_rescore(a) -> int:
     _log(f"rescore results_root={a.results_root} check={a.check}")
-    stale = rescore(a.results_root, REPO_ROOT, check=a.check)
+    stale = rescore(a.results_root, check=a.check)
     for bid in stale:
         print(("STALE " if a.check else "rescored ") + bid, file=sys.stderr if a.check else sys.stdout)
     if a.check and stale:
@@ -1759,7 +1761,7 @@ def _run(entries, real_root, work_root, source_root, repo_root,
             if "golden_report" in e:
                 provenance["golden_report"] = e["golden_report"].format(dataset=dataset)
             save_bundle(cfg=cfg, dataset=dataset, caller=caller, results_root=work_root,
-                        source_root=source_root, repo_root=repo_root, version=e["version"],
+                        source_root=source_root, version=e["version"],
                         tier=e["tier"], dirty=dirty, caller_git_rev=e.get("caller_git_rev"),
                         notes=e.get("notes", ""), provenance=provenance,
                         benchmark_git_rev=benchmark_git_rev, created=created,
