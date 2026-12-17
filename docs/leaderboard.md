@@ -54,6 +54,8 @@ bench save --dataset mping --caller relocate3-bwa-bwa
 
 - **Version:** taken from `reports/.../resources/<caller>/<sample>.caller_version.json`.
   The array job writes this file for each task. If no version was recorded, pass `--version`.
+  A rerun task whose sample is already complete (`.run_complete`) keeps the existing record,
+  or writes none: it is never relabelled with the version checked out at rerun time.
 - **Clean or dirty (changed workflow):** a full-tier save needs an explicit decision about
   whether the caller source was modified. The decision comes from the recorded `dirty` key
   when git was checked. If nothing was recorded, or the record has no `dirty` key (the

@@ -169,16 +169,24 @@ export ADAPTER_DIR="$ADAPTER"
 
 TIME_FILE="$RES_DIR/${SAMPLE}.time-v.txt"
 VERSION_FILE="$RES_DIR/${SAMPLE}.caller_version.json"
-rm -f "$VERSION_FILE"   # never let a previous run's record describe this run
-echo "[$(date)] recording caller version"
-if ! "$PY" pipeline/write_caller_version.py \
-  --config "$CONFIG" \
-  --caller "$CALLER" \
-  --repo "${RT3_REPO:-}" \
-  --adapter-dir "$ADAPTER" \
-  --out "$VERSION_FILE"; then
-  echo "WARNING: could not record caller version; bench save will need --version and --clean/--dirty" >&2
+# >>> caller version hook (tests/test_write_caller_version.py runs this block)
+# A completed sample is skipped by its adapter, so the caller is not rerun:
+# keep its existing record (or none), never relabel it with today's version.
+if [[ -e "$OUTDIR/.run_complete" ]]; then
+  echo "[$(date)] sample already complete: keeping its caller version record (if any)"
+else
+  rm -f "$VERSION_FILE"   # never let a previous run's record describe this run
+  echo "[$(date)] recording caller version"
+  if ! "$PY" pipeline/write_caller_version.py \
+    --config "$CONFIG" \
+    --caller "$CALLER" \
+    --repo "${RT3_REPO:-}" \
+    --adapter-dir "$ADAPTER" \
+    --out "$VERSION_FILE"; then
+    echo "WARNING: could not record caller version; bench save will need --version and --clean/--dirty" >&2
+  fi
 fi
+# <<< caller version hook
 echo "[$(date)] running caller adapter: $ADAPTER/run.sh"
 /usr/bin/time -v -o "$TIME_FILE" bash "$ADAPTER/run.sh"
 

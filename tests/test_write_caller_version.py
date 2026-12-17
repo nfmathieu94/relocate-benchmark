@@ -157,10 +157,91 @@ class ArrayHookTest(unittest.TestCase):
         self.assertLess(text.index('rm -f "$VERSION_FILE"'),
                         text.index("pipeline/write_caller_version.py"))
 
+    def test_completed_sample_check_guards_removal(self):
+        text = (ROOT / "pipeline/run_benchmark_array.sh").read_text()
+        self.assertLess(text.index('if [[ -e "$OUTDIR/.run_complete" ]]'),
+                        text.index('rm -f "$VERSION_FILE"'))
+
     def test_hook_is_non_fatal(self):
         # The script runs under set -euo pipefail: an unguarded failure aborts the task.
         text = (ROOT / "pipeline/run_benchmark_array.sh").read_text()
         self.assertIn('if ! "$PY" pipeline/write_caller_version.py', text)
+
+
+HOOK_START = "# >>> caller version hook"
+HOOK_END = "# <<< caller version hook"
+FAKE_PY = """#!/usr/bin/env bash
+# stands in for "$PY pipeline/write_caller_version.py ... --out FILE"
+echo called >> "$CALLS"
+[[ "${FAKE_FAIL:-0}" == 1 ]] && exit 3
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == --out ]]; then echo '{"new": true}' > "$2"; fi
+  shift
+done
+"""
+
+
+class ArrayHookRunTest(unittest.TestCase):
+    """Run the hook block extracted from run_benchmark_array.sh under bash -euo pipefail."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.outdir = base / "runs/toy/c/s1"
+        self.outdir.mkdir(parents=True)
+        self.res = base / "res"
+        self.res.mkdir()
+        self.version_file = self.res / "s1.caller_version.json"
+        self.calls = base / "calls.log"
+        self.fake = base / "fakepy"
+        self.fake.write_text(FAKE_PY)
+        self.fake.chmod(0o755)
+        text = (ROOT / "pipeline/run_benchmark_array.sh").read_text()
+        start, end = text.index(HOOK_START), text.index(HOOK_END)
+        self.hook = text[start:end]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_hook(self, fail=False):
+        env = {"PATH": "/usr/bin:/bin", "PY": str(self.fake), "CALLS": str(self.calls),
+               "OUTDIR": str(self.outdir), "RES_DIR": str(self.res),
+               "VERSION_FILE": str(self.version_file), "CONFIG": "c.toml", "CALLER": "c",
+               "ADAPTER": "callers/c", "FAKE_FAIL": "1" if fail else "0"}
+        return subprocess.run(["bash", "-euo", "pipefail", "-c", self.hook], env=env,
+                              capture_output=True, text=True, cwd=self.tmp.name)
+
+    def called(self):
+        return self.calls.is_file()
+
+    def test_completed_sample_keeps_existing_record(self):
+        (self.outdir / ".run_complete").write_text("done\n")
+        self.version_file.write_text('{"old": true}\n')
+        r = self.run_hook()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.version_file.read_text(), '{"old": true}\n')
+        self.assertFalse(self.called())
+
+    def test_completed_sample_without_record_writes_none(self):
+        (self.outdir / ".run_complete").write_text("done\n")
+        r = self.run_hook()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.version_file.exists())
+        self.assertFalse(self.called())
+
+    def test_incomplete_sample_replaces_stale_record(self):
+        self.version_file.write_text('{"old": true}\n')
+        r = self.run_hook()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.version_file.read_text(), '{"new": true}\n')
+        self.assertTrue(self.called())
+
+    def test_failed_record_is_non_fatal_and_leaves_no_stale_record(self):
+        self.version_file.write_text('{"old": true}\n')
+        r = self.run_hook(fail=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.version_file.exists())
+        self.assertIn("WARNING", r.stderr)
 
 
 if __name__ == "__main__":

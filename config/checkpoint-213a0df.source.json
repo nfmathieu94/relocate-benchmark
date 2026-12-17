@@ -25,7 +25,7 @@
   "benchmark_sha256": {
     "scoring/score_calls.py": "41d6bb3d75c82171871469f854ba0898d0e20d68ce81a84336348feb3208fd21",
     "pipeline/config_env.py": "1f4b21fde7ae7a33ad92b43919c10807602a5f0ed8c45c9e411a629551533757",
-    "pipeline/run_benchmark_array.sh": "dda57aab56f48f231f5d0966eb4f025b9e7f3f6cb2d4a5a8ccc06799d737e152",
+    "pipeline/run_benchmark_array.sh": "aad4f33221a2ac52d226197405ce67a5cae1df31919581363341e8f504502f1e",
     "tests/test_coordinate_policy.py": "49be078f74653e02819c88cb7e39e63f964f9b7d9814244530770545d117da7d",
     "config/benchmark.checkpoint-213a0df.toml": "8fd05c94d314c52788bfb9e86622d173ee728681372fe0c6b8e97d45edcdacc3",
     "callers/relocate3-checkpoint-213a0df/verify_source.py": "bd7bf74c022137c6c0f74b977013417958a1ebb44de0e30368b55c91011bbe79",
