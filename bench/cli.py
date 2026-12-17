@@ -47,11 +47,12 @@ def cmd_dataset_add(a) -> int:
 
 def cmd_save(a) -> int:
     _log(f"save dataset={a.dataset} caller={a.caller} version={a.version} tier={a.tier} "
+         f"dirty={a.dirty} "
          f"config={a.config} source_root={a.source_root}")
     bid = save_bundle(cfg=load_config(a.config), dataset=a.dataset, caller=a.caller,
                       results_root=a.results_root, source_root=a.source_root,
                       version=a.version, tier=a.tier,
-                      dirty=True if a.dirty else None, notes=a.notes,
+                      dirty=a.dirty, notes=a.notes,
                       provenance={"config": a.config},
                       benchmark_git_rev=_git_rev(), created=_now(), dry_run=a.dry_run)
     _log(("would save " if a.dry_run else "saved ") + bid)
@@ -104,7 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--caller", required=True)
     sp.add_argument("--version", help="required when the run recorded no caller version")
     sp.add_argument("--tier", choices=TIERS, default="full")
-    sp.add_argument("--dirty", action="store_true", help="mark the caller source as modified")
+    state = sp.add_mutually_exclusive_group()
+    state.add_argument("--dirty", dest="dirty", action="store_const", const=True,
+                       help="mark the caller source as modified")
+    state.add_argument("--clean", dest="dirty", action="store_const", const=False,
+                       help="mark the caller source as unmodified (needed for a full-tier "
+                            "run with no recorded caller_version.json)")
     sp.add_argument("--notes", default="")
     sp.add_argument("--dry-run", action="store_true")
     sp.set_defaults(func=cmd_save)

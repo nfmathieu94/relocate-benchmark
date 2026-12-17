@@ -31,7 +31,7 @@ class CliTest(unittest.TestCase):
         common = ["--config", self.cfg, "--source-root", str(self.src)]
         self.assertEqual(self.run_cli("dataset-add", "--dataset", "toy", *common)[0], 0)
         self.assertEqual(self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
-                                      "--version", "1.0", *common)[0], 0)
+                                      "--version", "1.0", "--clean", *common)[0], 0)
         self.assertEqual(self.run_cli("rescore", "--check")[0], 0)
         p = Path(self.results) / "bundles/toy/toycaller/1.0/scores/precision.tsv"
         p.write_text("stale\n")
@@ -40,6 +40,17 @@ class CliTest(unittest.TestCase):
         self.assertIn("toy/toycaller/1.0", err)
         self.assertEqual(self.run_cli("rescore")[0], 0)
         self.assertEqual(self.run_cli("rescore", "--check")[0], 0)
+
+    def test_clean_and_dirty_are_exclusive(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            main(["save", "--dataset", "toy", "--caller", "toycaller", "--clean", "--dirty"])
+
+    def test_dirty_flag_marks_bundle_dirty(self):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.run_cli("dataset-add", "--dataset", "toy", *common)
+        self.assertEqual(self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+                                      "--version", "1.0", "--dirty", *common)[0], 0)
+        self.assertTrue((Path(self.results) / "bundles/toy/toycaller/1.0-dirty").is_dir())
 
     def test_refusal_prints_error_and_exits_1(self):
         code, err = self.run_cli("save", "--config", self.cfg, "--source-root", str(self.src),
