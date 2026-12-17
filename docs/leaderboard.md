@@ -43,7 +43,37 @@ Rule: `results/bundles/**` is append-only. Nothing is ever overwritten, except `
 which only `bench rescore` rewrites. A dataset's scoring parameters are fixed when it is
 registered. Re-registering with different truth or scoring is refused.
 
-## Commands
+## Run lifecycle (command-first)
+
+Steps 1-5 for every benchmark run. `<id>` = `YYYY-MM-DD-slug` (lowercase letters, digits, `-`).
+
+```bash
+# 1. Create the run record, then say why the run exists.
+bench run new <id> --title "RelocaTE3 <rev> vs RelocaTE2 on mping"
+$EDITOR results/runs/<id>/run.md        # fill "Why this run"; delete the TODO line
+
+# 2. Submit the SLURM array(s) (see the repository's pipeline docs), then list each job.
+bench run add-job <id> 1234567 --note "mping array"      # rerun-safe
+
+# 3. Save each caller x dataset as a bundle (dry run first).
+bench save --run <id> --dataset mping --caller relocate3-bwa-bwa --source-root ../relocate-benchmark --dry-run
+bench save --run <id> --dataset mping --caller relocate3-bwa-bwa --source-root ../relocate-benchmark
+
+# 4. Review and validate.
+bench run show <id>      # purpose + one row per bundle
+bench check              # every bundle in exactly one run record; native/ files intact
+bench rescore --check    # 0 stale
+
+# 5. Free disk: dry run, read it, then delete.
+bench prune --run <id> --source-root ../relocate-benchmark
+bench prune --run <id> --source-root ../relocate-benchmark --yes
+```
+
+### Disk context
+
+On 2026-12-17 `/bigdata` was 97% full. One sample's intermediates (BAMs, `raw/`) take
+~24-35 GB; the checkpoint ricetelib run alone is 565 GB. Save, then prune, as soon as a run
+is finished.
 
 ### Register a dataset (once)
 
@@ -51,263 +81,222 @@ registered. Re-registering with different truth or scoring is refused.
 bench dataset-add --dataset mping --config config/benchmark.toml
 ```
 
-Reads `truth/<dataset>/` and the config's `[scoring]`. Both `match_window` and
-`coordinate_policy` are required: registration fixes them for good, so the policy is never
-defaulted. `config/benchmark.toml` states `match_window = 10`, `coordinate_policy =
-"tsd-interval"`, the same as the registered datasets. Rerun-safe: the same content prints
-`unchanged`.
+Reads `truth/<dataset>/` and the config's `[scoring]`. `match_window` and `coordinate_policy`
+are both required and fixed at registration (never defaulted). `config/benchmark.toml` uses
+`match_window = 10`, `coordinate_policy = "tsd-interval"`. Rerun-safe (`unchanged`).
 
-### Run records (before saving)
+### Run records
 
-Every bundle belongs to exactly one run record. Create the record before the run, and say why
-the run exists before any results are saved into it:
+Every bundle belongs to exactly one run record.
 
-```bash
-bench run new 2026-12-20-example --title "RelocaTE3 <rev> vs RelocaTE2 on mping"
-$EDITOR results/runs/2026-12-20-example/run.md     # fill in "Why this run" (remove the TODO line)
-bench run add-job 2026-12-20-example 1234567 --note "mping array"   # per SLURM job; rerun-safe
-bench run show 2026-12-20-example                  # purpose + one row per bundle
-bench check                                        # every bundle in exactly one run record
-```
-
-- The id is `YYYY-MM-DD-slug` (lowercase letters, digits, `-`).
 - `bench save` refuses while `run.md` still holds the
   `<!-- TODO: describe why this run exists -->` line, or "Why this run" is empty.
 - Caller versions, parameters and datasets are not written into the record: `bench run show`
-  derives them from the listed bundles' manifests (dataset, caller, version, tier, dirty,
+  derives them from the bundles' manifests (dataset, caller, version, tier, dirty,
   params = first 12 characters of `params_sha256`, samples, run_date).
-- `bench run link <id> <dataset>/<caller>/<version>... [--config PATH]` lists bundles that
-  were saved before run records existed (the 18 checkpoint bundles). The bundles are not
-  modified. A bundle that is listed in another run, or whose manifest has another `run_id`,
-  is refused.
+- `bench run link <id> <dataset>/<caller>/<version>... [--config PATH]` lists bundles saved
+  before run records existed (the 18 checkpoint bundles). Bundles are not modified. A bundle
+  listed in another run, or whose manifest has another `run_id`, is refused.
 - `bench check` fails when a bundle is in no run record or in more than one, when a run lists
-  a bundle that does not exist, or when a bundle's `run_id` names another run. Bundles saved
-  before run records (no `run_id`) pass if they are listed exactly once. It also fails when a bundle's
-  `native/` files do not match `native_sha256`, or are not listed there (see Keep list).
-- Every change to `run.toml` (`save --run`, `run add-job`, `run link`, `prune --yes`)
-  holds the run's lock file `results/runs/<id>/.run.lock` (created exclusively; it records
-  pid, host and time) from reading to writing, so concurrent saves into one run do not lose
-  listings. `prune --yes` holds it for its whole run, including deletion, which can take
-  many minutes. A command waits up to 30 s for another writer, then stops with an error
-  naming the lock. If no bench command is still running for that run, the lock is stale
-  (a killed process): remove it with `rm results/runs/<id>/.run.lock`. A process removes
-  the lock only while it still holds that process's own line. Otherwise it leaves the lock
-  and warns.
-- `run.toml` `slurm_jobs` entries must be tables `{id = "<digits or digits_digits>",
-  note = "..."}`. `bench check` and `bench prune` refuse anything else (a bare `"1234"`
-  would otherwise escape prune's SLURM check). The new `run.toml` is written to a unique
-  temporary file, fsynced, checked to parse back to the same content, then renamed into
-  place.
-- `save --run` checks that the run and every other run record are readable, and that no
-  other run lists the bundle, before writing the bundle. If listing it still fails after
-  the bundle is written, the error gives the repair command
+  a missing bundle, when a bundle's `run_id` names another run, or when `native/` files do not
+  match `native_sha256` or are not listed there. Bundles without `run_id` pass if listed once.
+- Every change to `run.toml` (`save --run`, `run add-job`, `run link`, `prune --yes`) holds
+  `results/runs/<id>/.run.lock` (created exclusively; records pid, host, time). `prune --yes`
+  holds it for the whole run, including deletion. A command waits up to 30 s, then stops
+  naming the lock. If no bench command is still running for that run, the lock is stale:
+  `rm results/runs/<id>/.run.lock`. A process removes the lock only if it still holds its own
+  line.
+- `slurm_jobs` entries must be tables `{id = "<digits or digits_digits>", note = "..."}`;
+  `bench check` and `bench prune` refuse anything else (a bare `"1234"` would escape prune's
+  SLURM check). `run.toml` is written to a temp file, fsynced, re-parsed, then renamed.
+- `save --run` first checks that every run record is readable and no other run lists the
+  bundle. If listing fails after the bundle is written, the error gives the repair command
   (`bench run link <id> <bundle> --config <config>`).
 
-### Save a finished run
+### Save a finished run (`bench save`)
 
-```bash
-bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa --dry-run   # validate + score, write nothing
-bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa
+`--run <id>` is required. The manifest gets a top-level `run_id`; afterwards the bundle id
+and the `--config` path are added to `run.toml`. `--dry-run` validates, scores and links
+nothing.
+
+- **Version:** from `reports/.../resources/<caller>/<sample>.caller_version.json` (written by
+  each array task). If none was recorded, pass `--version`. A rerun of an already complete
+  sample (`.run_complete`) keeps the existing record; it is never relabelled.
+- **Clean or dirty:** a full-tier save needs an explicit decision on whether the caller source
+  was modified. It comes from the recorded `dirty` key when git was checked. Otherwise pass it:
+  ```bash
+  bench save --run <id> --dataset mping --caller relocate2 --version 2.0.1 --clean   # unmodified
+  bench save --run <id> --dataset mping --caller relocate2 --version 2.0.1 --dirty   # adds -dirty to version
+  bench save --run <id> --dataset mping --caller relocate2 --version 2.0.1 --tier dev # dev/legacy: defaults to clean
+  ```
+  `--clean` / `--dirty` must agree with a recorded git state. `--caller-git-rev REV` records the
+  caller's git revision when nothing recorded it, and must agree with a recorded one.
+- **Tiers** (`--tier full|dev|legacy`):
+  - `full`: leaderboard. Every sample has resource rows or a recorded exception.
+  - `dev`: accuracy only (replay runs); resources not compared.
+  - `legacy`: imported without exact provenance. Previews only, never releases.
+
+  The five RelocaTE3 checkpoint aligner variants (`relocate3-*` at `213a0df`) are `full`: their
+  source is pinned file by file in `config/checkpoint-213a0df.source.json` and checked by
+  `verify_source.py` before each task.
+
+  Replay and frozen runs re-use earlier results and can only be saved with `--tier dev`. A
+  caller is a replay run when its config has `replay_manifest`, frozen when its adapter is
+  `frozen` (the pipeline's rule: `adapter_type`, else the `adapter` directory name, default
+  `callers/<caller>`), or when a recorded `mode` is not `run`.
+- **Run date:** `run_date` (YYYY-MM-DD) is the UTC date of the earliest `recorded_at` in the
+  samples' `caller_version.json`. If none has one, pass `--run-date YYYY-MM-DD` (legacy import:
+  `run_date = "..."` in the mapping entry); otherwise it is left out.
+- `--notes "..."` is stored in the manifest.
+- **Provenance:** `source_config`, `source_root` and `work_dir` (absolute, resolved), and
+  `benchmark_dirty` (tracked files of this repository modified at save time; `null` if git
+  failed).
+- **One parameter set per caller name:** parameters are the caller's config block minus
+  `enabled`, `repo`, `label`, `adapter`, `adapter_type`, `version`; their canonical-JSON sha256
+  is `provenance.params_sha256`. A save is refused if any existing bundle of the same caller
+  name (any dataset or version) has different parameters: give each parameter set its own
+  caller name (e.g. `relocate3-blat-bwa-mm3`). Omitted keys count as the adapter's default (its
+  `run.sh`; adapter chosen as the pipeline does), so leaving out a default is not a different
+  set: relocate3 and the checkpoint adapter `tsd = "..."`, `require_both_junctions = 1`;
+  relocate2 `aligner = "blat"`, `size = 250`, `mismatch = 2`; relocate3-longread
+  `consensus_engine = "abpoa"`, `min_depth = ""`, `family_map = ""`. RelocaTE3 aligners have no
+  default: an omitted aligner falls back to `RT3_ALIGNER` from the submitting shell, which the
+  config does not determine.
+- **Scoring:** a bundle is always scored with the dataset's registered scoring. If the config's
+  `[scoring]` differs (a missing `coordinate_policy` counts as `legacy`, as in the pipeline),
+  the save succeeds and prints `WARNING: the config's [scoring] differs ...`.
+
+#### Samples without resource rows (`missing_resources`)
+
+A full-tier bundle needs a resource row for every sample, unless the sample is a recorded
+exception with a reason. Supported for legacy import only, one table per dataset in the
+mapping:
+
+```toml
+[[bundle]]
+# ... config, datasets, callers, version, tier = "full", dirty = false ...
+
+[bundle.missing_resources.mping]
+cov30x_rep2 = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
 ```
 
-- **Version:** taken from `reports/.../resources/<caller>/<sample>.caller_version.json`.
-  The array job writes this file for each task. If no version was recorded, pass `--version`.
-  A rerun task whose sample is already complete (`.run_complete`) keeps the existing record,
-  or writes none: it is never relabelled with the version checked out at rerun time.
-- **Clean or dirty (changed workflow):** a full-tier save needs an explicit decision about
-  whether the caller source was modified. The decision comes from the recorded `dirty` key
-  when git was checked. If nothing was recorded, or the record has no `dirty` key (the
-  version came from the config or is unknown), you must pass it yourself:
-  ```bash
-  bench save --run 2026-12-20-example --dataset mping --caller relocate2 --version 2.0.1 --clean   # source unmodified
-  bench save --run 2026-12-20-example --dataset mping --caller relocate2 --version 2.0.1 --dirty   # adds -dirty to the version
-  bench save --run 2026-12-20-example --dataset mping --caller relocate2 --version 2.0.1 --tier dev   # dev/legacy: defaults to clean
-  ```
-- **Tiers:**
-  - `full`: leaderboard. Every sample has resource rows, or a recorded exception.
-  - `dev`: accuracy only, for example replay runs; resources are not compared.
-  - `legacy`: older runs imported without exact provenance (unknown caller revision or
-    source state). For previews only, never for releases.
+Stored in `manifest.json` under `provenance.missing_resources`. A listed sample that has
+resource rows is refused (`stale exception`); an unlisted missing one is refused too.
 
-  The five RelocaTE3 checkpoint aligner variants (`relocate3-*` at `213a0df`) are `full`,
-  not `legacy`: their caller source is pinned file by file in
-  `config/checkpoint-213a0df.source.json` and checked by `verify_source.py` before each
-  task.
+#### Keep list (native outputs + logs)
 
-  Replay and frozen runs re-use earlier results, so they can only be saved with
-  `--tier dev`. A caller is a replay run when its config has `replay_manifest`, and frozen
-  when its adapter is `frozen` (the pipeline's rule: `adapter_type`, else the name of the
-  `adapter` directory, default `callers/<caller>`), or when a recorded `mode` is not `run`.
-- **Run:** `--run <id>` is required. The manifest gets a top-level `run_id`; after the bundle
-  is in place, its id and the `--config` path are added to the run's `run.toml`. `--dry-run`
-  links nothing.
-- `--notes "..."` is stored in the manifest.
-- `--caller-git-rev REV` records the caller's git revision when nothing recorded it. It must
-  agree with a recorded one.
-- `--clean` / `--dirty` must agree with a recorded git `dirty` state, if there is one.
-- **Run date:** `run_date` (YYYY-MM-DD) is the UTC date of the earliest `recorded_at` in the
-  samples' `caller_version.json`. When no record has one, pass `--run-date YYYY-MM-DD`
-  (legacy import: `run_date = "…"` in the mapping entry); otherwise it is left out.
-- **Provenance:** `source_config` (the config path), `source_root` and `work_dir` (absolute,
-  resolved), and `benchmark_dirty` (tracked files of this repository modified at save time,
-  from `git status --porcelain --untracked-files=no`; `null` if git failed).
-- **One parameter set per caller name:** the caller's parameters are its config block minus
-  `enabled`, `repo`, `label`, `adapter`, `adapter_type`, `version`. Their sha256 (canonical
-  JSON) is stored as `provenance.params_sha256`. A save is refused if any existing bundle of
-  the same caller name (any dataset or version) has different parameters: give each parameter
-  set its own caller name (for example `relocate3-blat-bwa-mm3`).
-  Omitted keys count as the adapter's default (from its `run.sh`, adapter chosen as the
-  pipeline does: `adapter_type`, else the adapter directory name), so leaving out a default
-  is not a different parameter set: relocate3 and the checkpoint adapter `tsd = "..."`,
-  `require_both_junctions = 1`; relocate2 `aligner = "blat"`, `size = 250`, `mismatch = 2`;
-  relocate3-longread `consensus_engine = "abpoa"`, `min_depth = ""`, `family_map = ""`.
-  The RelocaTE3 aligners have no default here: an omitted aligner falls back to
-  `RT3_ALIGNER` from the submitting shell, which the config does not determine.
-- **Scoring:** a bundle is always scored with the dataset's registered scoring. If the
-  config's `[scoring]` differs (a missing `coordinate_policy` counts as `legacy`, as in the
-  pipeline), the save still succeeds and prints `WARNING: the config's [scoring] differs …`:
-  the run's own pipeline report used other scoring rules than the bundle.
+`bench prune` deletes a sample's run dir, so `bench save` first copies the caller's small
+native outputs into the bundle; calls can then be re-normalized without rerunning the caller.
 
-### Keep list (native outputs + logs)
-
-`bench prune` later deletes a sample's run dir (BAMs, `raw/`: ~24-35 GB/sample), so
-`bench save` first copies the caller's small native outputs into the bundle. Calls can then
-be re-normalized without rerunning the caller.
-
-- **Keep list:** `callers/<adapter>/keep.txt`, one glob per line relative to the sample run
-  dir (`runs/.../<dataset>/<caller>/<sample>/`). The adapter dir is the caller config's
-  `adapter` (default `callers/<caller>`), read from this repository, **not** from
-  `--source-root`. A missing keep list is refused at `--tier full` (warning at other tiers).
-- **Glob syntax** (Python `pathlib` glob, matched per sample):
-  - A line starting with `#` is a comment. After whitespace, ` # …` is an inline comment.
-    A `#` with no whitespace before it is part of the glob.
-  - A leading `?` marks the glob optional (`?relocate2.driver.log`).
-  - `*` matches any characters within one path component, including a leading dot (it
-    matches dotfiles). `?` inside a glob matches one character. `[abc]` is a character
-    class, so a literal `[` must be written `[[]`.
-  - Refused: absolute globs, `..`, a line naming the run dir itself (`.` or `./`), and
-    recursive `**`.
+- **File:** `callers/<adapter>/keep.txt`, one glob per line, relative to the sample run dir
+  (`runs/.../<dataset>/<caller>/<sample>/`). The adapter is the config's `adapter` (default
+  `callers/<caller>`), read from this repository, **not** `--source-root`. A missing keep list
+  is refused at `--tier full` (warning below).
+- **Syntax** (Python `pathlib` glob, per sample): `#` starts a comment line; ` # ...` after
+  whitespace is an inline comment (a `#` with no whitespace before it is part of the glob). A
+  leading `?` marks the glob optional (`?relocate2.driver.log`). `*` matches within one path
+  component, dotfiles included; `?` inside a glob is one character; `[abc]` is a class (write a
+  literal `[` as `[[]`). Refused: absolute globs, `..`, `.` / `./`, recursive `**`.
 
   | adapter | keeps |
   |---|---|
-  | `relocate2` | `raw/repeat/results/ALL.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `?relocate2.driver.log` (optional) |
+  | `relocate2` | `raw/repeat/results/ALL.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `?relocate2.driver.log` |
   | `relocate3`, `relocate3-checkpoint-213a0df` | `raw/results/*.all_nonref_insert.{characTErized.txt,characTErized.gff,txt}`, `raw/results/*.all_nonref_supporting.txt` |
-| `relocate3-replay` | as `relocate3`, plus `replay_source.txt` (read by `callers/relocate3/run.sh` when the sample is rerun) |
+  | `relocate3-replay` | as `relocate3`, plus `replay_source.txt` (read when the sample is rerun) |
   | `relocate3-longread` | `raw/results/ALL.*.all_nonref_insert.characTErized.*`, `provenance.txt`; optional `?raw/results/timing.tsv`, `?raw/results/ALL.*.ref_absence.txt` |
-  | `frozen` | `frozen_source.tsv` (the source calls path; the adapter copies calls only) |
+  | `frozen` | `frozen_source.tsv` (source calls path; the adapter copies calls only) |
 
-- **Stored as** `native/<sample>/<path>.gz` (deterministic gzip). The sha256 of each file's
-  uncompressed content is in `provenance.native_sha256` = `{sample: {path: sha256}}`. That
-  key is absent when the adapter has no keep list (only possible below `full`), and
-  `{sample: {}}` for a keep list with no globs.
-- **Only regular files:** symlinks are skipped and symlinked directories are never followed.
-  A glob that is absolute or contains `..` is refused. Each file is capped at 50 MB (refused
-  above that: fix the keep list).
-- **A glob matching nothing** for a sample is refused at `--tier full` (the error lists each
-  sample and glob) and a warning at `dev` / `legacy`. An optional (`?`) glob matching nothing
-  is only a warning at every tier: the checkpoint-213a0df RelocaTE2 runs have no
-  `relocate2.driver.log` (the run dirs predate it), so they warn.
-- **`provenance.native_keep`** records what the keep list was when saved:
-  `{keep_list: "callers/<adapter>/keep.txt", sha256: <of keep.txt>, globs: [as written,
-  "?"-prefixed if optional], unmatched: {sample: [globs that matched nothing; optional ones
-  keep their "?"]}}`. Bundles saved before this have no `native_keep`.
+- **Stored as** `native/<sample>/<path>.gz` (deterministic gzip). Uncompressed sha256s are in
+  `provenance.native_sha256` = `{sample: {path: sha256}}`: absent when the adapter has no keep
+  list (only below `full`), `{sample: {}}` for a keep list with no globs.
+- **Only regular files:** symlinks are skipped, never followed. Cap 50 MB per file (refused
+  above: fix the keep list).
+- **A glob matching nothing** for a sample: refused at `full` (error lists sample and glob),
+  warning at `dev` / `legacy`. An optional (`?`) glob matching nothing is only a warning at
+  every tier (the checkpoint-213a0df RelocaTE2 runs have no `relocate2.driver.log`).
+- **`provenance.native_keep`** = `{keep_list, sha256 (of keep.txt), globs (as written),
+  unmatched: {sample: [globs]}}`. Bundles saved before it have none.
 - **`time -v`:** `reports/.../resources/<caller>/<sample>.time-v.txt` is copied to
-  `resources/time-v/<sample>.txt.gz` when present. Its sha256 (uncompressed) goes in
-  `provenance.time_v_sha256` = `{sample: sha256}`, which is `{}` when there are none.
-- **Integrity:** `bench check` (and `bench prune`) decompress every
-  `native/<sample>/<path>.gz` and `resources/time-v/<sample>.txt.gz`. Each sha256 must
-  equal its `native_sha256` / `time_v_sha256` entry. A file in either directory with no
-  manifest entry is an error. Bundles without these keys (the 18 imported ones) pass.
-- `--dry-run` makes the same checks and writes nothing. Bundles saved before the keep list
-  (the 18 checkpoint bundles) have no `native/`; they stay valid.
+  `resources/time-v/<sample>.txt.gz` when present; sha256 in `provenance.time_v_sha256`
+  (`{}` when none).
+- **Integrity:** `bench check` and `bench prune` decompress every `native/.../*.gz` and
+  `resources/time-v/*.gz` and compare with the manifest sha256s. A file with no manifest entry
+  is an error. Bundles without these keys (the 18 imported ones, no `native/`) pass.
 
 ### Prune a run's intermediates (`bench prune`)
 
-A sample run dir holds ~24-35 GB of intermediates (BAMs, `raw/`). Once a run's bundles are
-saved, `bench prune` deletes them. It checks every sample of every bundle listed in the
-run's `run.toml`, and prunes a sample only if all checks pass. Otherwise it skips that
-sample and prints the reason. A sample is never pruned in part.
+Once a run's bundles are saved, `bench prune` deletes the sample intermediates. It checks every
+sample of every bundle listed in `run.toml` and prunes a sample only if all checks pass;
+otherwise it skips it and prints the reason. A sample is never pruned in part.
 
-**Always dry run first.** Without `--yes` nothing changes (not even `run.toml`):
+**Always dry run first.** Without `--yes` nothing changes (not even `run.toml`) and no lock is
+taken:
 
 ```bash
-bench prune --run 2026-12-20-example --source-root ../relocate-benchmark          # dry run
-bench prune --run 2026-12-20-example --source-root ../relocate-benchmark --yes    # delete
+bench prune --run <id> --source-root ../relocate-benchmark          # dry run
+bench prune --run <id> --source-root ../relocate-benchmark --yes    # delete
 ```
 
-The dry run prints one line per sample (`would prune … would free 31.2 GiB (412 files)`,
-`skip …: <reason>` or `already pruned …`) and a total. It takes no lock.
+Output: one line per sample (`would prune ... would free 31.2 GiB (412 files)`,
+`skip ...: <reason>`, `already pruned ...`) and a total.
 
-**`--source-root` must be the checkout the bundle was saved from.** It must match the
-bundle's `provenance.source_root` after resolving symlinks. Otherwise the whole bundle is
-skipped: `saved from source root X; pass --source-root X`. Protected roots are resolved
-against it, so a broader root (a parent directory, or `/`) cannot bypass them. Bundles
-with a relative or missing `source_root`/`work_dir` (the 18 imported ones) are always
-skipped.
+Options: `--allow-calls-only` (also prune samples whose bundle has no native outputs),
+`--allow-incomplete-keep` (also prune samples where a required keep glob matched nothing),
+`--no-slurm-check` (needed only when `squeue` is not available).
 
-**Exit code:** 0 when every sample was (or would be) pruned or was already pruned. 2 when
-any sample was skipped or failed. 1 for a refusal before anything happens: running SLURM
-jobs, a malformed `run.toml`, a missing protected-runs config, or a held lock.
+**`--source-root` must equal the bundle's `provenance.source_root`** (symlinks resolved),
+else the whole bundle is skipped (`saved from source root X; pass --source-root X`). Protected
+roots are resolved against it, so a broader root cannot bypass them. Bundles with a relative or
+missing `source_root`/`work_dir` (the 18 imported ones) are always skipped.
 
-Checks for each sample (run dir = the bundle's `provenance.work_dir/<sample>`):
+**Exit codes:** 0 when every sample was (or would be) pruned or was already pruned; 2 when any
+sample was skipped or failed; 1 for a refusal before anything happens (running SLURM jobs,
+malformed `run.toml`, missing protected-runs config, held lock).
 
-- The bundle's manifest is valid, and its stored `calls/<sample>.tsv.gz` matches
-  `calls_sha256`. Its `native/` files all pass the integrity check above. If any fails,
-  every sample of that bundle is skipped.
-- `work_dir` is absolute. The run dir is a real directory with no symlinked path component.
-  It lies strictly inside `realpath(--source-root)`, and it is neither inside nor around a
-  protected root.
-- A run dir listed by two bundles is checked once, for the first bundle in `run.toml`. The
-  later one is skipped: `already covered by <bundle id>`.
-- An error reading the run dir (e.g. a permission error) skips the sample with the reason.
-- `calls.normalized.tsv` is a regular file whose sha256 equals the bundle's
-  `calls_sha256[sample]`.
-- Every file in the bundle's `native_sha256[sample]` exists in the bundle and in the run
-  dir, and both copies have that sha256. A native output whose kept copy differs is never
-  deleted. A bundle without `native_sha256` (saved without a keep list, such as the 18
-  imported checkpoint bundles) is skipped unless you pass `--allow-calls-only`.
-- When the bundle was saved, no required (non-`?`) keep glob may have been unmatched for
-  this sample (`native_keep.unmatched`). This can only happen below full tier. Otherwise
-  the sample is skipped unless you pass `--allow-incomplete-keep`.
-- **SLURM:** if `squeue` exists, prune refuses while any job in `run.toml` `slurm_jobs` is
-  still queued or running (`squeue -h -j <ids> -o %i`). Purged job ids ("Invalid job id
-  specified") count as finished. Any other `squeue` failure, or a timeout (120 s), refuses.
-  Without `squeue`, you must pass `--no-slurm-check`.
+**Checks per sample** (run dir = `provenance.work_dir/<sample>`):
 
-**Protected runs:** `config/protected_runs.toml` lists run roots, relative to
-`--source-root`, that prune never deletes from. One default entry is
-`runs/checkpoint-213a0df`, which the dev replay tier
-(`config/replay/checkpoint-213a0df.json`) and the frozen RelocaTE2 baseline read. Prune
-refuses to run if this file is missing. The default also protects
-`runs/checkpoint-213a0df-r2-recovery`, which holds the RelocaTE2 recovery runs and, under
-`original-results/`, the original pre-recovery RelocaTE2 outputs.
+- The bundle manifest is valid, `calls/<sample>.tsv.gz` matches `calls_sha256`, and all
+  `native/` files pass the integrity check; otherwise every sample of that bundle is skipped.
+- `work_dir` is absolute; the run dir is a real directory with no symlinked path component,
+  strictly inside `realpath(--source-root)`, and neither inside nor around a protected root.
+- A run dir listed by two bundles is checked once, for the first in `run.toml`; the later is
+  skipped (`already covered by <bundle id>`). A read error (e.g. permissions) skips the sample.
+- `calls.normalized.tsv` is a regular file with sha256 = `calls_sha256[sample]`.
+- Every file in `native_sha256[sample]` exists in the bundle and the run dir with that sha256.
+  A bundle without `native_sha256` is skipped unless `--allow-calls-only`.
+- No required (non-`?`) keep glob was unmatched at save time (`native_keep.unmatched`; only
+  possible below full tier), unless `--allow-incomplete-keep`.
+- **SLURM:** if `squeue` exists, prune refuses while any `slurm_jobs` id is queued or running
+  (`squeue -h -j <ids> -o %i`). Purged ids ("Invalid job id specified") count as finished. Any
+  other `squeue` failure or a 120 s timeout refuses.
 
-**What is deleted:** everything in the sample dir except these top-level files:
+**Protected runs:** `config/protected_runs.toml` lists run roots, relative to `--source-root`,
+that prune never deletes from; it refuses to run if the file is missing. Defaults:
+`runs/checkpoint-213a0df` (read by the dev replay tier `config/replay/checkpoint-213a0df.json`
+and the frozen RelocaTE2 baseline) and `runs/checkpoint-213a0df-r2-recovery` (RelocaTE2
+recovery runs and, under `original-results/`, the original pre-recovery outputs).
+
+**What is kept:** everything in the sample dir is deleted except these top-level files:
 `calls.normalized.tsv`, `.run_complete`, `caller_version.json`, `provenance.txt`,
-`replay_source.txt`, `frozen_source.tsv` and `PRUNED.json`. Keeping `.run_complete` lets the pipeline's skip logic still work. Symlinks
-are unlinked and never followed, so their targets are untouched. Directories are removed
-bottom-up.
+`replay_source.txt`, `frozen_source.tsv`, `PRUNED.json`. Symlinks are unlinked, never followed.
+Directories are removed bottom-up.
 
 **Records:**
 
-- Each pruned sample gets a `PRUNED.json` (date, run, bundle, sample, `bytes_freed`,
-  `apparent_bytes`, `files_removed`). A rerun reports the sample as `already pruned` and
-  leaves it alone.
-- `bytes_freed` counts only files with no other hard link (`st_nlink == 1`), so it is a
-  lower bound. `apparent_bytes` counts every size. Output shows `(apparent …)` when the two
-  differ.
-- `--yes` appends `{date, samples, bytes_freed, files_removed}` to `run.toml` `prunes`,
-  under the run lock. `samples` lists `<bundle id>/<sample>`. If any sample failed, the
-  entry also has `failed = [{sample, reason}]`.
+- Each pruned sample gets `PRUNED.json` (date, run, bundle, sample, `bytes_freed`,
+  `apparent_bytes`, `files_removed`); a rerun reports `already pruned`.
+- `bytes_freed` counts only files with no other hard link (`st_nlink == 1`), a lower bound;
+  `apparent_bytes` counts all sizes (`(apparent ...)` is shown when they differ).
+- `--yes` appends `{date, samples, bytes_freed, files_removed}` to `run.toml` `prunes`
+  (`samples` = `<bundle id>/<sample>`; failures add `failed = [{sample, reason}]`).
+- If a deletion fails part way, the sample gets no `PRUNED.json`, the output marks it `FAILED`,
+  `run.toml` records it, and prune exits 2: inspect it by hand.
 
-If a deletion fails part way, that sample gets no `PRUNED.json`. The output marks it
-`FAILED`, `run.toml` records it, and prune exits 2, so you can inspect it by hand.
+**Do not resubmit pipeline tasks over a pruned run dir.** Unsupported: `.run_complete` is not
+enough (e.g. RelocaTE2's `run.sh` runs `validate.py` on complete dirs, which needs deleted
+files). `PRUNED.json` marks a pruned dir. To rerun, move the dir aside and start from scratch.
 
-**Do not resubmit pipeline tasks over a pruned run dir.** This is unsupported: the
-`.run_complete` skip logic is not enough on its own. For example, RelocaTE2's `run.sh`
-runs `validate.py` on complete dirs, and that needs files prune deleted. `PRUNED.json`
-marks a pruned dir. To rerun a pruned sample, move the dir aside first and rerun from
-scratch.
+## Other commands
 
 ### Rescore / check
 
@@ -342,29 +331,8 @@ exists only in the main checkout. Point the source at the main checkout and writ
 in the worktree. The source is only read:
 
 ```bash
-bench save --run 2026-12-20-example --source-root ../relocate-benchmark --dataset mping --caller relocate2 ...
+bench save --run <id> --source-root ../relocate-benchmark --dataset mping --caller relocate2 ...
 ```
-
-A relative `--source-root` is resolved from the repository root, because the pixi task
-`cd`s there.
-
-## Samples without resource rows (`missing_resources`)
-
-A full-tier bundle needs a resource row for every sample, unless that sample is listed as a
-recorded exception with a reason. This is currently supported for legacy import only, with
-one table per dataset:
-
-```toml
-[[bundle]]
-# ... config, datasets, callers, version, tier = "full", dirty = false ...
-
-[bundle.missing_resources.mping]
-cov30x_rep2 = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
-```
-
-The exceptions are stored in `manifest.json` under `provenance.missing_resources`.
-A listed sample that does have resource rows is refused (`stale exception`).
-A missing sample that is not listed is still refused.
 
 ## Refusals and what to do
 

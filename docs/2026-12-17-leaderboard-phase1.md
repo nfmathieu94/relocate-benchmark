@@ -1,5 +1,7 @@
 # Leaderboard phase 1: results store
 
+Superseded in part by `docs/2026-12-17-leaderboard-phase1b.md` (run records, keep lists, prune; `bench save` now needs `--run`).
+
 ## Date/time
 2026-12-17 10:55 PST (America/Los_Angeles). Branch `feat/leaderboard`
 (worktree `../relocate-benchmark-leaderboard`).
