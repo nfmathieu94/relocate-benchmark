@@ -213,6 +213,14 @@ notes = "imported"
         m = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json").read_text())
         self.assertIs(m["provenance"]["benchmark_dirty"], False)
 
+    def test_dry_run_checks_parameters_against_real_bundles(self):
+        self.run_import()
+        self.cfg.write_text(self.cfg.read_text().replace(
+            'adapter = "callers/toycaller"', 'adapter = "callers/toycaller"\nsize = 1'))
+        self.edit_mapping('version = "1.0"', 'version = "2.0"')
+        with self.assertRaisesRegex(BenchError, "different parameters"):
+            self.run_import(dry_run=True)
+
 
 if __name__ == "__main__":
     unittest.main()

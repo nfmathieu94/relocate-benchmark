@@ -14,7 +14,7 @@ from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes,
                       staged_dir, tsv_bytes, write_files)
 from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, check_run_date,
                             validate_manifest)
-from bench.rescore import compute_scores
+from bench.rescore import compute_scores, iter_bundles
 
 
 class BundleExists(BenchError):
@@ -22,7 +22,12 @@ class BundleExists(BenchError):
 
 
 RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "source_root",
-                       "recorded_caller_version", "missing_resources", "benchmark_dirty")
+                       "recorded_caller_version", "missing_resources", "benchmark_dirty",
+                       "params_sha256")
+# Caller config keys that do not change results: one caller name = one parameter set
+# over everything else (design §6).
+NON_PARAMETER_KEYS = frozenset({"enabled", "repo", "label", "adapter", "adapter_type",
+                                "version"})
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
                  "caller_git_rev": (str, type(None)), "version_source": (str, type(None)),
                  "mode": (str,), "recorded_at": (str,)}
@@ -103,6 +108,29 @@ def _check_missing_resources(missing_resources, samples: list[str]) -> dict[str,
     return dict(sorted(missing_resources.items()))
 
 
+def caller_params(block: dict) -> dict:
+    """The caller config's parameters: everything but NON_PARAMETER_KEYS."""
+    return {k: v for k, v in block.items() if k not in NON_PARAMETER_KEYS}
+
+
+def params_sha256(params: dict) -> str:
+    return sha256_bytes(json.dumps(params, sort_keys=True, separators=(",", ":")).encode())
+
+
+def check_params(results_root, caller: str, params: dict) -> None:
+    """Refuse if an existing bundle of this caller name was saved with other parameters."""
+    for bundle_dir in iter_bundles(results_root):
+        if bundle_dir.parent.name != caller:
+            continue
+        manifest = json.loads((bundle_dir / "manifest.json").read_text())
+        old = caller_params(manifest.get("provenance", {}).get("caller_config", {}))
+        diff = sorted(k for k in set(old) | set(params) if old.get(k) != params.get(k))
+        if diff:
+            raise BenchError(f"caller name {caller} was saved with different parameters "
+                             f"({', '.join(diff)}) in {manifest.get('bundle_id')}; "
+                             "use a new caller name per parameter set")
+
+
 def warn_stderr(message: str) -> None:
     print(f"WARNING: {message}", file=sys.stderr)
 
@@ -153,6 +181,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         raise BenchError(f"caller {caller!r} is a {_config_mode(cfg['callers'][caller])} "
                          f"run in the config: {REPLAY_FULL_TIER}")
     ds = load_dataset(results_root, dataset)
+    params = caller_params(cfg["callers"][caller])
+    check_params(results_root, caller, params)
     samples = sorted(ds["truth"])
     missing_resources = _check_missing_resources(missing_resources, samples)
     scoring_warning = _scoring_warning(cfg, ds["meta"]["scoring"])
@@ -272,6 +302,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                        "work_dir": str(work_dir),
                        "source_root": str(src),
                        "benchmark_dirty": benchmark_dirty,
+                       "params_sha256": params_sha256(params),
                        "recorded_caller_version": recorded,
                        **({"missing_resources": missing_resources} if missing_resources else {}),
                        **(provenance or {})},

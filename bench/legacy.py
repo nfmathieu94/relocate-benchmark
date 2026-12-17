@@ -27,7 +27,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from bench.bundle import save_bundle
+from bench.bundle import caller_params, check_params, save_bundle
 from bench.datasets import register_dataset
 from bench.io import BenchError
 from bench.manifest import bundle_id, check_run_date
@@ -138,6 +138,8 @@ def _run(entries, real_root, work_root, source_root, repo_root,
             if (real_root / "bundles" / bid).exists():
                 lines.append(f"skip (exists) {bid}")
                 continue
+            if dry_run:  # the dry run saves into a scratch root without the real bundles
+                check_params(real_root, caller, caller_params(cfg["callers"].get(caller, {})))
             provenance = {"import": "legacy", "source_config": e["config"]}
             if "golden_report" in e:
                 provenance["golden_report"] = e["golden_report"].format(dataset=dataset)

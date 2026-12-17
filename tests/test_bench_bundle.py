@@ -488,6 +488,56 @@ class SaveTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "reserved.*benchmark_dirty"):
             self.save(provenance={"benchmark_dirty": False})
 
+    # Task 5: one parameter set per caller name
+    def with_caller(self, **block):
+        import copy
+        cfg = copy.deepcopy(self.cfg)
+        cfg["callers"]["toycaller"].update(block)
+        return cfg
+
+    def test_params_sha256_recorded_and_excludes_non_parameter_keys(self):
+        import hashlib
+        cfg = self.with_caller(size=250, repo="/a", label="L", enabled=True,
+                               adapter_type="x", version="v")
+        prov = self.manifest(self.save(cfg=cfg))["provenance"]
+        canonical = json.dumps({"size": 250}, sort_keys=True, separators=(",", ":"))
+        self.assertEqual(prov["params_sha256"], hashlib.sha256(canonical.encode()).hexdigest())
+
+    def test_same_params_different_version_is_fine(self):
+        self.save(cfg=self.with_caller(size=250), version="1.0")
+        self.assertEqual(self.save(cfg=self.with_caller(size=250), version="2.0"),
+                         "toy/toycaller/2.0")
+
+    def test_different_params_refused(self):
+        self.save(cfg=self.with_caller(size=250, mismatch=2), version="1.0")
+        for block in ({"size": 300, "mismatch": 2}, {"size": 250},
+                      {"size": 250, "mismatch": 2, "extra": 1}):
+            with self.subTest(block=block):
+                cfg = self.with_caller()
+                cfg["callers"]["toycaller"] = {"adapter": "callers/toycaller", **block}
+                with self.assertRaisesRegex(BenchError,
+                                            "caller name toycaller was saved with different "
+                                            "parameters .*new caller name"):
+                    self.save(cfg=cfg, version="2.0")
+                with self.assertRaises(BenchError):
+                    self.save(cfg=cfg, version="2.0", dry_run=True)
+        self.assertFalse(self.bdir("toy/toycaller/2.0").exists())
+
+    def test_refusal_names_differing_keys(self):
+        self.save(cfg=self.with_caller(size=250, mismatch=2), version="1.0")
+        with self.assertRaisesRegex(BenchError, r"\(size\)"):
+            self.save(cfg=self.with_caller(size=300, mismatch=2), version="2.0")
+
+    def test_non_parameter_key_differences_are_fine(self):
+        self.save(cfg=self.with_caller(size=250, repo="/a", label="A"), version="1.0")
+        self.assertEqual(self.save(cfg=self.with_caller(size=250, repo="/b", label="B",
+                                                        adapter="callers/other"),
+                                   version="2.0"), "toy/toycaller/2.0")
+
+    def test_params_sha256_is_reserved_provenance(self):
+        with self.assertRaisesRegex(BenchError, "reserved.*params_sha256"):
+            self.save(provenance={"params_sha256": "x"})
+
 
 if __name__ == "__main__":
     unittest.main()

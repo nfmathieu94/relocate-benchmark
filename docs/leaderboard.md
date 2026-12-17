@@ -93,6 +93,11 @@ bench save --dataset mping --caller relocate3-bwa-bwa
 - **Provenance:** `source_config` (the config path), `source_root` and `work_dir` (absolute,
   resolved), and `benchmark_dirty` (tracked files of this repository modified at save time,
   from `git status --porcelain --untracked-files=no`; `null` if git failed).
+- **One parameter set per caller name:** the caller's parameters are its config block minus
+  `enabled`, `repo`, `label`, `adapter`, `adapter_type`, `version`. Their sha256 (canonical
+  JSON) is stored as `provenance.params_sha256`. A save is refused if any existing bundle of
+  the same caller name (any dataset or version) has different parameters: give each parameter
+  set its own caller name (for example `relocate3-blat-bwa-mm3`).
 - **Scoring:** a bundle is always scored with the dataset's registered scoring. If the
   config's `[scoring]` differs (a missing `coordinate_policy` counts as `legacy`, as in the
   pipeline), the save still succeeds and prints `WARNING: the config's [scoring] differs …`:
@@ -173,5 +178,6 @@ All refusals print `ERROR: ...` and exit 1. Nothing is written.
 | `--clean/--dirty contradicts the recorded git state …` | The run recorded the opposite. Drop the flag; the record wins. |
 | `run_date … conflicts with the recorded run date …` | The record states when it ran. Drop `--run-date`, or fix it. |
 | `stale exception: <s> has resources` | Remove `<s>` from `missing_resources`. |
+| `caller name X was saved with different parameters (…)` | Another bundle of this caller name used other parameters. Use a new caller name for this parameter set. |
 | `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
 | `STALE <bundle>` (rescore `--check`) | The scoring code changed. Run `bench rescore` and commit `scores/`. |
