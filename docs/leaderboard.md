@@ -39,8 +39,11 @@ registered. Re-registering with different truth or scoring is refused.
 bench dataset-add --dataset mping --config config/benchmark.toml
 ```
 
-Reads `truth/<dataset>/` and the config's `[scoring]` (`match_window` required). Rerun-safe:
-the same content prints `unchanged`.
+Reads `truth/<dataset>/` and the config's `[scoring]`. Both `match_window` and
+`coordinate_policy` are required: registration fixes them for good, so the policy is never
+defaulted. `config/benchmark.toml` states `match_window = 10`, `coordinate_policy =
+"tsd-interval"`, the same as the registered datasets. Rerun-safe: the same content prints
+`unchanged`.
 
 ### Save a finished run
 
@@ -63,6 +66,10 @@ bench save --dataset mping --caller relocate3-bwa-bwa
 - **Tiers:** `full` (leaderboard: every sample has resource rows, or a recorded exception),
   `dev`, and `legacy`.
 - `--notes "..."` is stored in the manifest.
+- **Scoring:** a bundle is always scored with the dataset's registered scoring. If the
+  config's `[scoring]` differs (a missing `coordinate_policy` counts as `legacy`, as in the
+  pipeline), the save still succeeds and prints `WARNING: the config's [scoring] differs …`:
+  the run's own pipeline report used other scoring rules than the bundle.
 
 ### Rescore / check
 
@@ -127,6 +134,7 @@ All refusals print `ERROR: ...` and exit 1. Nothing is written.
 | `truth for <s> … differs from registered dataset` | The truth was regenerated after registration. Investigate. Do not re-register over it. |
 | `dataset '<d>' is not registered` | Run `bench dataset-add` first. |
 | `dataset … is registered with scoring …` / `… a different …` | Registered truth and scoring are fixed. A change needs a new dataset name. |
+| `config [scoring] has no coordinate_policy` | State `coordinate_policy` (`legacy` or `tsd-interval`) in the config before registering. |
 | `no caller version was recorded for this run; pass --version` | Pass `--version`. |
 | `no caller_version.json recorded …; pass --clean or --dirty …` | Decide clean or dirty explicitly, or use `--tier dev`. |
 | `recorded caller_version.json did not check git …` | Same: pass `--clean` or `--dirty`, or use `--tier dev`. |

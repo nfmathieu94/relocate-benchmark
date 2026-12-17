@@ -80,6 +80,19 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("ERROR: dataset 'toy' is not registered", err)
 
+    def test_save_warns_when_config_scoring_differs(self):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.run_cli("dataset-add", "--dataset", "toy", *common)
+        other = Path(self.cfg).with_name("window25.toml")
+        other.write_text(Path(self.cfg).read_text().replace("match_window = 10",
+                                                            "match_window = 25"))
+        code, err = self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+                                 "--version", "1.0", "--clean", "--config", str(other),
+                                 "--source-root", str(self.src))
+        self.assertEqual(code, 0, err)
+        self.assertIn("WARNING: ", err)
+        self.assertIn("match_window", err)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import make_source
-from bench.datasets import load_dataset, register_dataset, truth_bytes
+from bench.datasets import load_dataset, register_dataset, scoring_params, truth_bytes
 from bench.io import BenchError, sha256_bytes
 from lib.config import load_config
 
@@ -95,11 +95,14 @@ class RegisterTest(unittest.TestCase):
     def test_missing_match_window_refuses(self):
         self._refuses_scoring({"coordinate_policy": "legacy"}, "match_window")
 
-    def test_missing_coordinate_policy_defaults_to_legacy(self):
-        self.cfg["scoring"] = {"match_window": 0}
-        register_dataset(self.cfg, "toy", self.results, self.src)
-        meta = json.loads((self.results / "datasets/toy/dataset.json").read_text())
-        self.assertEqual(meta["scoring"], {"match_window": 0, "coordinate_policy": "legacy"})
+    def test_missing_coordinate_policy_refuses(self):
+        # registration fixes scoring forever: the policy must be stated, not defaulted
+        self._refuses_scoring({"match_window": 0}, "coordinate_policy")
+
+    def test_repo_default_config_states_tsd_interval(self):
+        cfg = load_config(Path(__file__).resolve().parents[1] / "config/benchmark.toml")
+        self.assertEqual(scoring_params(cfg),
+                         {"match_window": 10, "coordinate_policy": "tsd-interval"})
 
     def test_missing_truth_root_defaults_to_truth(self):
         del self.cfg["run"]["truth_root"]

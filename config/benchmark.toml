@@ -47,6 +47,7 @@ threads     = 8
 
 [scoring]
 match_window = 10
+coordinate_policy = "tsd-interval"
 
 [callers.relocate2]
 enabled  = true

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from bench.datasets import load_dataset
@@ -69,16 +71,40 @@ def _check_missing_resources(missing_resources, samples: list[str]) -> dict[str,
     return dict(sorted(missing_resources.items()))
 
 
+def warn_stderr(message: str) -> None:
+    print(f"WARNING: {message}", file=sys.stderr)
+
+
+def _scoring_warning(cfg: dict, registered: dict) -> str | None:
+    """Describe how the config's [scoring] differs from the dataset's registered scoring.
+
+    The pipeline defaults a missing coordinate_policy to "legacy"
+    (pipeline/config_env.py), so that is what the run's own report used.
+    """
+    scoring = cfg.get("scoring", {})
+    run = {"match_window": scoring.get("match_window"),
+           "coordinate_policy": scoring.get("coordinate_policy", "legacy")}
+    diffs = [f"{key} {run[key]!r} (dataset: {registered.get(key)!r})"
+             for key in sorted(run) if run[key] != registered.get(key)]
+    if not diffs:
+        return None
+    return ("the config's [scoring] differs from the dataset's registered scoring: "
+            + ", ".join(diffs) + "; the run's own pipeline report used the config's "
+            "scoring, the bundle is scored with the dataset's")
+
+
 def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_root=".",
                 version: str | None = None, tier: str = "full",
                 dirty: bool | None = None, caller_git_rev: str | None = None,
                 notes: str = "", provenance: dict | None = None,
                 missing_resources: dict[str, str] | None = None,
-                benchmark_git_rev: str, created: str, dry_run: bool = False) -> str:
+                benchmark_git_rev: str, created: str, dry_run: bool = False,
+                warn: Callable[[str], None] = warn_stderr) -> str:
     """Validate a finished run and write it as a bundle; return its bundle id.
 
     missing_resources records samples known to have no resource rows (sample -> reason);
     a full-tier bundle accepts missing resource rows only for those samples.
+    warn receives non-fatal findings (default: print "WARNING: ..." to stderr).
     """
     if tier not in TIERS:
         raise BenchError(f"tier must be one of {TIERS}")
@@ -87,6 +113,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     ds = load_dataset(results_root, dataset)
     samples = sorted(ds["truth"])
     missing_resources = _check_missing_resources(missing_resources, samples)
+    scoring_warning = _scoring_warning(cfg, ds["meta"]["scoring"])
     run = cfg["run"]
     src = Path(source_root)
     work_dir = src / run["work_root"] / dataset / caller
@@ -200,6 +227,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         with tempfile.TemporaryDirectory() as tmp:
             write_files(tmp, files)
             compute_scores(results_root, tmp)
+        if scoring_warning:
+            warn(scoring_warning)
         return bid
     try:
         with staged_dir(target) as tmp:
@@ -209,4 +238,6 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if not isinstance(exc, BundleExists) and target.exists():
             raise BundleExists(f"bundle already exists: {bid}") from exc
         raise
+    if scoring_warning:
+        warn(scoring_warning)
     return bid

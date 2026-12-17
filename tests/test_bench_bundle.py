@@ -1,4 +1,6 @@
 # tests/test_bench_bundle.py
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -330,6 +332,39 @@ class SaveTest(unittest.TestCase):
     def test_missing_resources_is_reserved_provenance(self):
         with self.assertRaisesRegex(BenchError, "reserved.*missing_resources"):
             self.save(provenance={"missing_resources": {"cov5x_rep1": "r"}})
+
+    # config [scoring] differing from the dataset's registered scoring warns, does not refuse
+    def save_warnings(self, **kw):
+        warnings = []
+        bid = self.save(warn=warnings.append, **kw)
+        return bid, warnings
+
+    def test_matching_scoring_does_not_warn(self):
+        self.assertEqual(self.save_warnings(), ("toy/toycaller/1.0", []))
+
+    def test_different_match_window_warns_and_saves(self):
+        self.cfg["scoring"]["match_window"] = 25
+        bid, warnings = self.save_warnings()
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("match_window", warnings[0])
+        self.assertIn("pipeline report", warnings[0])
+        scoring = json.loads((self.bdir(bid) / "scores/scoring.json").read_text())
+        self.assertEqual(scoring["match_window"], 10)  # scored with the dataset's rules
+
+    def test_config_without_policy_counts_as_legacy_and_warns(self):
+        # the pipeline defaults a missing coordinate_policy to "legacy"
+        del self.cfg["scoring"]["coordinate_policy"]
+        _, warnings = self.save_warnings()
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("coordinate_policy", warnings[0])
+        self.assertIn("legacy", warnings[0])
+
+    def test_default_warn_prints_to_stderr(self):
+        self.cfg["scoring"]["match_window"] = 25
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.save()
+        self.assertIn("WARNING: ", err.getvalue())
 
 
 if __name__ == "__main__":

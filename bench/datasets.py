@@ -15,8 +15,9 @@ COORDINATE_POLICIES = ("legacy", "tsd-interval")
 def scoring_params(cfg: dict) -> dict:
     """Validated scoring parameters; registration is irreversible, so refuse bad values.
 
-    Mirrors the pipeline: match_window is required (pipeline/config_env.py),
-    coordinate_policy defaults to "legacy".
+    Both keys are required. The pipeline defaults a missing coordinate_policy
+    to "legacy" (pipeline/config_env.py), but a dataset's scoring is fixed at
+    registration, so the policy must be stated, never defaulted.
     """
     scoring = cfg.get("scoring", {})
     if "match_window" not in scoring:
@@ -24,7 +25,10 @@ def scoring_params(cfg: dict) -> dict:
     window = scoring["match_window"]
     if not isinstance(window, int) or isinstance(window, bool) or window < 0:
         raise BenchError(f"[scoring] match_window must be an integer >= 0, not {window!r}")
-    policy = scoring.get("coordinate_policy", "legacy")
+    if "coordinate_policy" not in scoring:
+        raise BenchError(f"config [scoring] has no coordinate_policy; state one of "
+                         f"{COORDINATE_POLICIES} (registration fixes it for good)")
+    policy = scoring["coordinate_policy"]
     if policy not in COORDINATE_POLICIES:
         raise BenchError(f"[scoring] coordinate_policy must be one of "
                          f"{COORDINATE_POLICIES}, not {policy!r}")
