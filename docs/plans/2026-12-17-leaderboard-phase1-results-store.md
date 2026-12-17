@@ -1890,6 +1890,7 @@ Expected: three `dataset …: registered (dry run)` lines and 18 `would save …
 
 **STOP conditions — do not work around; report to the user and wait:**
 - `full tier needs resource rows; missing for: …` — known risk: `reports/checkpoint-213a0df/datasets/ricetelib/resources/relocate2/` lacks some `<sample>.tsv` rows (e.g. `cov15x_rep1`). Decision for the user: recover the rows from the `*.time-v.txt` files with `scoring/parse_time_v.py`, or import those RelocaTE2 bundles as `tier = "legacy"`.
+  - **Resolved 2026-12-17 (user decision):** the six samples without RelocaTE2 resource rows are recovered runs whose partial-rerun timings were deliberately excluded (`docs/2026-10-16-r2-recovery-setup.md` in the main checkout). They stay `tier = "full"` with an explicit, recorded exception list: `[bundle.missing_resources.<dataset>]` in `config/legacy_import.toml` (mping: cov30x_rep2, cov30x_rep3; ricetelib: cov15x_rep1, cov15x_rep3; ricetelib_divergence: div010_rep02_cov5x, div010_rep03_cov5x), stored as `provenance.missing_resources` in each manifest. Both mapping entries also state `dirty = false` (full-tier entries must). Neither row recovery nor the legacy tier was used.
 - `incomplete run` or `truth … differs from registered` for any bundle.
 
 **Step 3: Real import**

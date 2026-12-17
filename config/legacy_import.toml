@@ -1,0 +1,48 @@
+# config/legacy_import.toml
+# One-time import of runs that predate `bench save` (checkpoint-213a0df results).
+# Run data lives only in the main checkout, which is read, never written:
+#   pixi run --manifest-path env/benchmark/pixi.toml bench import-legacy \
+#     --source-root ../relocate-benchmark --dry-run
+#   pixi run --manifest-path env/benchmark/pixi.toml bench import-legacy \
+#     --source-root ../relocate-benchmark
+# Rerun-safe: existing bundles are skipped.
+# Scoring parameters come from the checkpoint config (match_window 10,
+# coordinate_policy tsd-interval) and become each dataset's fixed scoring.
+# Full-tier entries must state dirty explicitly (no caller_version.json was
+# recorded for these runs).
+
+[[bundle]]
+config        = "config/benchmark.checkpoint-213a0df.toml"
+datasets      = ["mping", "ricetelib", "ricetelib_divergence"]
+callers       = ["relocate2"]
+version       = "2.0.1"
+tier          = "full"
+dirty         = false
+golden_report = "reports/checkpoint-213a0df/datasets/{dataset}"
+notes         = "RelocaTE2 2.0.1 (digest-pinned BioContainer), checkpoint-213a0df run"
+
+# Recovered RelocaTE2 runs (user-approved, 2026-12-17): their timings were
+# deliberately excluded, so these samples have no resource rows.
+[bundle.missing_resources.mping]
+cov30x_rep2 = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
+cov30x_rep3 = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
+
+[bundle.missing_resources.ricetelib]
+cov15x_rep1 = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
+cov15x_rep3 = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
+
+[bundle.missing_resources.ricetelib_divergence]
+div010_rep02_cov5x = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
+div010_rep03_cov5x = "recovered run (Oct 2026); partial rerun timing deliberately excluded, see docs/2026-10-16-r2-recovery-setup.md"
+
+[[bundle]]
+config         = "config/benchmark.checkpoint-213a0df.toml"
+datasets       = ["mping", "ricetelib", "ricetelib_divergence"]
+callers        = ["relocate3-minimap2-minimap2", "relocate3-bwa-bwa", "relocate3-bowtie2-bwa",
+                  "relocate3-blat-bwa", "relocate3-blat-bwaaln"]
+version        = "213a0df"
+caller_git_rev = "213a0df99af71a57fffad726138593b152fc9a77"
+tier           = "full"
+dirty          = false
+golden_report  = "reports/checkpoint-213a0df/datasets/{dataset}"
+notes          = "RelocaTE3 checkpoint 213a0df (source pinned by config/checkpoint-213a0df.source.json)"
