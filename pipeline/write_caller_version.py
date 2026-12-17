@@ -28,9 +28,16 @@ def _git(repo, *args):
 
 
 def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
-    block = cfg["callers"][caller]
-    out = {"caller": caller, "version": None, "caller_git_rev": None,
-           "dirty": False, "lock_sha256": {}}
+    """Describe the caller about to run.
+
+    'dirty' is present only when git checked the caller tree (version_source 'git');
+    a config-declared or unknown version says nothing about local modifications.
+    """
+    block = cfg.get("callers", {}).get(caller)
+    if block is None:
+        raise SystemExit(f"ERROR: caller {caller!r} is not in the config")
+    out = {"caller": caller, "version": None, "version_source": None,
+           "caller_git_rev": None, "lock_sha256": {}}
     for name in LOCK_FILES:
         path = Path(adapter_dir) / name
         if path.is_file():
@@ -38,14 +45,21 @@ def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
     if repo:
         rev = _git(repo, "rev-parse", "HEAD")
         if rev is None:
-            raise SystemExit(f"ERROR: caller repo is not a git checkout: {repo}")
+            raise SystemExit(f"ERROR: git rev-parse failed for caller repo {repo}: it is not "
+                             "a git checkout, or git refused it (e.g. 'dubious ownership')")
+        status = _git(repo, "status", "--porcelain", "--untracked-files=no")
+        if status is None:
+            raise SystemExit(f"ERROR: git status failed for caller repo {repo}; "
+                             "cannot tell whether it is clean")
         out["caller_git_rev"] = rev
-        out["dirty"] = bool(_git(repo, "status", "--porcelain", "--untracked-files=no"))
+        out["dirty"] = bool(status)
         tag = _git(repo, "describe", "--tags", "--exact-match", "HEAD")
         version = f"{tag}+{rev[:7]}" if tag else rev[:7]
         out["version"] = version + ("-dirty" if out["dirty"] else "")
+        out["version_source"] = "git"
     elif block.get("version"):
         out["version"] = str(block["version"])
+        out["version_source"] = "config"
     return out
 
 
@@ -62,7 +76,8 @@ def main(argv=None) -> int:
     tmp = a.out.with_suffix(a.out.suffix + ".tmp")
     tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
     os.replace(tmp, a.out)
-    print(f"  caller version: {record['version']} (dirty={record['dirty']})")
+    print(f"  caller version: {record['version']} (source={record['version_source']}, "
+          f"dirty={record.get('dirty', 'unchecked')})")
     return 0
 
 

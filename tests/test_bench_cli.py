@@ -52,6 +52,28 @@ class CliTest(unittest.TestCase):
                                       "--version", "1.0", "--dirty", *common)[0], 0)
         self.assertTrue((Path(self.results) / "bundles/toy/toycaller/1.0-dirty").is_dir())
 
+    def test_dry_run_writes_nothing(self):
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.run_cli("dataset-add", "--dataset", "toy", *common)
+        self.assertEqual(self.run_cli("save", "--dataset", "toy", "--caller", "toycaller",
+                                      "--version", "1.0", "--clean", "--dry-run", *common)[0], 0)
+        self.assertFalse((Path(self.results) / "bundles").exists())
+
+    def test_missing_config_is_an_error(self):
+        code, err = self.run_cli("dataset-add", "--dataset", "toy",
+                                 "--config", str(self.src / "absent.toml"))
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR:", err)
+        self.assertIn("absent.toml", err)
+
+    def test_bad_toml_is_an_error(self):
+        bad = self.src / "bad.toml"
+        bad.write_text("[datasets\n")
+        code, err = self.run_cli("dataset-add", "--dataset", "toy", "--config", str(bad))
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR:", err)
+        self.assertIn("bad.toml", err)
+
     def test_refusal_prints_error_and_exits_1(self):
         code, err = self.run_cli("save", "--config", self.cfg, "--source-root", str(self.src),
                                  "--dataset", "toy", "--caller", "toycaller", "--version", "1")

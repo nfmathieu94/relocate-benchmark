@@ -12,6 +12,7 @@ import argparse
 import datetime
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 from bench.bundle import save_bundle
@@ -133,4 +134,10 @@ def main(argv=None) -> int:
         return args.func(args)
     except BenchError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    except FileNotFoundError as exc:
+        print(f"ERROR: file not found: {exc.filename}", file=sys.stderr)
+        return 1
+    except tomllib.TOMLDecodeError as exc:
+        print(f"ERROR: invalid TOML in {getattr(args, 'config', '?')}: {exc}", file=sys.stderr)
         return 1

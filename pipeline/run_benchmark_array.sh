@@ -168,14 +168,17 @@ ADAPTER="$("$PY" pipeline/config_env.py --config "$CONFIG" adapter "$CALLER")"
 export ADAPTER_DIR="$ADAPTER"
 
 TIME_FILE="$RES_DIR/${SAMPLE}.time-v.txt"
-mkdir -p "$RES_DIR"
+VERSION_FILE="$RES_DIR/${SAMPLE}.caller_version.json"
+rm -f "$VERSION_FILE"   # never let a previous run's record describe this run
 echo "[$(date)] recording caller version"
-"$PY" pipeline/write_caller_version.py \
+if ! "$PY" pipeline/write_caller_version.py \
   --config "$CONFIG" \
   --caller "$CALLER" \
   --repo "${RT3_REPO:-}" \
   --adapter-dir "$ADAPTER" \
-  --out "$RES_DIR/${SAMPLE}.caller_version.json"
+  --out "$VERSION_FILE"; then
+  echo "WARNING: could not record caller version; bench save will need --version and --clean/--dirty" >&2
+fi
 echo "[$(date)] running caller adapter: $ADAPTER/run.sh"
 /usr/bin/time -v -o "$TIME_FILE" bash "$ADAPTER/run.sh"
 
