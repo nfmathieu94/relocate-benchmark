@@ -16,7 +16,7 @@ Mapping (TOML): the run record the bundles belong to (required; create it first 
                                                # explicit, reviewed statement of source
                                                # state); other tiers default to false
     golden_report = "reports/checkpoint-213a0df/datasets/{dataset}"   # optional
-    run_date      = "2026-10-07"               # optional, YYYY-MM-DD (string or TOML date)
+    run_date      = "2026-10-07"               # optional, YYYY-MM-DD (UTC; string or TOML date)
     notes         = "..."                      # optional
 
     [bundle.missing_resources.mping]           # optional, per dataset: samples with
@@ -87,8 +87,10 @@ def _check_entry(entry: dict) -> None:
                 raise BenchError(f"mapping entry: bad golden_report template {template!r} "
                                  f"(only {{dataset}} is allowed): {exc!r}") from exc
     _check_missing_resources(entry)
-    if "run_date" in entry and check_run_date(_run_date(entry)):
-        raise BenchError(f"mapping entry: {check_run_date(entry['run_date'])}: {entry}")
+    if "run_date" in entry:
+        error = check_run_date(_run_date(entry))
+        if error:
+            raise BenchError(f"mapping entry: {error}: {entry}")
 
 
 def _run_date(entry: dict):

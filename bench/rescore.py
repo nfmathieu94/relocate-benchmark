@@ -83,8 +83,8 @@ def rescore(results_root, check: bool = False) -> list[str]:
     """Recompute every bundle's scores/; return ids whose stored scores differ.
 
     With check=True nothing is written (used by CI).
-    Every bundle is scored before anything is written, so a failure in any bundle
-    leaves all stored scores as they were.
+    Every bundle is scored before anything is written, so a scoring failure in any
+    bundle leaves all stored scores as they were.
     """
     stale = []
     pending = []

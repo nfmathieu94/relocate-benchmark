@@ -5,7 +5,7 @@
 Version: '<tag>+<shortrev>' if the caller repo HEAD is tagged, else '<shortrev>',
 with '-dirty' when tracked files are modified; without a repo, the caller's
 config `version` key; otherwise null (bench save then requires --version).
-Mode: 'replay' (config has replay_manifest), 'frozen' (adapter callers/frozen)
+Mode: 'replay' (config has replay_manifest), 'frozen' (frozen adapter, lib/caller_mode.py)
 or 'run'; bench save refuses full tier for anything but 'run'.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.caller_mode import caller_mode  # noqa: E402
 from lib.config import load_config  # noqa: E402
 
 LOCK_FILES = ("pixi.lock", "images.txt", "pinned-modules.txt")
@@ -28,18 +29,6 @@ LOCK_FILES = ("pixi.lock", "images.txt", "pinned-modules.txt")
 def _git(repo, *args):
     r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else None
-
-
-def caller_mode(block: dict) -> str:
-    """'replay' or 'frozen' when the run replays or copies earlier results, else 'run'.
-
-    Mirrored in bench/bundle.py (_config_mode), which checks the config at save time.
-    """
-    if block.get("replay_manifest"):
-        return "replay"
-    if str(block.get("adapter", "")).rstrip("/").endswith("callers/frozen"):
-        return "frozen"
-    return "run"
 
 
 def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
@@ -52,7 +41,7 @@ def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
     if block is None:
         raise SystemExit(f"ERROR: caller {caller!r} is not in the config")
     out = {"caller": caller, "version": None, "version_source": None,
-           "caller_git_rev": None, "lock_sha256": {}, "mode": caller_mode(block)}
+           "caller_git_rev": None, "lock_sha256": {}, "mode": caller_mode(block, caller)}
     for name in LOCK_FILES:
         path = Path(adapter_dir) / name
         if path.is_file():

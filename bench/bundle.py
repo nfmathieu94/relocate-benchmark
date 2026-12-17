@@ -16,6 +16,7 @@ from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, che
                             params_sha256, validate_manifest)
 from bench.rescore import compute_scores, iter_bundles
 from bench.runs import link_bundles, require_ready
+from lib.caller_mode import caller_mode
 
 
 class BundleExists(BenchError):
@@ -39,15 +40,6 @@ def _check_record(path: Path, record) -> None:
             raise BenchError(f"{path}: {key} has wrong type {type(record[key]).__name__}")
 
 
-def _config_mode(block: dict) -> str:
-    """Mirror of pipeline/write_caller_version.py caller_mode()."""
-    if block.get("replay_manifest"):
-        return "replay"
-    if str(block.get("adapter", "")).rstrip("/").endswith("callers/frozen"):
-        return "frozen"
-    return "run"
-
-
 def _recorded_utc(path: Path, stamp: str) -> datetime.datetime:
     try:
         when = datetime.datetime.fromisoformat(stamp)
@@ -65,9 +57,13 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> tuple[dict | None,
     Each sample's record carries its own recorded_at, so it is left out of the
     comparison and of the returned record; the run date is the earliest
     recorded_at as a UTC date (None if no record has one).
+    mode is not part of the version identity either (older records have none): the
+    returned record's mode is the one mode seen, or the sorted modes joined by ","
+    when samples differ (never "run" then, so full tier refuses it).
     """
     found = {}
     stamps: list[datetime.datetime] = []
+    modes: set[str] = set()
     for s in samples:
         path = res_dir / f"{s}.caller_version.json"
         if path.is_file():
@@ -78,6 +74,8 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> tuple[dict | None,
             _check_record(path, record)
             if "recorded_at" in record:
                 stamps.append(_recorded_utc(path, record.pop("recorded_at")))
+            if "mode" in record:
+                modes.add(record.pop("mode"))
             found[s] = record
     if not found:
         return None, None
@@ -87,7 +85,10 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> tuple[dict | None,
     if len({json.dumps(v, sort_keys=True) for v in found.values()}) != 1:
         raise BenchError("samples were run with different caller versions; "
                          "rerun them with one version before saving")
-    return next(iter(found.values())), (min(stamps).date().isoformat() if stamps else None)
+    record = next(iter(found.values()))
+    if modes:
+        record["mode"] = ",".join(sorted(modes))
+    return record, (min(stamps).date().isoformat() if stamps else None)
 
 
 def _check_missing_resources(missing_resources, samples: list[str]) -> dict[str, str]:
@@ -165,13 +166,15 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         raise BenchError(f"tier must be one of {TIERS}")
     if caller not in cfg.get("callers", {}):
         raise BenchError(f"caller {caller!r} is not in the config")
-    if run_date is not None and check_run_date(run_date):
-        raise BenchError(check_run_date(run_date))
+    run_date_error = check_run_date(run_date) if run_date is not None else None
+    if run_date_error:
+        raise BenchError(run_date_error)
     if benchmark_dirty is not None and not isinstance(benchmark_dirty, bool):
         raise BenchError(f"benchmark_dirty must be true, false or None, not {benchmark_dirty!r}")
-    if tier == "full" and _config_mode(cfg["callers"][caller]) != "run":
-        raise BenchError(f"caller {caller!r} is a {_config_mode(cfg['callers'][caller])} "
-                         f"run in the config: {REPLAY_FULL_TIER}")
+    config_mode = caller_mode(cfg["callers"][caller], caller)
+    if tier == "full" and config_mode != "run":
+        raise BenchError(f"caller {caller!r} is a {config_mode} run in the config: "
+                         f"{REPLAY_FULL_TIER}")
     if run_id is not None:
         require_ready(results_root, run_id)
     ds = load_dataset(results_root, dataset)
@@ -201,7 +204,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     if recorded_date:
         if run_date and run_date != recorded_date:
             raise BenchError(f"run_date {run_date} conflicts with the recorded run date "
-                             f"{recorded_date} (caller_version.json recorded_at)")
+                             f"{recorded_date} (UTC), from caller_version.json recorded_at")
         run_date = recorded_date
     if recorded is not None:
         if tier == "full" and "mode" in recorded and recorded["mode"] != "run":

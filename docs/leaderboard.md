@@ -112,9 +112,13 @@ bench save --run 2026-12-20-example --dataset mping --caller relocate3-bwa-bwa
 
   The five RelocaTE3 checkpoint aligner variants (`relocate3-*` at `213a0df`) are `full`,
   not `legacy`: their caller source is pinned file by file in
-  `config/checkpoint-213a0df.source.json` and checked by `verify_source.py` before each task. Replay and frozen runs (caller config has `replay_manifest`, adapter
-  `callers/frozen`, or the recorded `mode` is not `run`) re-use earlier results, so they can
-  only be saved with `--tier dev`.
+  `config/checkpoint-213a0df.source.json` and checked by `verify_source.py` before each
+  task.
+
+  Replay and frozen runs re-use earlier results, so they can only be saved with
+  `--tier dev`. A caller is a replay run when its config has `replay_manifest`, and frozen
+  when its adapter is `frozen` (the pipeline's rule: `adapter_type`, else the name of the
+  `adapter` directory, default `callers/<caller>`), or when a recorded `mode` is not `run`.
 - **Run:** `--run <id>` is required. The manifest gets a top-level `run_id`; after the bundle
   is in place, its id and the `--config` path are added to the run's `run.toml`. `--dry-run`
   links nothing.

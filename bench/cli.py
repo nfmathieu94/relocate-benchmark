@@ -194,7 +194,7 @@ def build_parser() -> argparse.ArgumentParser:
                             "run with no recorded caller_version.json)")
     sp.add_argument("--caller-git-rev", help="caller source git revision (must agree with "
                                              "a recorded one)")
-    sp.add_argument("--run-date", help="YYYY-MM-DD the run was made, when no "
+    sp.add_argument("--run-date", help="YYYY-MM-DD (UTC) the run was made, when no "
                                        "caller_version.json recorded it")
     sp.add_argument("--notes", default="")
     sp.add_argument("--dry-run", action="store_true")

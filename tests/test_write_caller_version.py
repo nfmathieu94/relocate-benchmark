@@ -84,9 +84,11 @@ class DescribeTest(unittest.TestCase):
             "rep": {"adapter": "callers/relocate3-replay", "replay_manifest": "config/r.json"},
             "fz": {"adapter": "callers/frozen"},
             "fz-slash": {"adapter": "./callers/frozen/"},
-            "notfrozen": {"adapter": "callers/frozen-like"}}}
+            "notfrozen": {"adapter": "callers/frozen-like"},
+            "fz-typed": {"adapter_type": "frozen", "adapter": "callers/frozen-v2"},
+            "frozen": {}}}  # no adapter key: the pipeline uses callers/<caller>
         expected = {"rt3": "run", "rep": "replay", "fz": "frozen", "fz-slash": "frozen",
-                    "notfrozen": "run"}
+                    "notfrozen": "run", "fz-typed": "frozen", "frozen": "frozen"}
         for caller, mode in expected.items():
             with self.subTest(caller=caller):
                 self.assertEqual(describe(cfg, caller, "", self.adapter)["mode"], mode)

@@ -538,6 +538,57 @@ class SaveTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "reserved.*params_sha256"):
             self.save(provenance={"params_sha256": "x"})
 
+    # pipeline adapter rule (config_env.py) for frozen callers; mode is not version identity
+    def test_frozen_adapter_type_refuses_full_tier(self):
+        self.cfg["callers"]["toycaller"].update(adapter_type="frozen",
+                                                adapter="callers/frozen-v2")
+        with self.assertRaisesRegex(BenchError, "replay/frozen runs.*--tier dev"):
+            self.save()
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_caller_named_frozen_without_adapter_refuses_full_tier(self):
+        make_source(self.src, caller="frozen")
+        self.cfg["callers"]["frozen"] = {}
+        with self.assertRaisesRegex(BenchError, "replay/frozen runs.*--tier dev"):
+            self.save(caller="frozen")
+        self.assertEqual(self.save(caller="frozen", tier="dev"), "toy/frozen/1.0")
+
+    def write_records(self, *records):
+        for s, rec in zip(("cov5x_rep1", "cov5x_rep2"), records):
+            (self.src / f"reports/datasets/toy/resources/toycaller/{s}.caller_version.json"
+             ).write_text(json.dumps(rec))
+
+    def test_missing_mode_and_run_mode_are_consistent(self):
+        base = {"caller": "toycaller", "version": "abc1234", "dirty": False}
+        self.write_records(base, {**base, "mode": "run"})
+        bid = self.save(version=None)
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertEqual(m["provenance"]["recorded_caller_version"]["mode"], "run")
+
+    def test_records_without_mode_have_no_mode(self):
+        base = {"caller": "toycaller", "version": "abc1234", "dirty": False}
+        self.write_records(base, base)
+        bid = self.save(version=None)
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertNotIn("mode", m["provenance"]["recorded_caller_version"])
+
+    def test_any_non_run_mode_refuses_full_tier(self):
+        base = {"caller": "toycaller", "version": "abc1234", "dirty": False}
+        replay = {**base, "mode": "replay"}
+        for first in ({**base, "mode": "run"}, base):  # run + replay, missing + replay
+            with self.subTest(first=first):
+                self.write_records(first, replay)
+                with self.assertRaisesRegex(BenchError, "replay/frozen runs.*--tier dev"):
+                    self.save(version=None)
+        self.assertFalse((self.results / "bundles").exists())
+        self.assertEqual(self.save(version=None, tier="dev"), "toy/toycaller/abc1234")
+
+    def test_run_date_conflict_message_says_utc(self):
+        self.record({"version": "abc1234", "dirty": False,
+                     "recorded_at": "2026-12-01T10:00:00+00:00"})
+        with self.assertRaisesRegex(BenchError, r"recorded run date 2026-12-01 \(UTC\)"):
+            self.save(version=None, run_date="2026-10-07")
+
 
 if __name__ == "__main__":
     unittest.main()

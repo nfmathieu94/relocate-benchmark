@@ -148,6 +148,12 @@ class CliTest(unittest.TestCase):
             (Path(tmp) / "f").write_text("2\n")
             self.assertIs(cli._git_dirty(tmp), True)
 
+    def test_run_date_help_says_utc(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            main(["save", "--help"])
+        self.assertRegex(" ".join(out.getvalue().split()), r"--run-date RUN_DATE.*\(UTC\)")
+
 
 if __name__ == "__main__":
     unittest.main()
