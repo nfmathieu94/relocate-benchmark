@@ -84,6 +84,50 @@ notes = "imported"
         with self.assertRaisesRegex(BenchError, "array of tables"):
             self.run_import()
 
+
+    def with_exceptions(self, table: str) -> None:
+        self.mapping.write_text(self.mapping.read_text() + table)
+
+    def test_missing_resources_nested_table(self):
+        (self.src / "reports/datasets/toy/resources/toycaller/cov5x_rep1.tsv").unlink()
+        self.with_exceptions('\n[bundle.missing_resources.toy]\n'
+                             'cov5x_rep1 = "recovered run; timings excluded"\n')
+        self.assertIn("saved toy/toycaller/1.0", self.run_import())
+        m = json.loads((self.results / "bundles/toy/toycaller/1.0/manifest.json").read_text())
+        self.assertEqual(m["tier"], "full")
+        self.assertEqual(m["provenance"]["missing_resources"],
+                         {"cov5x_rep1": "recovered run; timings excluded"})
+
+    def test_missing_resources_without_exception_refuses(self):
+        (self.src / "reports/datasets/toy/resources/toycaller/cov5x_rep1.tsv").unlink()
+        with self.assertRaisesRegex(BenchError, "resource rows"):
+            self.run_import()
+
+    def test_missing_resources_unknown_dataset_refuses(self):
+        self.with_exceptions('\n[bundle.missing_resources.toyy]\ncov5x_rep1 = "r"\n')
+        with self.assertRaisesRegex(BenchError, "missing_resources.*toyy"):
+            self.run_import()
+        self.assertFalse(self.results.exists())
+
+    def test_missing_resources_bad_shapes_refuse(self):
+        base = self.mapping.read_text()
+        bad = {
+            "not a table": '\nmissing_resources = "x"\n',
+            "dataset not a table": '\n[bundle.missing_resources]\ntoy = "x"\n',
+            "reason not a string": '\n[bundle.missing_resources.toy]\ncov5x_rep1 = 3\n',
+            "empty reason": '\n[bundle.missing_resources.toy]\ncov5x_rep1 = ""\n',
+        }
+        for label, table in bad.items():
+            with self.subTest(label):
+                if table.startswith("\nmissing_resources"):
+                    self.mapping.write_text(base.replace('notes = "imported"',
+                                                         'notes = "imported"' + table))
+                else:
+                    self.mapping.write_text(base + table)
+                with self.assertRaisesRegex(BenchError, "missing_resources"):
+                    self.run_import()
+                self.assertFalse(self.results.exists())
+
     def test_cli_dry_run(self):
         # cli resolves config paths against REPO_ROOT ("."); an absolute path survives that.
         self.mapping.write_text(self.mapping_text(self.cfg.resolve()))

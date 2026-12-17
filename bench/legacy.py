@@ -13,6 +13,9 @@ Mapping (TOML), one or more entries:
                                                # reviewed statement of source state
     golden_report = "reports/checkpoint-213a0df/datasets/{dataset}"   # optional
     notes         = "..."                      # optional
+
+    [bundle.missing_resources.mping]           # optional, per dataset: samples with
+    cov30x_rep2 = "reason"                     # no resource rows, and why
 """
 from __future__ import annotations
 
@@ -38,6 +41,25 @@ def _expand(entry: dict) -> list[tuple[str, str]]:
     return [(d, c) for d in datasets for c in callers]
 
 
+def _check_missing_resources(entry: dict) -> None:
+    """missing_resources must be {dataset: {sample: non-empty reason}} for listed datasets."""
+    table = entry.get("missing_resources", {})
+    if not isinstance(table, dict):
+        raise BenchError(f"missing_resources must be a table of datasets: {entry}")
+    datasets = {d for d, _ in _expand(entry)}
+    unknown = sorted(set(table) - datasets)
+    if unknown:
+        raise BenchError("missing_resources lists dataset(s) not in this entry: "
+                         + ", ".join(unknown))
+    for dataset, samples in table.items():
+        if not isinstance(samples, dict):
+            raise BenchError(f"missing_resources.{dataset} must be a table of sample = reason")
+        for sample, reason in samples.items():
+            if not isinstance(reason, str) or not reason.strip():
+                raise BenchError(f"missing_resources.{dataset}.{sample} needs a "
+                                 "non-empty reason string")
+
+
 def import_legacy(mapping_path, *, results_root, source_root, repo_root,
                   benchmark_git_rev: str, created: str, dry_run: bool) -> list[str]:
     """Save one bundle per (dataset, caller) in the mapping; return log lines."""
@@ -51,6 +73,7 @@ def import_legacy(mapping_path, *, results_root, source_root, repo_root,
         missing = [k for k in REQUIRED if k not in e]
         if missing:
             raise BenchError(f"mapping entry missing {', '.join(missing)}: {e}")
+        _check_missing_resources(e)
     real_root = Path(results_root)
     work_root = Path(tempfile.mkdtemp(prefix="bench-dry-run-")) if dry_run else real_root
     try:
@@ -86,6 +109,7 @@ def _run(entries, real_root, work_root, source_root, repo_root,
                         source_root=source_root, version=e["version"],
                         tier=e["tier"], dirty=dirty, caller_git_rev=e.get("caller_git_rev"),
                         notes=e.get("notes", ""), provenance=provenance,
+                        missing_resources=e.get("missing_resources", {}).get(dataset),
                         benchmark_git_rev=benchmark_git_rev, created=created,
                         dry_run=dry_run)
             lines.append(("would save " if dry_run else "saved ") + bid)

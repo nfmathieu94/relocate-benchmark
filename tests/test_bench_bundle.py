@@ -239,6 +239,65 @@ class SaveTest(unittest.TestCase):
             with self.assertRaises(BundleExists):
                 self.save()
 
+    # 8. recorded exceptions for samples without resource rows
+    def test_missing_resources_exception_allows_full_tier(self):
+        self.resources("cov5x_rep1").unlink()
+        bid = self.save(missing_resources={"cov5x_rep1": "timings excluded (recovered run)"})
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertEqual(m["tier"], "full")
+        self.assertEqual(m["provenance"]["missing_resources"],
+                         {"cov5x_rep1": "timings excluded (recovered run)"})
+        _, res = parse_tsv((self.bdir(bid) / "resources.tsv").read_bytes())
+        self.assertEqual([r["sample"] for r in res], ["cov5x_rep2"])
+
+    def test_missing_resources_is_sorted(self):
+        self.resources("cov5x_rep1").unlink()
+        self.resources("cov5x_rep2").unlink()
+        bid = self.save(missing_resources={"cov5x_rep2": "b", "cov5x_rep1": "a"})
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertEqual(list(m["provenance"]["missing_resources"]), ["cov5x_rep1", "cov5x_rep2"])
+        self.assertFalse((self.bdir(bid) / "resources.tsv").exists())
+
+    def test_missing_resources_unknown_sample_refuses(self):
+        self.resources("cov5x_rep1").unlink()
+        with self.assertRaisesRegex(BenchError, "not a registered sample.*cov5x_rep9"):
+            self.save(missing_resources={"cov5x_rep1": "r", "cov5x_rep9": "r"})
+
+    def test_missing_resources_stale_exception_refuses(self):
+        with self.assertRaisesRegex(BenchError, "stale exception: cov5x_rep1 has resources"):
+            self.save(missing_resources={"cov5x_rep1": "r"})
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_unlisted_missing_sample_still_refuses_full(self):
+        self.resources("cov5x_rep1").unlink()
+        self.resources("cov5x_rep2").unlink()
+        with self.assertRaisesRegex(BenchError, "full tier needs resource rows; missing for: cov5x_rep2$"):
+            self.save(missing_resources={"cov5x_rep1": "r"})
+
+    def test_missing_resources_reason_must_be_nonempty_string(self):
+        self.resources("cov5x_rep1").unlink()
+        for bad in ("", "   ", None, 3):
+            with self.subTest(reason=bad):
+                with self.assertRaisesRegex(BenchError, "reason"):
+                    self.save(missing_resources={"cov5x_rep1": bad})
+
+    def test_missing_resources_recorded_for_dev_tier(self):
+        self.resources("cov5x_rep1").unlink()
+        bid = self.save(tier="dev", missing_resources={"cov5x_rep1": "r"})
+        m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+        self.assertEqual(m["provenance"]["missing_resources"], {"cov5x_rep1": "r"})
+
+    def test_no_missing_resources_key_when_empty(self):
+        for value in (None, {}):
+            with self.subTest(value=value):
+                bid = self.save(version=f"v{len(str(value))}", missing_resources=value)
+                m = json.loads((self.bdir(bid) / "manifest.json").read_text())
+                self.assertNotIn("missing_resources", m["provenance"])
+
+    def test_missing_resources_is_reserved_provenance(self):
+        with self.assertRaisesRegex(BenchError, "reserved.*missing_resources"):
+            self.save(provenance={"missing_resources": {"cov5x_rep1": "r"}})
+
 
 if __name__ == "__main__":
     unittest.main()

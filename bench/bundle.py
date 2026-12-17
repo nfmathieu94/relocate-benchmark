@@ -17,7 +17,8 @@ class BundleExists(BenchError):
     """The target bundle already exists (bundles are never overwritten)."""
 
 
-RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "recorded_caller_version")
+RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "recorded_caller_version",
+                       "missing_resources")
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
                  "caller_git_rev": (str, type(None))}
 
@@ -53,18 +54,39 @@ def read_caller_version(res_dir: Path, samples: list[str]) -> dict | None:
     return next(iter(found.values()))
 
 
+def _check_missing_resources(missing_resources, samples: list[str]) -> dict[str, str]:
+    """Validate recorded exceptions (sample -> reason) for samples without resource rows."""
+    if missing_resources is None:
+        return {}
+    if not isinstance(missing_resources, dict):
+        raise BenchError("missing_resources must map sample -> reason")
+    unknown = sorted(k for k in missing_resources if k not in samples)
+    if unknown:
+        raise BenchError("missing_resources: not a registered sample: " + ", ".join(unknown))
+    for sample, reason in missing_resources.items():
+        if not isinstance(reason, str) or not reason.strip():
+            raise BenchError(f"missing_resources: {sample} needs a non-empty reason string")
+    return dict(sorted(missing_resources.items()))
+
+
 def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_root=".",
                 version: str | None = None, tier: str = "full",
                 dirty: bool | None = None, caller_git_rev: str | None = None,
                 notes: str = "", provenance: dict | None = None,
+                missing_resources: dict[str, str] | None = None,
                 benchmark_git_rev: str, created: str, dry_run: bool = False) -> str:
-    """Validate a finished run and write it as a bundle; return its bundle id."""
+    """Validate a finished run and write it as a bundle; return its bundle id.
+
+    missing_resources records samples known to have no resource rows (sample -> reason);
+    a full-tier bundle accepts missing resource rows only for those samples.
+    """
     if tier not in TIERS:
         raise BenchError(f"tier must be one of {TIERS}")
     if caller not in cfg.get("callers", {}):
         raise BenchError(f"caller {caller!r} is not in the config")
     ds = load_dataset(results_root, dataset)
     samples = sorted(ds["truth"])
+    missing_resources = _check_missing_resources(missing_resources, samples)
     run = cfg["run"]
     src = Path(source_root)
     work_dir = src / run["work_root"] / dataset / caller
@@ -133,8 +155,12 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if rows[0].get("sample") != s or rows[0].get("caller") != caller:
             raise BenchError(f"{path}: resource row is for caller {rows[0].get('caller')!r} "
                              f"sample {rows[0].get('sample')!r}, expected {caller!r} {s!r}")
+        if s in missing_resources:
+            raise BenchError(f"stale exception: {s} has resources ({path}); "
+                             "remove it from missing_resources")
         res_fields += [f for f in fields if f not in res_fields]
         res_rows += rows
+    res_missing = [s for s in res_missing if s not in missing_resources]
     if tier == "full" and res_missing:
         raise BenchError("full tier needs resource rows; missing for: " + ", ".join(res_missing))
 
@@ -159,6 +185,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                        "run_scoring": cfg.get("scoring", {}),
                        "work_dir": str(work_dir),
                        "recorded_caller_version": recorded,
+                       **({"missing_resources": missing_resources} if missing_resources else {}),
                        **(provenance or {})},
     }
     errors = validate_manifest(manifest)
