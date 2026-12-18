@@ -336,6 +336,26 @@ bench rescore           # rewrite scores/ for every bundle (after a scoring code
 Run `--check` in CI and after any change to `scoring/`. Truthless bundles are skipped
 (listed as `no scores (truthless dataset) <bundle>`) and checked by `bench check`.
 
+### Real-line concordance from stored calls (`bench concordance`)
+
+```bash
+bench concordance --long real_ont/relocate3-longread-l8/<v> \
+  --short real_illumina/relocate3-blat-bwaaln/<v> [--relocate2 real_illumina/relocate2/<v>] \
+  --windows 10,100 --control NB [--out DIR]
+```
+
+Reads each bundle's `calls/<sample>.tsv.gz` (checksums verified; rows of another caller
+refused) and computes `pairs.tsv` / `control.tsv` with `scoring/concordance.py`
+(`build_rows`: `match_sets`, `union_calls`, `pair_row`, the same code `compute()` uses).
+Long samples are lines; short samples are libraries (line = text before the first `_`);
+`--relocate2` must be on the short bundle's dataset. Libraries are taken sorted, which
+equals `compute()` when each line's libraries are sorted in the panel manifest (true for
+`panels/real_illumina`). Default `--out`: `results/runs/<run of the long
+bundle>/concordance/<long caller>/`, with `inputs.json` (bundle ids, manifest and calls
+sha256, windows, control lines, `concordance_version`). An existing output dir with
+identical content is `unchanged`; one that differs is refused (move it aside to
+regenerate).
+
 ### Import runs that predate `bench save`
 
 ```bash
