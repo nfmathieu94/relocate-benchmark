@@ -1,0 +1,247 @@
+{
+  "benchmark_git_rev": "88406a3deb95b44ee9f61e3d562879aa9a236b7a",
+  "bundle_id": "real_illumina/relocate2/2.0.1",
+  "caller": "relocate2",
+  "caller_git_rev": null,
+  "calls_sha256": {
+    "A119_0": "2a62f4c1e51f259621f6ae4cfb5efe28fcec3817d1f68cfbf93dd9841907f50a",
+    "A119_1": "cc754cf5b08fec151f05737f100e3a4331210846702cafe74c77a1197191a2ce",
+    "A119_1.2": "a8b9d72e3d8868749634f138e407ce9a54012f21279837a8b79f9d4b1070dcfd",
+    "A119_1.3": "3928144acc00dfceb4b8dcea834694a95eb1989b823ecdd1d35ec9c83dd0a152",
+    "A119_2": "70a995fc50e5f1d46e14f0631b3654655378861629f7efceba4781bd7ac67752",
+    "A119_2.2": "b8da158f64b57f38d95e0e3e93a6332609eff5a55a294277bd2c1cce977c3cf4",
+    "A123_0": "2c6a8ebb9285ac15da1c59c67a4e8d12da2e9cf49afd78059dccdd78e2719e16",
+    "A123_1": "bb64cb83c74d9cf9db6c785c4c7fde9197b509a9278e0583a59a684db50bb196",
+    "A123_1.2": "0cda77d24322f8bc7351f7587f19b8c92bf3a8f1e8cf86cc396e8118e0892b73",
+    "A123_2": "0ab6d7ab1a8dd0d98cd9ea8813612de0c3792a48ee5ac8420614259a341bcb91",
+    "EG4_1": "eade80a0f8269762d3d1330a617be4b7bccf7b0ede16d54d2605d187424583a1",
+    "EG4_2": "336bce66ef04a608bcd8e16c8f258ba674a5b244d73639f80db84f677a6a459d",
+    "EG4_3": "df2014c67001b4395d69461f43ff0cf85d890fa0edfc805b0b3b421390f48018",
+    "EG4_4": "f4f9017556b00bee2238be71d9edb9223b0a35ab5d66fa6693deeef6f6ac0183",
+    "HEG4_1": "21b52449ed136cb522754b1bbc3d7be8e7d7a034058eede4bca48cdc0e16fb55",
+    "HEG4_2": "e8d2bfcc478596ec6e376bbed65cb98c50fb0aa9bf74e18124025a0c3ceda2f6",
+    "HEG4_3": "c1aa03324efc227f9d7cec9989fc94e001cdfe72253bfdc8989fa70f6cab21ed",
+    "HEG4_4": "fe8ddeddce2ad122eb3b0577a68bfff7de4a684c5397c05b130680be7c87e043",
+    "NB_1": "da8ef1134c09a267707b6266fdb08eb92612fc98b02234e91014b90de52dc65d",
+    "NB_2": "2b9b7b5158511e436deedb0d8f686549e3c8279005205b1c8304695a90cc2a00",
+    "NB_3": "6a384a2ccb9728dc27fe22e877823874e030dac777444571b0b236a88e032b06",
+    "NB_4": "9d92da283d5de0a2ef112306a109b8ce37bb7ff17d10feb4beb99308e840d664"
+  },
+  "created": "2026-12-18T21:08:29+00:00",
+  "dataset": "real_illumina",
+  "dirty": false,
+  "notes": "RelocaTE2 2.0.1 (cluster module relocate2/2.0.1; blat, --size 250, --mismatch 2) find_TE runs on the 22 trimmed real Illumina libraries, read in place from relocate2_raw_mping_results_trim_new/<library>/repeat/results/ALL.all_nonref_insert.characTErized.txt. History: the full 722-library run on 2025-11-01/02; 17 of the 22 files rewritten 2026-02-07/10 by the same script; 5 libraries (A123_2, EG4_2, EG4_4, NB_1, NB_3) rerun 2026-10-19 in SLURM 30094904 with the same settings, rerun script not found. run_date 2026-02-07 = earliest file date (user decision 2026-12-18). Tier legacy (user decision 2026-12-18): not run by the benchmark pipeline; no resource rows, no caller_version.json. Limitations: 5 libraries (A123_2, EG4_2, EG4_4, NB_1, NB_3) come from the 2026-10-19 rerun (SLURM 30094904); the rerun script was not found and the module version was not logged, so relocate2 2.0.1 is assumed (the only module on the cluster). Inputs differ from the benchmark adapter: the run used pre-aligned, duplicate-marked CRAM converted to BAM (--bam), not the adapter's own bwa-mem alignment; the TE library lib/mping.fa has the same sequence but a different header (>mPing vs >mPing#DNA/Harbinger); provenance.caller_config shows the benchmark relocate2 adapter, which did not produce these files.",
+  "provenance": {
+    "benchmark_dirty": false,
+    "caller_config": {
+      "adapter": "callers/relocate2",
+      "aligner": "blat",
+      "enabled": true,
+      "mismatch": 2,
+      "size": 250,
+      "version": "2.0.1"
+    },
+    "caller_config_file": "config/benchmark.toml",
+    "calls_files": {
+      "A119_0": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A119_0/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "664f121cdad179a7430e855bdb888948b6a65dd3896a6c46e9dbe658b5dd0bf6"
+      },
+      "A119_1": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A119_1/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "0f31efb807dca23620daec077f70e12a93d0f190e923e44c1cd7246c71453864"
+      },
+      "A119_1.2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A119_1.2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "e0ec5da10ce797c45e3e578d88eff7fa7ef1d4a97f34c56d6ec5034c8d4ce040"
+      },
+      "A119_1.3": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A119_1.3/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "cacee789018f3eb65034f139b9205017c582891a1134758ded46d7c64071a988"
+      },
+      "A119_2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A119_2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "d9d280544127e57052f554d484e66015d1033b72e75bd7d8ef9ea515f8cd6080"
+      },
+      "A119_2.2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A119_2.2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "e34a98088b81b0c155c876eb9039a778de1abdb8a5cb8baed21f3d52b6a9e854"
+      },
+      "A123_0": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A123_0/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "70055e6f25cb8f21ba8eb1784768c14c04b9e4e9c493f8e079b6c5e0cac70d45"
+      },
+      "A123_1": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A123_1/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "e87aad1cc43b29ad319b1ab17bb83044015c0a02ada02a1c49aaabea77b0ce57"
+      },
+      "A123_1.2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A123_1.2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "b2233eea65cc30981a71f7de331b6cb8fe548b3b2bcbc28d357790e8994c0d2b"
+      },
+      "A123_2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/A123_2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "69105a3133359a0cbb1b0b80d1eb61b7f3112d44761fd3f9e3d92dca1dcce722"
+      },
+      "EG4_1": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/EG4_1/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "ac8f60e758864090e14025afe40261b9c048599852f9763779f3321dbf00e964"
+      },
+      "EG4_2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/EG4_2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "f86b41596c27979177efd1c9b652eab097ca380c1edcf0e647f115001df0b5cb"
+      },
+      "EG4_3": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/EG4_3/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "3406ede28de88a5ca1aa328d8b67cdcca2ba2ea40fd29b1a4c869d521a2f6d39"
+      },
+      "EG4_4": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/EG4_4/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "5cacde4ea741505e8246989d8a5f8288b95a9bc7bf4e2d62eb2126c5cb45a28d"
+      },
+      "HEG4_1": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/HEG4_1/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "a6c090d8a361869e270ca63dff8ca9c8e2971e514de1b7c71e4d81dffa153815"
+      },
+      "HEG4_2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/HEG4_2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "fc86e98f4438417f42fb662cf83908ce1b6fe74d1ed4a95db25dcc549f46950e"
+      },
+      "HEG4_3": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/HEG4_3/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "2c7d0086575ca8e9852c60f596c1e191caa9fd0ed1eac772509c2f8e39223e44"
+      },
+      "HEG4_4": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/HEG4_4/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "8b3e81dc6a07999c8277f55f32febd642edd6229dd27deab936a81fa369afd34"
+      },
+      "NB_1": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/NB_1/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "cf66ba70ad14fe14d9eba523aa69c6ba9b7c4ee27c58896bd3a19bafe4622ed0"
+      },
+      "NB_2": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/NB_2/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "d944a9cdeaf583164cd58c408b7469ce32f9f44390b0acaf3183938dad4b8e10"
+      },
+      "NB_3": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/NB_3/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "a198d3ddd6cde5c2a147a277eb6330d4138b654d4fc025271ac6a603be87d776"
+      },
+      "NB_4": {
+        "path": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/run_relocate2/find_mPing_Ping/relocate2_raw_mping_results_trim_new/NB_4/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+        "sha256": "3873a9401f854c9e16f7c6b18bb72bef6e803ff09f57383488fcf3fba7858274"
+      }
+    },
+    "calls_template": "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/relocate2_raw_mping_results_trim_new/{sample}/repeat/results/ALL.all_nonref_insert.characTErized.txt",
+    "import": "legacy",
+    "native_sha256": {
+      "A119_0": {
+        "ALL.all_nonref_insert.characTErized.txt": "664f121cdad179a7430e855bdb888948b6a65dd3896a6c46e9dbe658b5dd0bf6"
+      },
+      "A119_1": {
+        "ALL.all_nonref_insert.characTErized.txt": "0f31efb807dca23620daec077f70e12a93d0f190e923e44c1cd7246c71453864"
+      },
+      "A119_1.2": {
+        "ALL.all_nonref_insert.characTErized.txt": "e0ec5da10ce797c45e3e578d88eff7fa7ef1d4a97f34c56d6ec5034c8d4ce040"
+      },
+      "A119_1.3": {
+        "ALL.all_nonref_insert.characTErized.txt": "cacee789018f3eb65034f139b9205017c582891a1134758ded46d7c64071a988"
+      },
+      "A119_2": {
+        "ALL.all_nonref_insert.characTErized.txt": "d9d280544127e57052f554d484e66015d1033b72e75bd7d8ef9ea515f8cd6080"
+      },
+      "A119_2.2": {
+        "ALL.all_nonref_insert.characTErized.txt": "e34a98088b81b0c155c876eb9039a778de1abdb8a5cb8baed21f3d52b6a9e854"
+      },
+      "A123_0": {
+        "ALL.all_nonref_insert.characTErized.txt": "70055e6f25cb8f21ba8eb1784768c14c04b9e4e9c493f8e079b6c5e0cac70d45"
+      },
+      "A123_1": {
+        "ALL.all_nonref_insert.characTErized.txt": "e87aad1cc43b29ad319b1ab17bb83044015c0a02ada02a1c49aaabea77b0ce57"
+      },
+      "A123_1.2": {
+        "ALL.all_nonref_insert.characTErized.txt": "b2233eea65cc30981a71f7de331b6cb8fe548b3b2bcbc28d357790e8994c0d2b"
+      },
+      "A123_2": {
+        "ALL.all_nonref_insert.characTErized.txt": "69105a3133359a0cbb1b0b80d1eb61b7f3112d44761fd3f9e3d92dca1dcce722"
+      },
+      "EG4_1": {
+        "ALL.all_nonref_insert.characTErized.txt": "ac8f60e758864090e14025afe40261b9c048599852f9763779f3321dbf00e964"
+      },
+      "EG4_2": {
+        "ALL.all_nonref_insert.characTErized.txt": "f86b41596c27979177efd1c9b652eab097ca380c1edcf0e647f115001df0b5cb"
+      },
+      "EG4_3": {
+        "ALL.all_nonref_insert.characTErized.txt": "3406ede28de88a5ca1aa328d8b67cdcca2ba2ea40fd29b1a4c869d521a2f6d39"
+      },
+      "EG4_4": {
+        "ALL.all_nonref_insert.characTErized.txt": "5cacde4ea741505e8246989d8a5f8288b95a9bc7bf4e2d62eb2126c5cb45a28d"
+      },
+      "HEG4_1": {
+        "ALL.all_nonref_insert.characTErized.txt": "a6c090d8a361869e270ca63dff8ca9c8e2971e514de1b7c71e4d81dffa153815"
+      },
+      "HEG4_2": {
+        "ALL.all_nonref_insert.characTErized.txt": "fc86e98f4438417f42fb662cf83908ce1b6fe74d1ed4a95db25dcc549f46950e"
+      },
+      "HEG4_3": {
+        "ALL.all_nonref_insert.characTErized.txt": "2c7d0086575ca8e9852c60f596c1e191caa9fd0ed1eac772509c2f8e39223e44"
+      },
+      "HEG4_4": {
+        "ALL.all_nonref_insert.characTErized.txt": "8b3e81dc6a07999c8277f55f32febd642edd6229dd27deab936a81fa369afd34"
+      },
+      "NB_1": {
+        "ALL.all_nonref_insert.characTErized.txt": "cf66ba70ad14fe14d9eba523aa69c6ba9b7c4ee27c58896bd3a19bafe4622ed0"
+      },
+      "NB_2": {
+        "ALL.all_nonref_insert.characTErized.txt": "d944a9cdeaf583164cd58c408b7469ce32f9f44390b0acaf3183938dad4b8e10"
+      },
+      "NB_3": {
+        "ALL.all_nonref_insert.characTErized.txt": "a198d3ddd6cde5c2a147a277eb6330d4138b654d4fc025271ac6a603be87d776"
+      },
+      "NB_4": {
+        "ALL.all_nonref_insert.characTErized.txt": "3873a9401f854c9e16f7c6b18bb72bef6e803ff09f57383488fcf3fba7858274"
+      }
+    },
+    "params_sha256": "0fe1c86798a8311964f0c4a38116e788bb89fc18777704717a0e6678043db903",
+    "recorded_caller_version": null,
+    "run_scoring": {
+      "coordinate_policy": "tsd-interval",
+      "match_window": 10
+    },
+    "source_config": "config/benchmark.longread.toml",
+    "source_note": "find_TE/pipeline/find_mping_new/01_relocate_native_cram.sh (logs relocate2_new_11.1.2025_cram.*; 5 libraries rerun in SLURM 30094904): module relocate2/2.0.1, blat, --size 250, --mismatch 2, MSU_r7.fa, RepeatMasker test2_5.11.25, trimmed reads",
+    "source_root": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark",
+    "time_v_sha256": {}
+  },
+  "run_date": "2026-02-07",
+  "run_id": "2026-02-07-find-te-relocate2-real-illumina",
+  "samples": [
+    "A119_0",
+    "A119_1",
+    "A119_1.2",
+    "A119_1.3",
+    "A119_2",
+    "A119_2.2",
+    "A123_0",
+    "A123_1",
+    "A123_1.2",
+    "A123_2",
+    "EG4_1",
+    "EG4_2",
+    "EG4_3",
+    "EG4_4",
+    "HEG4_1",
+    "HEG4_2",
+    "HEG4_3",
+    "HEG4_4",
+    "NB_1",
+    "NB_2",
+    "NB_3",
+    "NB_4"
+  ],
+  "schema_version": 1,
+  "tier": "legacy",
+  "truth_sha256": {},
+  "truthless": true,
+  "version": "2.0.1"
+}

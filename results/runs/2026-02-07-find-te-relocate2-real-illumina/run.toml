@@ -1,0 +1,11 @@
+id = "2026-02-07-find-te-relocate2-real-illumina"
+title = "RelocaTE2 2.0.1 (find_TE, legacy) on real Illumina libraries"
+created = "2026-12-18T21:08:16+00:00"
+configs = [
+  "config/benchmark.longread.toml",
+]
+slurm_jobs = []
+bundles = [
+  "real_illumina/relocate2/2.0.1",
+]
+prunes = []

@@ -1,0 +1,13 @@
+{
+  "dataset": "real_illumina",
+  "description": "",
+  "doi": null,
+  "label": "Real Illumina libraries",
+  "read_type": "short",
+  "scoring": null,
+  "source_panel_manifest": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark/panels/real_illumina/panel_manifest.tsv",
+  "source_panel_manifest_sha256": "9cc4d6d0a8e8240fb7f42510450b7521bde4d7ad6d77143a892ff8e26490428d",
+  "source_panel_root": "panels/real_illumina",
+  "te_name": "mPing",
+  "truth": false
+}
