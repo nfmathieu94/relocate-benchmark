@@ -17,6 +17,10 @@ pass; otherwise it is skipped with a reason (never partially):
 - no required keep glob was unmatched for the sample when saved (native_keep.unmatched),
   unless --allow-incomplete-keep.
 
+A bundle imported from calls_template files (bench import-legacy; provenance
+calls_template, no work_dir) is skipped whole: it has no run dir, and the external files
+it was read from are never deleted.
+
 Before anything, the run's SLURM jobs must have left the queue (squeue), or squeue must be
 missing and --no-slurm-check given. Deleting never follows symlinks: symlinks are unlinked,
 directories removed bottom-up. Kept at the top level: KEEP_TOP. A PRUNED.json tombstone
@@ -290,6 +294,16 @@ def _source_root_problem(manifest: dict, src_real: str) -> str | None:
     return None
 
 
+def _calls_template_problem(manifest: dict, bid: str) -> str | None:
+    """A bundle whose calls were read in place from calls_template files has no run dir:
+    there is nothing to prune, and its external files are never touched."""
+    template = manifest["provenance"].get("calls_template")
+    if template is None:
+        return None
+    return (f"bundle {bid} was imported from calls_template files ({template}), not from "
+            "a benchmark run dir; nothing to prune (external files are never touched)")
+
+
 def plan(results_root, run_id, *, source_root, protected: list[str],
          allow_calls_only: bool = False, allow_incomplete_keep: bool = False
          ) -> list[SampleResult]:
@@ -310,6 +324,8 @@ def plan(results_root, run_id, *, source_root, protected: list[str],
         bid = check_bundle_id(bid)
         bundle_dir = Path(results_root) / "bundles" / bid
         manifest, problem = _bundle_problem(bundle_dir, bid, run_id)
+        if not problem:
+            problem = _calls_template_problem(manifest, bid)
         if not problem:
             problem = _source_root_problem(manifest, src_real)
         if problem:

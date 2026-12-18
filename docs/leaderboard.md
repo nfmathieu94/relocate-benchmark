@@ -291,7 +291,8 @@ Options: `--allow-calls-only` (also prune samples whose bundle has no native out
 **`--source-root` must equal the bundle's `provenance.source_root`** (symlinks resolved),
 else the whole bundle is skipped (`saved from source root X; pass --source-root X`). Protected
 roots are resolved against it, so a broader root cannot bypass them. Bundles with a relative or
-missing `source_root`/`work_dir` (the 18 imported ones) are always skipped.
+missing `source_root`/`work_dir` (the 18 imported ones) are always skipped. Bundles imported
+from `calls_template` files are skipped whole (no run dir; the external files are never touched).
 
 **Exit codes:** 0 when every sample was (or would be) pruned or was already pruned; 2 when any
 sample was skipped or failed; 1 for a refusal before anything happens (running SLURM jobs,
@@ -396,6 +397,51 @@ The mapping is the explicit, reviewed statement for each run (see the header of
 validates against a temporary copy of `results/datasets` and writes nothing. Full-tier entries
 must state `dirty = true/false`.
 
+#### Calls read in place (`calls_template`, RelocaTE2 characTErized TXT)
+
+For RelocaTE2 outputs that were never run by the benchmark pipeline (e.g. the find_TE runs on
+the real Illumina libraries), an entry gives `calls_template` instead of reading
+`<work_root>/<dataset>/<caller>/<sample>/calls.normalized.tsv`:
+
+```toml
+run = "<run id>"
+[[bundle]]
+config             = "config/benchmark.longread.toml"  # defines the dataset
+caller_config_file = "config/benchmark.toml"           # defines [callers.relocate2]
+dataset            = "real_illumina"
+caller             = "relocate2"
+version            = "2.0.1"
+tier               = "legacy"                          # legacy | dev, never full
+calls_template     = "/abs/path/{sample}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
+source_note        = "free text: script, module, parameters"   # optional
+```
+
+- One dataset and one caller per entry. `calls_template` is an absolute path whose only
+  fields are plain `{sample}` (no `!r`, `:spec`, `.attr`, `[i]`, no `{{`/`}}`).
+- Every registered sample of the dataset is read from `calls_template` with `{sample}`
+  replaced (sample names checked first); only registered samples are imported. A missing
+  file refuses, listing samples; a file over the 50 MB per-file cap refuses.
+- Calls are normalized exactly as `callers/relocate2/normalize.py` does
+  (`parse_characterized_txt` + `write_normalized`, caller column `relocate2` as
+  `normalize.py` writes it, sample = the registered sample). The caller's adapter must be
+  `callers/relocate2`. As for pipeline runs, a caller name other than `relocate2` then holds
+  rows labelled `relocate2`, which `bench concordance` refuses: name the caller `relocate2`.
+- Each TXT is kept as `native/<sample>/<basename>.gz`, basename from the template (not a
+  symlink target), with `native_sha256`; no `native_keep` (no keep list was used).
+- Provenance: `calls_template`, `calls_files` (`{sample: {path (symlinks resolved), sha256}}`),
+  `source_note`, `caller_config_file`; no `work_dir`. No resource rows, `caller_version.json` or
+  time -v files are read, so `missing_resources` is refused and tier `full` is refused.
+- `caller_config_file` (only with `calls_template`): the caller's table comes from that config
+  (refused if `config` defines the caller too). The usual rule holds: one caller name, one
+  parameter set across all bundles (`relocate2` = blat / 250 / 2).
+- `bench prune` skips these bundles whole (`imported from calls_template files ...; nothing to
+  prune`); the external files are never touched.
+
+Mapping for the real Illumina RelocaTE2 runs: `config/legacy_import_relocate2_real_illumina.toml`
+(run record `2026-02-07-find-te-relocate2-real-illumina`, run_date 2026-02-07 = earliest file
+date; see its header for the commands and the files' history). Draft run.md for that record:
+`docs/run-records/2026-02-07-find-te-relocate2-real-illumina.run.md`.
+
 ## Reading runs from the main checkout (`--source-root`)
 
 Run data is gitignored: `runs/`, `truth/*/` and `reports/**/resources/`. In a worktree it
@@ -437,6 +483,8 @@ run record could not list it. Run the `bench run link` command the message print
 | `<bundle> is already listed in run …` / `… has run_id …` | A bundle belongs to one run. Link it to that run only. |
 | `bundle <bid> saved but not listed; run: bench run link <id> <bid> … (<reason>)` | The bundle **was written**; only the run listing failed (e.g. lock timeout). Fix the reason, then run the printed `bench run link` command. |
 | `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
+| `no calls_template file for N sample(s): …` | Those registered samples have no file at the template path. Find the files or fix the template. |
+| `… calls_template …: tier must be legacy or dev` | Calls read in place have no run dir, resources or version record. Use `legacy` (or `dev`). |
 | `dataset '<d>' is registered with truth = …; this config has truth = …` | A dataset is truth or truthless for good. Use a new dataset name. |
 | `dataset '<d>' has truth = false and no panel_root` | Set `panel_root` for the dataset in the config. |
 | `dataset '<d>': cannot read the panel manifest: …` | Check `--source-root` and `panel_root` (relative paths are under the source root). |

@@ -1,0 +1,57 @@
+# config/legacy_import_relocate2_real_illumina.toml
+# One-time import of the RelocaTE2 find_TE runs on the 22 real Illumina libraries
+# (user decision 2026-12-18: save at tier legacy). The calls are read in place from the
+# find_TE tree (read-only, outside this repo); see "calls_template" in bench/legacy.py.
+#
+# Before importing (each step needs approval; see docs/leaderboard.md):
+#   bench dataset-add --config config/benchmark.longread.toml --dataset real_illumina \
+#     --source-root ../relocate-benchmark
+#   bench run new 2026-02-07-find-te-relocate2-real-illumina --title "..."
+#     # then replace run.md with docs/run-records/2026-02-07-find-te-relocate2-real-illumina.run.md
+#   bench import-legacy --mapping config/legacy_import_relocate2_real_illumina.toml \
+#     --source-root ../relocate-benchmark --dry-run
+#   bench import-legacy --mapping config/legacy_import_relocate2_real_illumina.toml \
+#     --source-root ../relocate-benchmark
+#
+# Provenance (find_TE/pipeline/find_mping_new/01_relocate_native_cram.sh):
+#   `module load relocate2` (the cluster's only version: relocate2/2.0.1), aligner blat,
+#   --size 250, --mismatch 2, genome find_TE/genome/MSU_r7.fa, RepeatMasker
+#   find_TE/repeatmasker/test2_5.11.25, trimmed reads (fq_input/trim). No `time -v`
+#   output exists: no resource rows.
+# Only the 22 libraries registered in real_illumina (panels/real_illumina) are imported,
+# not all 722 library dirs. Same files as [concordance].relocate2_calls in
+# config/benchmark.longread.toml.
+# The dataset config (benchmark.longread.toml) has no [callers.relocate2]; the caller
+# table (blat / 250 / 2, same parameters as the checkpoint relocate2 bundles) comes from
+# config/benchmark.toml via caller_config_file.
+# dirty: not stated (legacy tier defaults to clean); a module release, not a git checkout.
+# Limitations (also in notes): inputs were pre-aligned, duplicate-marked CRAM converted to
+# BAM (--bam), not the adapter's own bwa-mem alignment; lib/mping.fa has the same sequence
+# as the dataset TE library but header >mPing (not >mPing#DNA/Harbinger);
+# provenance.caller_config will show the benchmark relocate2 adapter, which did not
+# produce these files.
+#
+# History of the 22 files (checked read-only 2026-12-18):
+#   - The full 722-library array ran 2025-11-01/02 (logs relocate2_new_11.1.2025_cram.*).
+#   - 17 of the 22 files were rewritten 2026-02-07/10 by the same script (last modified
+#     2026-02-07 00:08); their logs (same 11.1.2025 name) were overwritten then.
+#   - 5 (A123_2, EG4_2, EG4_4, NB_1, NB_3) were rerun 2026-10-19 in SLURM job 30094904,
+#     logs/find_mping/relocate2_rerun_20261019.30094904_<task>.log, with the same settings
+#     (blat, 250, 2, mping.fa, MSU_r7.fa, RepeatMasker test2_5.11.25); the rerun script was
+#     not found and the module version is not logged (relocate2/2.0.1 is the only one).
+# run_date 2026-02-07 = the earliest file date (user decision 2026-12-18; save_bundle uses
+# the earliest date for recorded runs too).
+
+run = "2026-02-07-find-te-relocate2-real-illumina"
+
+[[bundle]]
+config             = "config/benchmark.longread.toml"
+caller_config_file = "config/benchmark.toml"
+dataset            = "real_illumina"
+caller             = "relocate2"
+version            = "2.0.1"
+tier               = "legacy"
+run_date           = "2026-02-07"
+calls_template     = "/bigdata/stajichlab/nmath020/pop2_and_pop3_analysis/find_TE/relocate2_raw_mping_results_trim_new/{sample}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
+source_note        = "find_TE/pipeline/find_mping_new/01_relocate_native_cram.sh (logs relocate2_new_11.1.2025_cram.*; 5 libraries rerun in SLURM 30094904): module relocate2/2.0.1, blat, --size 250, --mismatch 2, MSU_r7.fa, RepeatMasker test2_5.11.25, trimmed reads"
+notes              = "RelocaTE2 2.0.1 (cluster module relocate2/2.0.1; blat, --size 250, --mismatch 2) find_TE runs on the 22 trimmed real Illumina libraries, read in place from relocate2_raw_mping_results_trim_new/<library>/repeat/results/ALL.all_nonref_insert.characTErized.txt. History: the full 722-library run on 2025-11-01/02; 17 of the 22 files rewritten 2026-02-07/10 by the same script; 5 libraries (A123_2, EG4_2, EG4_4, NB_1, NB_3) rerun 2026-10-19 in SLURM 30094904 with the same settings, rerun script not found. run_date 2026-02-07 = earliest file date (user decision 2026-12-18). Tier legacy (user decision 2026-12-18): not run by the benchmark pipeline; no resource rows, no caller_version.json. Limitations: 5 libraries (A123_2, EG4_2, EG4_4, NB_1, NB_3) come from the 2026-10-19 rerun (SLURM 30094904); the rerun script was not found and the module version was not logged, so relocate2 2.0.1 is assumed (the only module on the cluster). Inputs differ from the benchmark adapter: the run used pre-aligned, duplicate-marked CRAM converted to BAM (--bam), not the adapter's own bwa-mem alignment; the TE library lib/mping.fa has the same sequence but a different header (>mPing vs >mPing#DNA/Harbinger); provenance.caller_config shows the benchmark relocate2 adapter, which did not produce these files."

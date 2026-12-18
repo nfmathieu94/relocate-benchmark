@@ -6,6 +6,7 @@ import datetime
 import json
 import re
 import stat
+import string
 import sys
 import tempfile
 from collections.abc import Callable
@@ -14,11 +15,12 @@ from pathlib import Path, PurePosixPath
 from bench.datasets import load_dataset
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes,
                       staged_dir, tsv_bytes, write_files)
-from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, check_run_date,
-                            params_sha256, read_manifest, validate_manifest)
+from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, check_name,
+                            check_run_date, params_sha256, read_manifest, validate_manifest)
 from bench.rescore import compute_scores, iter_bundles
 from bench.runs import check_linkable, link_bundles, require_ready
 from lib.caller_mode import adapter_dir, caller_mode
+from lib.calls import parse_characterized_txt, write_normalized
 
 
 class BundleExists(BenchError):
@@ -27,7 +29,8 @@ class BundleExists(BenchError):
 
 RESERVED_PROVENANCE = ("caller_config", "run_scoring", "work_dir", "source_root",
                        "recorded_caller_version", "missing_resources", "benchmark_dirty",
-                       "params_sha256", "native_sha256", "native_keep", "time_v_sha256")
+                       "params_sha256", "native_sha256", "native_keep", "time_v_sha256",
+                       "calls_template", "calls_files")
 _RECORD_TYPES = {"caller": (str,), "version": (str, type(None)), "dirty": (bool,),
                  "caller_git_rev": (str, type(None)), "version_source": (str, type(None)),
                  "mode": (str,), "recorded_at": (str,)}
@@ -164,12 +167,15 @@ def _reached_without_symlink(root: Path, rel: Path) -> bool:
     return stat.S_ISREG(path.lstat().st_mode)
 
 
-def _capped_bytes(path: Path) -> bytes:
+_KEEP_LIST_HINT = "keep lists hold only small final outputs: fix the keep list"
+
+
+def _capped_bytes(path: Path, hint: str = _KEEP_LIST_HINT) -> bytes:
+    """The file's bytes; refused over NATIVE_MAX_BYTES (hint says what to fix)."""
     size = path.lstat().st_size
     if size > NATIVE_MAX_BYTES:
         raise BenchError(f"{path} is {size} bytes, over the per-file cap of "
-                         f"{NATIVE_MAX_BYTES} bytes ({NATIVE_MAX_BYTES / 2**20:g} MB); "
-                         "keep lists hold only small final outputs: fix the keep list")
+                         f"{NATIVE_MAX_BYTES} bytes ({NATIVE_MAX_BYTES / 2**20:g} MB); {hint}")
     return path.read_bytes()
 
 
@@ -248,6 +254,124 @@ def _native_files(keep_path: Path, work_dir: Path, res_dir: Path, samples: list[
     return files, native_sha, native_keep, time_v
 
 
+class RunDirCalls:
+    """Calls of a benchmark pipeline run: <work_dir>/<sample>/calls.normalized.tsv, with
+    the run's caller_version.json records, resource rows and time -v files (res_dir) and
+    the adapter keep list's native files."""
+
+    full_tier_ok = True
+
+    def __init__(self, work_dir: Path, res_dir: Path, keep_path: Path, keep_rel: str):
+        self.work_dir, self.res_dir = work_dir, res_dir
+        self.keep_path, self.keep_rel = keep_path, keep_rel
+
+    def check(self, samples: list[str]) -> None:
+        missing = [s for s in samples
+                   if not (self.work_dir / s / "calls.normalized.tsv").is_file()]
+        if missing:
+            raise BenchError(f"incomplete run: no calls.normalized.tsv under {self.work_dir} "
+                             f"for {len(missing)} sample(s): {', '.join(missing)}")
+
+    def calls(self, sample: str) -> bytes:
+        return (self.work_dir / sample / "calls.normalized.tsv").read_bytes()
+
+    def native(self, samples, tier, warnings):
+        return _native_files(self.keep_path, self.work_dir, self.res_dir, samples, tier,
+                             warnings, self.keep_rel)
+
+    def provenance(self) -> dict:
+        return {"work_dir": str(self.work_dir)}
+
+
+class TemplateCalls:
+    """Calls read in place from RelocaTE2 characTErized TXT files outside any benchmark
+    run dir: template.format(sample=<sample>) per sample (an absolute path).
+
+    Normalized exactly as callers/relocate2/normalize.py does: parse_characterized_txt +
+    write_normalized with caller "relocate2" (literally, as normalize.py writes it, whatever
+    the bundle's caller name) and sample = the registered sample. There is no run dir,
+    caller_version.json, resource row or time -v file, so only tiers legacy and dev are
+    allowed. Each TXT is read once; the bundle keeps it as native/<sample>/<name>.gz, name =
+    the template's basename (not a symlink target's). Provenance: calls_template and
+    calls_files ({sample: {path (symlinks resolved), sha256}}); no work_dir and no
+    native_keep (bench prune skips the bundle).
+    """
+
+    full_tier_ok = False
+    res_dir = None
+    CALLER_COLUMN = "relocate2"     # what callers/relocate2/normalize.py writes
+
+    def __init__(self, template: str):
+        self.template = check_calls_template(template)
+        self._raw: dict[str, tuple[Path, Path, bytes]] = {}
+
+    def path(self, sample: str) -> Path:
+        return Path(self.template.format(sample=check_name("sample", sample)))
+
+    def check(self, samples: list[str]) -> None:
+        for s in samples:
+            check_name("sample", s)
+        missing = [s for s in samples if not self.path(s).is_file()]
+        if missing:
+            raise BenchError(f"no calls_template file for {len(missing)} sample(s): "
+                             f"{', '.join(missing)} (template {self.template})")
+        for s in samples:
+            path = self.path(s)
+            resolved = path.resolve()
+            data = _capped_bytes(resolved, "calls_template files must be small result "
+                                 "tables: check the template")
+            self._raw[s] = (path, resolved, data)
+
+    def calls(self, sample: str) -> bytes:
+        data = self._raw[sample][2]
+        with tempfile.TemporaryDirectory() as tmp:
+            txt, out = Path(tmp) / "characTErized.txt", Path(tmp) / "calls.normalized.tsv"
+            txt.write_bytes(data)
+            write_normalized(list(parse_characterized_txt(txt, caller=self.CALLER_COLUMN,
+                                                           sample=sample)), out)
+            return out.read_bytes()
+
+    def native(self, samples, tier, warnings):
+        files, native_sha = {}, {}
+        for s in samples:
+            path, _, data = self._raw[s]
+            native_sha[s] = {path.name: sha256_bytes(data)}
+            files[f"native/{s}/{path.name}.gz"] = gz_bytes(data)
+        return files, native_sha, None, {}
+
+    def provenance(self) -> dict:
+        return {"calls_template": self.template,
+                "calls_files": {s: {"path": str(resolved), "sha256": sha256_bytes(data)}
+                                for s, (_, resolved, data) in sorted(self._raw.items())}}
+
+
+def check_calls_template(template) -> str:
+    """Refuse a calls_template that is not an absolute path whose only replacement fields
+    are plain {sample} (no conversion, format spec, attribute or index), with no escaped
+    braces ({{ or }}) and at least one {sample}."""
+    if not isinstance(template, str):
+        raise BenchError(f"calls_template must be a string, not {template!r}")
+    if not Path(template).is_absolute():
+        raise BenchError(f"calls_template must be an absolute path: {template!r}")
+    bad = f"bad calls_template {template!r}: only plain {{sample}} fields are allowed"
+    try:
+        parts = list(string.Formatter().parse(template))
+    except ValueError as exc:
+        raise BenchError(f"{bad} ({exc})") from exc
+    fields = 0
+    for literal, field, spec, conversion in parts:
+        if "{" in literal or "}" in literal:
+            raise BenchError(f"{bad} (no escaped braces)")
+        if field is None:
+            continue
+        if field != "sample" or spec or conversion is not None:
+            raise BenchError(bad)
+        fields += 1
+    if not fields:
+        raise BenchError(f"{bad} (it must contain {{sample}})")
+    return template
+
+
 def warn_stderr(message: str) -> None:
     print(f"WARNING: {message}", file=sys.stderr)
 
@@ -278,7 +402,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                 benchmark_git_rev: str, created: str, dry_run: bool = False,
                 run_date: str | None = None, benchmark_dirty: bool | None = None,
                 run_id: str | None = None, config_path: str | None = None,
-                repo_root=".", warn: Callable[[str], None] = warn_stderr) -> str:
+                repo_root=".", warn: Callable[[str], None] = warn_stderr,
+                calls_source: RunDirCalls | TemplateCalls | None = None) -> str:
     """Validate a finished run and write it as a bundle; return its bundle id.
 
     missing_resources records samples known to have no resource rows (sample -> reason);
@@ -294,6 +419,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     source_root) are matched in each sample run dir and stored gzipped as
     native/<sample>/<path>.gz, their sha256 in provenance native_sha256; each sample's
     <sample>.time-v.txt goes to resources/time-v/<sample>.txt.gz.
+    calls_source: where the calls come from; None = the run dirs above (RunDirCalls). A
+    TemplateCalls source (files outside any run dir) allows tiers legacy and dev only and
+    reads no caller_version.json, resource rows or time -v files.
     """
     if tier not in TIERS:
         raise BenchError(f"tier must be one of {TIERS}")
@@ -305,6 +433,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     if benchmark_dirty is not None and not isinstance(benchmark_dirty, bool):
         raise BenchError(f"benchmark_dirty must be true, false or None, not {benchmark_dirty!r}")
     config_mode = caller_mode(cfg["callers"][caller], caller)
+    if tier == "full" and calls_source is not None and not calls_source.full_tier_ok:
+        raise BenchError("calls read from calls_template files (no run dir, resources or "
+                         "caller version record): tier must be legacy or dev")
     if tier == "full" and config_mode != "run":
         raise BenchError(f"caller {caller!r} is a {config_mode} run in the config: "
                          f"{REPLAY_FULL_TIER}")
@@ -323,10 +454,10 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     work_dir = src / run["work_root"] / dataset / caller
     res_dir = src / run["report_root"] / "datasets" / dataset / "resources" / caller
 
-    missing = [s for s in samples if not (work_dir / s / "calls.normalized.tsv").is_file()]
-    if missing:
-        raise BenchError(f"incomplete run: no calls.normalized.tsv under {work_dir} "
-                         f"for {len(missing)} sample(s): {', '.join(missing)}")
+    keep_rel = f"{adapter_dir(cfg['callers'][caller], caller)}/keep.txt"
+    source = calls_source or RunDirCalls(work_dir, res_dir, Path(repo_root) / keep_rel,
+                                         keep_rel)
+    source.check(samples)
     for s in [] if truthless else samples:
         path = src / run["truth_root"] / dataset / "per_sample" / f"{s}.tsv"
         if not path.is_file():
@@ -334,7 +465,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if sha256_bytes(path.read_bytes()) != ds["truth"][s]:
             raise BenchError(f"truth for {s} at {path} differs from registered dataset {dataset!r}")
 
-    recorded, recorded_date = read_caller_version(res_dir, samples)
+    recorded, recorded_date = (read_caller_version(source.res_dir, samples)
+                               if source.res_dir is not None else (None, None))
     if recorded_date:
         if run_date and run_date != recorded_date:
             raise BenchError(f"run_date {run_date} conflicts with the recorded run date "
@@ -389,8 +521,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     res_fields: list[str] = []
     res_rows: list[dict] = []
     res_missing = []
-    for s in samples:
-        path = res_dir / f"{s}.tsv"
+    for s in samples if source.res_dir is not None else []:
+        path = source.res_dir / f"{s}.tsv"
         if not path.is_file():
             res_missing.append(s)
             continue
@@ -409,17 +541,17 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         res_fields += [f for f in fields if f not in res_fields]
         res_rows += rows
     res_missing = [s for s in res_missing if s not in missing_resources]
+    if source.res_dir is None and missing_resources:
+        raise BenchError("missing_resources does not apply: calls_template sources have "
+                         "no resource rows")
     if tier == "full" and res_missing:
         raise BenchError("full tier needs resource rows; missing for: " + ", ".join(res_missing))
 
     warnings: list[str] = []
-    keep_rel = f"{adapter_dir(cfg['callers'][caller], caller)}/keep.txt"
-    keep_path = Path(repo_root) / keep_rel
-    files, native_sha, native_keep, time_v = _native_files(keep_path, work_dir, res_dir,
-                                                           samples, tier, warnings, keep_rel)
+    files, native_sha, native_keep, time_v = source.native(samples, tier, warnings)
     calls_sha = {}
     for s in samples:
-        data = (work_dir / s / "calls.normalized.tsv").read_bytes()
+        data = source.calls(s)
         calls_sha[s] = sha256_bytes(data)
         files[f"calls/{s}.tsv.gz"] = gz_bytes(data)
     if res_rows:
@@ -438,7 +570,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         **({"run_id": run_id} if run_id else {}),
         "provenance": {"caller_config": cfg["callers"][caller],
                        "run_scoring": cfg.get("scoring", {}),
-                       "work_dir": str(work_dir),
+                       **source.provenance(),
                        "source_root": str(src),
                        "benchmark_dirty": benchmark_dirty,
                        "params_sha256": params_sha256(params),
