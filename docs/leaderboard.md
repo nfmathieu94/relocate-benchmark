@@ -23,13 +23,14 @@ bench --help
 ```
 results/
 ├── datasets/<dataset>/            registered once per dataset (truth + fixed scoring)
-│   ├── dataset.json               label, te_name, read_type, scoring {match_window, coordinate_policy}
+│   ├── dataset.json               label, te_name, read_type, truth, scoring {match_window, coordinate_policy}
 │   ├── samples.tsv
-│   ├── truth_index.tsv            sample -> truth sha256
-│   └── truth/<sha256-prefix>.tsv.gz   deduplicated truth tables
+│   ├── truth_index.tsv            sample -> truth sha256      (truth datasets only)
+│   └── truth/<sha256-prefix>.tsv.gz   deduplicated truth tables (truth datasets only)
 ├── runs/<YYYY-MM-DD-slug>/          one run record per benchmark run
 │   ├── run.md                     why this run, how it differs, what it should determine, notes
-│   └── run.toml                   id, title, created, configs, slurm_jobs, bundles, prunes
+│   ├── run.toml                   id, title, created, configs, slurm_jobs, bundles, prunes
+│   └── concordance/<long caller>/ derived: bench concordance (pairs, control, inputs.json)
 └── bundles/<dataset>/<caller>/<version>/
     ├── manifest.json              ids, tier, dirty, git revs, checksums, provenance
     ├── calls/<sample>.tsv.gz      normalized calls (input to scoring)
@@ -37,7 +38,13 @@ results/
     ├── resources/time-v/<sample>.txt.gz   raw `time -v` output (when available)
     ├── native/<sample>/<path>.gz  caller's native final tables + logs (keep list)
     └── scores/                    derived: correctness.tsv, precision.tsv, scoring.json
+                                   (none for truthless bundles)
 ```
+
+A **truthless** dataset (`truth = false` in the config: real reads, nothing to score
+against) has `"truth": false`, `"scoring": null`, `samples.tsv` and no truth files; its
+bundles have `"truthless": true`, empty `truth_sha256` and no `scores/`. Real-line
+call sets are compared with each other instead (`bench concordance`).
 
 Rule: `results/bundles/**` is append-only. Nothing is ever overwritten, except `scores/`,
 which only `bench rescore` rewrites. A dataset's scoring parameters are fixed when it is
@@ -104,7 +111,15 @@ Their bundles (`bench save`, same flags, `--run` required) hold calls, resources
 and keep-list files under the same tier rules, with manifest `"truthless": true`, empty
 `truth_sha256` and no `scores/`. `bench rescore` skips them (`no scores (truthless
 dataset) <bundle>`); `bench check` validates them instead (manifest, calls checksums, no
-`scores/`, dataset is truthless). `bench prune` treats them like any bundle.
+`scores/`, dataset is truthless, samples equal the registered dataset's; corrupt or
+symlinked stored files are reported). `bench prune` treats them like any bundle (it checks
+calls and native files only).
+
+```bash
+bench run new 2026-12-17-longread-l8 --title "..."       # or an existing run record
+bench save --run 2026-12-17-longread-l8 --dataset real_ont --caller relocate3-longread-l8 \
+  --config config/benchmark.longread.toml --source-root ../relocate-benchmark --dry-run
+```
 
 ### Run records
 
@@ -139,8 +154,8 @@ Every bundle belongs to exactly one run record.
 ### Save a finished run (`bench save`)
 
 `--run <id>` is required. The manifest gets a top-level `run_id`; afterwards the bundle id
-and the `--config` path are added to `run.toml`. `--dry-run` validates, scores and links
-nothing.
+and the `--config` path are added to `run.toml`. `--dry-run` validates and scores in a
+temporary directory (a truthless dataset: validates only), and writes or links nothing.
 
 - **Version:** from `reports/.../resources/<caller>/<sample>.caller_version.json` (written by
   each array task). If none was recorded, pass `--version`. A rerun of an already complete
@@ -349,17 +364,20 @@ bench concordance --long real_ont/relocate3-longread-l8/<v> \
   --windows 10,100 --control NB [--out DIR]
 ```
 
-Reads each bundle's `calls/<sample>.tsv.gz` (checksums verified; rows of another caller
-refused) and computes `pairs.tsv` / `control.tsv` with `scoring/concordance.py`
+Reads each bundle's `calls/<sample>.tsv.gz` (checksums verified; unreadable or symlinked
+files and rows of another caller refused) and computes `pairs.tsv` / `control.tsv` with `scoring/concordance.py`
 (`build_rows`: `match_sets`, `union_calls`, `pair_row`, the same code `compute()` uses).
 Long samples are lines; short samples are libraries (line = text before the first `_`);
-`--relocate2` must be on the short bundle's dataset. Libraries are taken sorted, which
+`--long` and `--short` must be on different datasets, the long one not of `read_type`
+short; `--relocate2` must be on the short bundle's dataset. Libraries are taken sorted, which
 equals `compute()` when each line's libraries are sorted in the panel manifest (true for
 `panels/real_illumina`). Default `--out`: `results/runs/<run of the long
 bundle>/concordance/<long caller>/`, with `inputs.json` (bundle ids, manifest and calls
 sha256, windows, control lines, `concordance_version`). An existing output dir with
 identical content is `unchanged`; one that differs is refused (move it aside to
-regenerate).
+regenerate). `concordance_version` hashes `scoring/concordance.py` and
+`scoring/score_calls.py`, so any change to either file makes a rerun into an existing
+output dir refuse: choose a new `--out` or remove the old view.
 
 ### Import runs that predate `bench save`
 
@@ -419,4 +437,22 @@ run record could not list it. Run the `bench run link` command the message print
 | `<bundle> is already listed in run …` / `… has run_id …` | A bundle belongs to one run. Link it to that run only. |
 | `bundle <bid> saved but not listed; run: bench run link <id> <bid> … (<reason>)` | The bundle **was written**; only the run listing failed (e.g. lock timeout). Fix the reason, then run the printed `bench run link` command. |
 | `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
+| `dataset '<d>' is registered with truth = …; this config has truth = …` | A dataset is truth or truthless for good. Use a new dataset name. |
+| `dataset '<d>' has truth = false and no panel_root` | Set `panel_root` for the dataset in the config. |
+| `dataset '<d>': cannot read the panel manifest: …` | Check `--source-root` and `panel_root` (relative paths are under the source root). |
+| `dataset '<d>': …/dataset.json is missing` | The registration is incomplete. Restore it from git; do not re-register over it. |
+| `<bundle> is a truthless bundle: it has no scores` | Truthless bundles are never scored; compare them with `bench concordance`. |
+| `<out> exists and differs (…)` (concordance) | The output is a derived view of other inputs. Move it aside to regenerate, or pass another `--out`. |
+| `--relocate2 … must be on the short bundle's dataset …` | Use the RelocaTE2 bundle of the same libraries (`real_illumina/relocate2/<v>`). |
+| `<bundle>: calls/<s>.tsv.gz has rows of caller …` | The stored calls are mislabelled. Investigate the bundle; nothing is dropped silently. |
+| `<bundle>: calls/<s>.tsv.gz is missing or fails calls_sha256` | The bundle is damaged. Restore it from git. |
+| `<bundle> belongs to no single run record …; pass --out` | The long bundle has no run record (or several): pass `--out`. |
+| `windows must be …` / `--windows must be comma-separated integers` | Pass e.g. `--windows 10,100`. |
 | `STALE <bundle>` (rescore `--check`) | The scoring code changed. Run `bench rescore` and commit `scores/`. |
+| `no scores (truthless dataset) <bundle>` (rescore) | Informational, not an error: truthless bundles are skipped. |
+
+`bench check` errors for truthless bundles (exit 1): `a truthless bundle has no scores/`,
+`bundle is truthless but dataset <d> is not`, `dataset <d> is truthless but the bundle is
+not`, `samples differ from registered dataset <d>`, `calls/<s>.tsv.gz is unreadable` /
+`fails calls_sha256 …`, and the manifest's own validation errors. Each means the bundle or
+its dataset registration was edited by hand or damaged: restore it from git.
