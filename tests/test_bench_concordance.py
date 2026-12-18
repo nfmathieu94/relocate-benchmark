@@ -301,6 +301,39 @@ class ConcordanceTest(Fixture, unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "caller 'x'"):
             self.concord(short=bid)
 
+    def save_relabelled(self, dataset, caller, calls_by_sample, label_for, version):
+        """Save another version of a bundle whose rows carry label_for(sample)."""
+        for s, calls in calls_by_sample.items():
+            self.run_calls(dataset, caller, s, _rows(label_for(s), s, calls))
+        return self.save(dataset, caller, version=version)
+
+    def test_adapter_labelled_rows_accepted_like_publish_calls(self):
+        # Adapters label calls with their own name (toycaller here); the pipeline's
+        # publish_calls.py relabels them to the caller key. Stored bundles keep the
+        # adapter label, so concordance relabels in memory: same output as key labels.
+        long2 = self.save_relabelled("toy_ont", LONG, LONG_CALLS, lambda s: "toycaller", "2.0")
+        short2 = self.save_relabelled("toy_ill", SHORT, SHORT_CALLS,
+                                      lambda s: "toycaller", "2.0")
+        ref, _ = self.concord(out=self.base / "ref")
+        got, _ = self.concord(long=long2, short=short2, out=self.base / "got")
+        for name in ("pairs.tsv", "control.tsv"):
+            self.assertEqual((got / name).read_bytes(), (ref / name).read_bytes(), name)
+
+    def test_mixed_key_and_adapter_labels_accepted(self):
+        short2 = self.save_relabelled(
+            "toy_ill", SHORT, SHORT_CALLS,
+            lambda s: "toycaller" if s.startswith("HEG4") else SHORT, "3.0")
+        ref, _ = self.concord(out=self.base / "ref")
+        got, _ = self.concord(short=short2, out=self.base / "got")
+        self.assertEqual((got / "pairs.tsv").read_bytes(), (ref / "pairs.tsv").read_bytes())
+
+    def test_foreign_label_still_refused_with_adapter_named(self):
+        short2 = self.save_relabelled("toy_ill", SHORT, SHORT_CALLS,
+                                      lambda s: "relocate3" if s == "NB_1" else "toycaller",
+                                      "4.0")
+        with self.assertRaisesRegex(BenchError, "caller 'relocate3'.*shortcaller.*toycaller"):
+            self.concord(short=short2, out=self.base / "x")
+
     def test_bad_windows_refused(self):
         for bad in ([], [-1], [True], ["10"]):
             with self.subTest(windows=bad):
