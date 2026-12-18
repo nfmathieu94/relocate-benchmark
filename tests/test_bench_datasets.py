@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_fixtures import make_source
+from bench_fixtures import add_truthless_dataset, make_source, write_tsv
 from bench.datasets import load_dataset, register_dataset, scoring_params, truth_bytes
 from bench.io import BenchError, sha256_bytes
 from lib.config import load_config
@@ -146,6 +146,115 @@ class RegisterTest(unittest.TestCase):
         with mock.patch("bench.datasets.sha256_bytes", side_effect=colliding):
             with self.assertRaisesRegex(BenchError, "prefix"):
                 register_dataset(self.cfg, "toy", self.results, self.src)
+
+
+class TruthlessRegisterTest(unittest.TestCase):
+    """truth = false datasets: samples from the panel manifest, no truth, no scoring."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        make_source(self.src)
+        self.cfg = load_config(add_truthless_dataset(self.src))
+        self.root = self.results / "datasets/toyreal"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def register(self):
+        return register_dataset(self.cfg, "toyreal", self.results, self.src)
+
+    def test_register_writes_samples_only(self):
+        self.assertEqual(self.register(), "registered")
+        meta = json.loads((self.root / "dataset.json").read_text())
+        self.assertIs(meta["truth"], False)
+        self.assertIsNone(meta["scoring"])
+        self.assertEqual(meta["read_type"], "short")
+        self.assertEqual(meta["source_panel_root"], "panels/toyreal")
+        self.assertEqual((self.root / "samples.tsv").read_text(),
+                         "sample\tcoverage\treplicate\nLINE_A\t0\t1\nLINE_B\t0\t1\n")
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()),
+                         ["dataset.json", "samples.tsv"])
+
+    def test_relative_panel_root_resolves_against_source_root(self):
+        # the cwd is not the source root: a cwd-relative read would fail
+        self.assertNotEqual(Path.cwd().resolve(), self.src.resolve())
+        self.assertEqual(self.register(), "registered")
+
+    def test_absolute_panel_root(self):
+        self.cfg["datasets"]["toyreal"]["panel_root"] = str(self.src / "panels/toyreal")
+        self.assertEqual(self.register(), "registered")
+
+    def test_long_read_keeps_platform_and_read_type(self):
+        cfg = load_config(add_truthless_dataset(self.src, dataset="toyont", read_type="ont-hq"))
+        register_dataset(cfg, "toyont", self.results, self.src)
+        header = (self.results / "datasets/toyont/samples.tsv").read_text().splitlines()[0]
+        self.assertEqual(header, "sample\tcoverage\treplicate\tplatform\tread_type")
+
+    def test_no_scoring_needed(self):
+        del self.cfg["scoring"]
+        self.assertEqual(self.register(), "registered")
+
+    def test_reregister_identical_is_unchanged(self):
+        self.register()
+        self.assertEqual(self.register(), "unchanged")
+
+    def test_changed_sample_list_refuses(self):
+        self.register()
+        panel = self.src / "panels/toyreal/panel_manifest.tsv"
+        panel.write_text(panel.read_text() + "LINE_C\t0\t1\tr1.fq\tr2.fq\n")
+        with self.assertRaisesRegex(BenchError, "different samples.tsv"):
+            self.register()
+
+    def test_flip_truth_to_truthless_refuses(self):
+        register_dataset(self.cfg, "toy", self.results, self.src)
+        self.cfg["datasets"]["toy"].update(truth=False, panel_root="panels/toyreal")
+        with self.assertRaisesRegex(BenchError, "truth = true"):
+            register_dataset(self.cfg, "toy", self.results, self.src)
+
+    def test_flip_truthless_to_truth_refuses(self):
+        self.register()
+        self.cfg["datasets"]["toyreal"]["truth"] = True
+        tdir = self.src / "truth/toyreal"
+        write_tsv(tdir / "samples.tsv", ["sample", "coverage", "replicate"],
+                  [["LINE_A", "0", "1"], ["LINE_B", "0", "1"]])
+        for s in ("LINE_A", "LINE_B"):
+            write_tsv(tdir / f"per_sample/{s}.tsv", ["event_id"], [["E1"]])
+        with self.assertRaisesRegex(BenchError, "truth = false"):
+            self.register()
+
+    def test_missing_panel_manifest_refuses(self):
+        (self.src / "panels/toyreal/panel_manifest.tsv").unlink()
+        with self.assertRaisesRegex(BenchError, "panel manifest"):
+            self.register()
+        self.assertFalse(self.root.exists())
+
+    def test_missing_panel_root_refuses(self):
+        del self.cfg["datasets"]["toyreal"]["panel_root"]
+        with self.assertRaisesRegex(BenchError, "panel_root"):
+            self.register()
+
+    def test_invalid_panel_manifest_refuses(self):
+        (self.src / "panels/toyreal/panel_manifest.tsv").write_text(
+            "sample\tcoverage\treplicate\tr1\tr2\nLINE_A\t0\t1\t\t\n")
+        with self.assertRaisesRegex(BenchError, "r1"):
+            self.register()
+
+    def test_load_dataset_shape(self):
+        self.register()
+        ds = load_dataset(self.results, "toyreal")
+        self.assertEqual(ds["truth"], {})
+        self.assertIs(ds["truthless"], True)
+        self.assertEqual(ds["samples"], ["LINE_A", "LINE_B"])
+        self.assertIsNone(ds["meta"]["scoring"])
+
+    def test_truth_dataset_load_shape_unchanged(self):
+        register_dataset(self.cfg, "toy", self.results, self.src)
+        ds = load_dataset(self.results, "toy")
+        self.assertIs(ds["truthless"], False)
+        self.assertEqual(ds["samples"], ["cov5x_rep1", "cov5x_rep2"])
+        self.assertEqual(sorted(ds["truth"]), ds["samples"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,9 @@
 # bench/datasets.py
-"""Register a dataset's truth and sample metadata under results/datasets/<d>/."""
+"""Register a dataset's truth and sample metadata under results/datasets/<d>/.
+
+A truth = false dataset (real reads) stores sample metadata only: samples.tsv from
+its panel manifest and dataset.json with "truth": false, "scoring": null.
+"""
 from __future__ import annotations
 
 import json
@@ -7,6 +11,7 @@ from pathlib import Path
 
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, read_content,
                       sha256_bytes, staged_dir, tsv_bytes, write_files)
+from lib.panel import read_panel_manifest
 from scoring.combine_reports import SAMPLE_META_FIELDS
 
 COORDINATE_POLICIES = ("legacy", "tsd-interval")
@@ -44,8 +49,7 @@ def build_dataset_files(cfg: dict, dataset: str, source_root=".") -> dict[str, b
     if not isinstance(truth, bool):
         raise BenchError(f"dataset {dataset!r}: truth must be true or false, not {truth!r}")
     if not truth:
-        raise BenchError(f"dataset {dataset!r} has truth = false; "
-                         "truthless datasets are not supported by bundles yet")
+        return _truthless_files(ds, dataset, source_root)
     scoring = scoring_params(cfg)
     truth_dir = Path(source_root) / cfg.get("run", {}).get("truth_root", "truth") / dataset
     samples_path = truth_dir / "samples.tsv"
@@ -88,6 +92,35 @@ def build_dataset_files(cfg: dict, dataset: str, source_root=".") -> dict[str, b
     return files
 
 
+def _truthless_files(ds: dict, dataset: str, source_root) -> dict[str, bytes]:
+    """samples.tsv (sample + SAMPLE_META_FIELDS present) from the panel manifest, read
+    as combine_reports --no-truth does; a relative panel_root is under source_root."""
+    panel_root = ds.get("panel_root")
+    if not isinstance(panel_root, str) or not panel_root:
+        raise BenchError(f"dataset {dataset!r} has truth = false and no panel_root")
+    read_type = ds.get("read_type", "short")
+    try:
+        rows = read_panel_manifest(Path(source_root) / panel_root, read_type)
+    except (OSError, ValueError) as exc:
+        raise BenchError(f"dataset {dataset!r}: cannot read the panel manifest: {exc}") from exc
+    rows.sort(key=lambda r: r["sample"])
+    keep = ["sample"] + [f for f in SAMPLE_META_FIELDS if any(f in r for r in rows)]
+    return {
+        "samples.tsv": tsv_bytes(keep, rows),
+        "dataset.json": json_bytes({
+            "dataset": dataset,
+            "label": ds.get("label", dataset),
+            "te_name": ds.get("te_name", ""),
+            "read_type": read_type,
+            "truth": False,
+            "scoring": None,
+            "source_panel_root": panel_root,
+            "description": "",
+            "doi": None,
+        }),
+    }
+
+
 def register_dataset(cfg: dict, dataset: str, results_root, source_root=".") -> str:
     """Register a dataset; return 'registered' or 'unchanged'. Refuses changes."""
     files = build_dataset_files(cfg, dataset, source_root)
@@ -101,21 +134,27 @@ def register_dataset(cfg: dict, dataset: str, results_root, source_root=".") -> 
 
 
 def _check_same(target: Path, files: dict[str, bytes], dataset: str) -> None:
+    # dataset.json first, so a flipped truth flag or changed scoring is named as such.
+    # description/doi/label are hand-curated after registration; only the truth flag
+    # and the scoring parameters must never change.
+    path = target / "dataset.json"
+    try:
+        old = json.loads(path.read_text()) if path.is_file() else {}
+        old_truth, old_scoring = old.get("truth", True), old.get("scoring")
+    except (json.JSONDecodeError, AttributeError) as exc:
+        raise BenchError(f"dataset {dataset!r}: registered {path} is not "
+                         f"a valid dataset.json: {exc}") from exc
+    new = json.loads(files["dataset.json"])
+    if old_truth != new["truth"]:
+        raise BenchError(f"dataset {dataset!r} is registered with truth = "
+                         f"{str(old_truth).lower()}; this config has truth = "
+                         f"{str(new['truth']).lower()}; refusing to change it")
+    if old_scoring != new["scoring"]:
+        raise BenchError(f"dataset {dataset!r} is registered with scoring {old_scoring}; "
+                         f"this config has {new['scoring']}")
     for name, data in files.items():
         path = target / name
-        if name == "dataset.json":
-            # description/doi/label are hand-curated after registration;
-            # only the scoring parameters must never change.
-            try:
-                old = json.loads(path.read_text()).get("scoring") if path.is_file() else None
-            except (json.JSONDecodeError, AttributeError) as exc:
-                raise BenchError(f"dataset {dataset!r}: registered {path} is not "
-                                 f"a valid dataset.json: {exc}") from exc
-            new = json.loads(data)["scoring"]
-            if old != new:
-                raise BenchError(f"dataset {dataset!r} is registered with scoring {old}; "
-                                 f"this config has {new}")
-        elif not path.is_file() or path.read_bytes() != data:
+        if name != "dataset.json" and (not path.is_file() or path.read_bytes() != data):
             raise BenchError(f"dataset {dataset!r} is registered with a different "
                              f"{name}; refusing to change it")
 
@@ -125,10 +164,15 @@ def load_dataset(results_root, dataset: str) -> dict:
     if not (root / "dataset.json").is_file():
         raise BenchError(f"dataset {dataset!r} is not registered; "
                          f"run: bench dataset-add --dataset {dataset}")
+    meta = json.loads((root / "dataset.json").read_text())
+    if meta.get("truth", True) is False:
+        _, rows = parse_tsv((root / "samples.tsv").read_bytes())
+        return {"root": root, "meta": meta, "truth": {}, "truthless": True,
+                "samples": sorted(r["sample"] for r in rows)}
     _, index = parse_tsv((root / "truth_index.tsv").read_bytes())
-    return {"root": root,
-            "meta": json.loads((root / "dataset.json").read_text()),
-            "truth": {r["sample"]: r["truth_sha256"] for r in index}}
+    truth = {r["sample"]: r["truth_sha256"] for r in index}
+    return {"root": root, "meta": meta, "truth": truth, "truthless": False,
+            "samples": sorted(truth)}
 
 
 def truth_bytes(ds: dict, sample: str) -> bytes:
