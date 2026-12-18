@@ -88,7 +88,15 @@ https://github.com/stajichlab/RelocaTE3/pull/81, branch `analysis/l8-concordance
 result TSVs are local and gitignored in that worktree) for the same inputs.
 Any difference is investigated, not tolerated.
 
-### Task 5: RelocaTE2 real-line calls as a bundle source
+### Task 5: RelocaTE2 real-line calls as a bundle source — DONE (2026-12-18)
+
+Done on `feat/relocate2-legacy-import`: `bench import-legacy` entries with `calls_template`
+(and `caller_config_file`), via a calls source in `save_bundle` (`RunDirCalls` /
+`TemplateCalls`); `bench prune` skips these bundles. Mapping
+`config/legacy_import_relocate2_real_illumina.toml` (tier legacy, version 2.0.1). Scratch
+import: 22 libraries, 8,699 calls, byte-identical to `normalize.py`, bundle 189 KiB. Open:
+the files date from 2026-02-07/10 and 2026-10-19, not 2025-11-01 (run date and run id to
+confirm before the real import). Details: `docs/2026-12-18-truthless-bundles.md`.
 
 `[concordance].relocate2_calls` reads RelocaTE2 results in place from
 `pop2_and_pop3_analysis/find_TE/relocate2_raw_mping_results_trim_new/{library}/...`,

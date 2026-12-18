@@ -21,7 +21,11 @@ NB as negative control) from stored bundle calls, so the run dirs can be pruned 
     unreadable/symlinked calls refused, `concordance_version` covers `score_calls.py`,
     public helper names, long/short dataset checks).
   - Task 6: this note and `docs/leaderboard.md`.
-- Not done: Task 5 (RelocaTE2 importer), blocked on the user's provenance decision.
+- Task 5 (2026-12-18 ~11:50 PST, branch `feat/relocate2-legacy-import`, worktree
+  `../relocate-benchmark-r2legacy`, from `main` @ `62cc604`): `bench import-legacy`
+  `calls_template` entries (RelocaTE2 characTErized TXT read in place), `caller_config_file`,
+  `bench prune` skips them; mapping `config/legacy_import_relocate2_real_illumina.toml`.
+  Scratch import only (see "Task 5 scratch import" below); nothing saved in `results/`.
 - Not registered or saved: `real_ont`, `real_illumina`, any real-data bundle.
 - Verification at each commit: full suite (only the known `test_coordinate_policy`
   import error), ruff clean, `bench check` consistent, `bench rescore --check` 0 stale
@@ -43,6 +47,25 @@ bench check && bench rescore --check
 pixi run --manifest-path env/benchmark/pixi.toml python -m unittest discover -s tests
 ```
 
+## Task 5 scratch import (2026-12-18, read-only on real data)
+Copy of `results/` in the session scratchpad; `real_illumina` registered there, run record
+`2025-11-01-find-te-relocate2-real-illumina` created there; `import-legacy --dry-run` then a
+real import into the scratch root only.
+- `real_illumina/relocate2/2.0.1`: 22 libraries, 8,699 calls; per library A119_0 472,
+  A119_1 455, A119_1.2 461, A119_1.3 466, A119_2 443, A119_2.2 440, A123_0 415, A123_1 281,
+  A123_1.2 279, A123_2 309, EG4_1 634, EG4_2 508, EG4_3 449, EG4_4 538, HEG4_1 632,
+  HEG4_2 635, HEG4_3 642, HEG4_4 632, NB_1-4 2 each.
+- Every library's calls byte-identical to `callers/relocate2/normalize.py` on the same TXT.
+- Bundle 189 KiB apparent (280 KiB on disk), 45 files. `bench check` consistent,
+  `rescore --check` 0 stale, `bench prune` (dry run) skips it with the calls_template reason,
+  rerun of the import skips it (exists).
+- Provenance conflict: no TXT dates from 2025-11-01. The 722-task array ran 2025-11-01/02,
+  but 17 of these 22 files were written 2026-02-07/10 (same script, modified 2026-02-07;
+  logs with the 11.1.2025 name overwritten) and 5 (A123_2, EG4_2, EG4_4, NB_1, NB_3) on
+  2026-10-19 (job 30094904, `relocate2_rerun_20261019.*` logs; blat/250/2; script not found,
+  module not logged). The mapping keeps run_date/run id 2025-11-01 as instructed, with this
+  flagged in its header: confirm before the real import.
+
 ## Failures / issues
 - Task 0: `tests/test_bench_runs.py` `RepoBundlesTest.test_params_sha256_matches_recomputation`
   failed on `main` after the L8 bundle `ricetelib_lr/relocate3-longread-l8/1fa4314` was
@@ -54,6 +77,16 @@ pixi run --manifest-path env/benchmark/pixi.toml python -m unittest discover -s 
 - `test_coordinate_policy` fails to import (known, unrelated to this branch).
 
 ## Decisions
+- Task 5 calls source: `save_bundle(calls_source=...)`, `RunDirCalls` (default, unchanged
+  behavior) or `TemplateCalls` (no run dir: no `caller_version.json`, resource rows or
+  time -v; tier legacy/dev only; native = the TXT; provenance `calls_template` +
+  `calls_files`, no `work_dir`). One save path, no duplicated logic.
+- Task 5 caller config: `benchmark.longread.toml` defines `real_illumina` but not
+  `relocate2`; `benchmark.toml` defines `relocate2` (blat/250/2) but not `real_illumina`. The
+  mapping entry names the caller's config with `caller_config_file` (only with
+  `calls_template`; refused if both configs define the caller) rather than adding a
+  `[callers.relocate2]` to the long-read profile (which would change a config used for
+  dispatch) or an inline table (a second definition of the same parameters).
 - Truthless `samples.tsv` applies the pipeline's short-read fill (`read_type = short`,
   `platform = illumina` unless stated; `combine_reports._TRUTHLESS_SHORT_FILL`), so it
   matches the pipeline's truthless `samples.tsv`. Long-read rows keep `platform`/`read_type`.
@@ -85,8 +118,10 @@ pixi run --manifest-path env/benchmark/pixi.toml python -m unittest discover -s 
   `scores/`), since `rescore` never reads them.
 
 ## Next steps
-1. Task 5 (RelocaTE2 find_TE calls as `real_illumina/relocate2/<version>`, tier `legacy`):
-   needs the user's decision on the RelocaTE2 version and provenance.
+1. Task 5 is implemented (branch `feat/relocate2-legacy-import`). Before the real import:
+   the user confirms run_date / run id for the RelocaTE2 files (2025-11-01 vs the file
+   dates 2026-02-07/10 and 2026-10-19), then merge, register `real_illumina`, create the run
+   record and run the mapping (dry run first).
 2. Each needs the user's approval:
    - register `real_ont` and `real_illumina`;
    - save the `real_ont` L8 bundle (`relocate3-longread-l8`, 1fa4314) into run

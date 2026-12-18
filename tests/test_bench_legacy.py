@@ -547,5 +547,29 @@ class CallsTemplateTest(unittest.TestCase):
             self.run_import(dry_run=True)
 
 
+class RepoMappingTest(unittest.TestCase):
+    """config/legacy_import_relocate2_real_illumina.toml validates against the repo configs
+    (no data is read or written)."""
+
+    def test_real_illumina_relocate2_mapping(self):
+        from bench import legacy
+        from bench.manifest import caller_params
+        from bench.runs import check_run_id
+        path = ROOT / "config" / "legacy_import_relocate2_real_illumina.toml"
+        mapping = tomllib.loads(path.read_text())
+        check_run_id(mapping["run"])
+        [entry] = mapping["bundle"]
+        legacy._check_entry(entry)
+        cfg = legacy._entry_config(entry, ROOT)
+        self.assertEqual(legacy._expand(entry), [("real_illumina", "relocate2")])
+        self.assertIs(cfg["datasets"]["real_illumina"]["truth"], False)
+        self.assertEqual(caller_params(cfg["callers"]["relocate2"], "relocate2"),
+                         {"aligner": "blat", "size": 250, "mismatch": 2})
+        self.assertEqual((entry["tier"], entry["version"]), ("legacy", "2.0.1"))
+        concordance = load_config(ROOT / "config" / "benchmark.longread.toml")["concordance"]
+        self.assertEqual(entry["calls_template"],
+                         concordance["relocate2_calls"].replace("{library}", "{sample}"))
+
+
 if __name__ == "__main__":
     unittest.main()
