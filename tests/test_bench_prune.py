@@ -319,6 +319,25 @@ class PruneTest(unittest.TestCase):
             self.assertIn("aln.bam", tree(self.sdir(s)))
         self.assertTrue(any("absolute" in line for line in self.lines), self.lines)
 
+    def test_calls_template_bundle_skipped_and_its_files_untouched(self):
+        # Worst case: the template points into the very run dirs prune would clean.
+        from bench.bundle import TemplateCalls
+        template = f"{self.src}/runs/toy/toycaller/{{sample}}/raw/results/ALL.mPing.characTErized.txt"
+        bid = self.save(version="legacy1", tier="legacy",
+                        calls_source=TemplateCalls(template, "toycaller"))
+        before = {s: tree(self.sdir(s)) for s in SAMPLES}
+        self.setup_lines()
+        for yes in (False, True):
+            with self.subTest(yes=yes):
+                results = self.prune(yes=yes)
+                self.assertEqual([(r.bundle, r.sample, r.status) for r in results],
+                                 [(bid, "*", "skip")])
+                self.assertIn("calls_template", results[0].reason)
+                self.assertIn("nothing to prune", results[0].reason)
+                self.assertEqual(prune.exit_code(results), 2)
+                self.assertEqual({s: tree(self.sdir(s)) for s in SAMPLES}, before)
+        self.assertNotIn("prunes", {k: v for k, v in self.run_toml().items() if v})
+
     def test_missing_sample_dir_skipped(self):
         self.save()
         import shutil

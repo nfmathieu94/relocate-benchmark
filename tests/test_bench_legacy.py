@@ -1,21 +1,31 @@
 # tests/test_bench_legacy.py
 import contextlib
+import gzip
+import importlib.util
 import io
 import json
+import shutil
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_fixtures import make_source  # noqa: E402
+from bench_fixtures import add_truthless_dataset, make_source  # noqa: E402
 
 from bench import cli  # noqa: E402
 from bench import runs  # noqa: E402
-from bench.io import BenchError  # noqa: E402
+from bench.bundle import save_bundle  # noqa: E402
+from bench.datasets import register_dataset  # noqa: E402
+from bench.io import BenchError, sha256_bytes  # noqa: E402
+from bench.manifest import kept_file_errors  # noqa: E402
 from bench.legacy import import_legacy  # noqa: E402
+from lib.config import load_config  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 RUN = "2026-10-07-legacy-test"
@@ -307,6 +317,234 @@ notes = "imported"
                 with self.assertRaisesRegex(BenchError, "toycaller.*different parameters"):
                     self.run_import(dry_run=dry_run)
                 self.assertFalse((self.results / "bundles").exists())
+
+
+
+R2_HEADER = "strain\tTE\tTSD\tchromosome.pos\tstrand\tavg_flankers\tspanners\tstatus\n"
+R2_TXT = "ALL.all_nonref_insert.characTErized.txt"
+R2_CALLERS = """
+[callers.relocate2]
+version  = "2.0.1"
+adapter  = "callers/relocate2"
+aligner  = "blat"
+size     = 250
+mismatch = 2
+"""
+
+
+def normalize_py_output(txt: Path, sample: str, workdir: Path) -> bytes:
+    """What callers/relocate2/normalize.py writes for this characTErized TXT."""
+    spec = importlib.util.spec_from_file_location(
+        "r2_normalize", ROOT / "callers" / "relocate2" / "normalize.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    outdir = workdir / f"normalize-{sample}"
+    dest = outdir / "raw" / "repeat" / "results" / R2_TXT
+    dest.parent.mkdir(parents=True)
+    shutil.copy(txt, dest)
+    with contextlib.redirect_stderr(io.StringIO()):
+        assert module.main(["--outdir", str(outdir), "--sample", sample]) == 0
+    return (outdir / "calls.normalized.tsv").read_bytes()
+
+
+class CallsTemplateTest(unittest.TestCase):
+    """Mapping entries with calls_template: RelocaTE2 characTErized TXT read in place."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name).resolve()
+        self.src = self.repo / "src"
+        make_source(self.src)
+        self.cfg = add_truthless_dataset(self.src, calls=False, resources=False)
+        (self.repo / "callers.toml").write_text(R2_CALLERS)
+        self.ext = self.repo / "find_TE"        # stands in for the external, read-only tree
+        self.txt = {}
+        for i, lib in enumerate(("LINE_A", "LINE_B")):
+            path = self.ext / lib / "repeat" / "results" / R2_TXT
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                R2_HEADER
+                + f"{lib}\tmPing\tTAA\tChr1:{1000 + i}..{1002 + i}\t+\t3\t0\thomozygous\n"
+                + f"{lib}\tmPing\tTTA\tChr2:500..502\t-\t1.5\t2\theterozygous\n"
+                + "# comment\nshort\trow\n")
+            self.txt[lib] = path
+        self.results = self.repo / "results"
+        self.mapping = self.repo / "map.toml"
+        self.mapping.write_text(self.mapping_text())
+        runs.new_run(self.results, RUN, title="Legacy R2", created="t")
+        md = self.results / "runs" / RUN / "run.md"
+        md.write_text(md.read_text().replace(runs.PURPOSE_TODO, "Import old R2 calls."))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def template(self) -> str:
+        return f"{self.ext}/{{sample}}/repeat/results/{R2_TXT}"
+
+    def mapping_text(self, extra: str = "", tier: str = "legacy") -> str:
+        return (f'run = "{RUN}"\n\n'
+                "[[bundle]]\n"
+                'config             = "src/benchmark.toml"\n'
+                'caller_config_file = "callers.toml"\n'
+                'dataset            = "toyreal"\n'
+                'caller             = "relocate2"\n'
+                'version            = "2.0.1"\n'
+                f'tier               = "{tier}"\n'
+                "run_date           = 2025-11-01\n"
+                f'calls_template     = "{self.template()}"\n'
+                'source             = "find_TE relocate2 runs"\n'
+                'notes              = "old R2 runs"\n'
+                + extra)
+
+    def run_import(self, dry_run=False):
+        return import_legacy(self.mapping, results_root=self.results, source_root=self.src,
+                             repo_root=self.repo, benchmark_git_rev="f" * 40,
+                             created="t", dry_run=dry_run)
+
+    def bundle(self):
+        return self.results / "bundles/toyreal/relocate2/2.0.1"
+
+    def manifest(self):
+        return json.loads((self.bundle() / "manifest.json").read_text())
+
+    def assert_refused(self, pattern: str) -> None:
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                with self.assertRaisesRegex(BenchError, pattern):
+                    self.run_import(dry_run=dry_run)
+                self.assertFalse((self.results / "bundles").exists())
+
+    def test_happy_path_calls_equal_normalize_py_output(self):
+        lines = self.run_import()
+        self.assertIn("saved toyreal/relocate2/2.0.1", lines)
+        m = self.manifest()
+        self.assertIs(m["truthless"], True)
+        self.assertEqual(m["tier"], "legacy")
+        self.assertIs(m["dirty"], False)
+        self.assertEqual(m["run_date"], "2025-11-01")
+        self.assertEqual(m["samples"], ["LINE_A", "LINE_B"])
+        for lib, txt in self.txt.items():
+            want = normalize_py_output(txt, lib, self.repo / "scratch")
+            got = gzip.decompress((self.bundle() / f"calls/{lib}.tsv.gz").read_bytes())
+            self.assertEqual(got, want)
+            self.assertEqual(m["calls_sha256"][lib], sha256_bytes(want))
+            self.assertIn(b"\trelocate2\t" + lib.encode(), got)
+            self.assertEqual(len(got.splitlines()), 3)     # header + 2 calls
+        self.assertFalse((self.bundle() / "resources.tsv").exists())
+        self.assertFalse((self.bundle() / "scores").exists())
+        run_toml = tomllib.loads((self.results / "runs" / RUN / "run.toml").read_text())
+        self.assertIn("toyreal/relocate2/2.0.1", run_toml["bundles"])
+
+    def test_provenance_records_template_paths_and_checksums(self):
+        self.run_import()
+        prov = self.manifest()["provenance"]
+        self.assertEqual(prov["calls_template"], self.template())
+        self.assertEqual(prov["calls_files"], {
+            lib: {"path": str(txt), "sha256": sha256_bytes(txt.read_bytes())}
+            for lib, txt in self.txt.items()})
+        self.assertEqual(prov["source"], "find_TE relocate2 runs")
+        self.assertEqual(prov["import"], "legacy")
+        self.assertEqual(prov["source_config"], "src/benchmark.toml")
+        self.assertEqual(prov["caller_config_file"], "callers.toml")
+        self.assertEqual(prov["caller_config"]["aligner"], "blat")
+        self.assertNotIn("work_dir", prov)
+        self.assertIsNone(prov["recorded_caller_version"])
+
+    def test_native_characterized_txt_kept(self):
+        self.run_import()
+        m = self.manifest()
+        for lib, txt in self.txt.items():
+            stored = self.bundle() / "native" / lib / f"{R2_TXT}.gz"
+            self.assertEqual(gzip.decompress(stored.read_bytes()), txt.read_bytes())
+            self.assertEqual(m["provenance"]["native_sha256"][lib],
+                             {R2_TXT: sha256_bytes(txt.read_bytes())})
+        keep = m["provenance"]["native_keep"]
+        self.assertEqual(keep["source"], "calls_template")
+        self.assertEqual(keep["calls_template"], self.template())
+        self.assertEqual(kept_file_errors(self.bundle(), m), [])
+        self.assertEqual(runs.check_runs(self.results), [])
+
+    def test_missing_file_refused_listing_samples(self):
+        self.txt["LINE_B"].unlink()
+        self.assert_refused("no calls_template file for 1 sample.*LINE_B")
+
+    def test_full_tier_refused(self):
+        self.mapping.write_text(self.mapping_text("dirty = false\n", tier="full"))
+        self.assert_refused("calls_template.*tier must be legacy or dev")
+
+    def test_full_tier_refused_by_save_bundle_too(self):
+        from bench.bundle import TemplateCalls
+        cfg = load_config(self.src / "benchmark.toml")
+        r2 = load_config(self.repo / "callers.toml")["callers"]["relocate2"]
+        cfg["callers"]["relocate2"] = r2
+        register_dataset(cfg, "toyreal", self.results, self.src)
+        with self.assertRaisesRegex(BenchError, "tier must be legacy or dev"):
+            save_bundle(cfg=cfg, dataset="toyreal", caller="relocate2",
+                        results_root=self.results, source_root=self.src, version="2.0.1",
+                        tier="full", dirty=False, benchmark_git_rev="f" * 40, created="t",
+                        calls_source=TemplateCalls(self.template(), "relocate2"))
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_dry_run_writes_nothing(self):
+        before = (self.results / "runs" / RUN / "run.toml").read_bytes()
+        lines = self.run_import(dry_run=True)
+        self.assertIn("would save toyreal/relocate2/2.0.1", lines)
+        self.assertFalse((self.results / "bundles").exists())
+        self.assertFalse((self.results / "datasets").exists())
+        self.assertEqual((self.results / "runs" / RUN / "run.toml").read_bytes(), before)
+
+    def test_rerun_skips_existing_bundle(self):
+        self.run_import()
+        self.assertIn("skip (exists) toyreal/relocate2/2.0.1", self.run_import())
+
+    def test_template_must_name_only_sample(self):
+        for template in ("/x/{library}/a.txt", "/x/a.txt", "/x/{sample}/{0}.txt"):
+            with self.subTest(template=template):
+                self.mapping.write_text(self.mapping_text().replace(self.template(), template))
+                self.assert_refused("calls_template")
+
+    def test_template_must_be_absolute(self):
+        self.mapping.write_text(self.mapping_text().replace(
+            self.template(), "find_TE/{sample}/repeat/results/" + R2_TXT))
+        self.assert_refused("calls_template must be an absolute path")
+
+    def test_caller_must_use_relocate2_adapter(self):
+        (self.repo / "callers.toml").write_text(R2_CALLERS.replace(
+            '"callers/relocate2"', '"callers/relocate3"'))
+        self.assert_refused("RelocaTE2 characTErized TXT.*relocate3")
+
+    def test_caller_config_file_must_not_redefine_a_config_caller(self):
+        cfg = self.src / "benchmark.toml"
+        cfg.write_text(cfg.read_text() + R2_CALLERS)
+        self.assert_refused("relocate2 is defined in both")
+
+    def test_caller_config_file_needs_calls_template(self):
+        self.mapping.write_text(self.mapping_text().replace(
+            f'calls_template     = "{self.template()}"\n', ""))
+        self.assert_refused("caller_config_file is only allowed with calls_template")
+
+    def test_caller_config_file_must_define_the_caller(self):
+        (self.repo / "callers.toml").write_text(R2_CALLERS.replace("relocate2]", "other]"))
+        self.assert_refused("callers.toml has no \\[callers.relocate2\\]")
+
+    def test_missing_resources_refused_with_calls_template(self):
+        self.mapping.write_text(self.mapping_text(
+            '\n[bundle.missing_resources.toyreal]\nLINE_A = "no timing"\n'))
+        self.assert_refused("missing_resources.*calls_template")
+
+    def test_source_must_be_a_string(self):
+        self.mapping.write_text(self.mapping_text().replace(
+            'source             = "find_TE relocate2 runs"', "source = 3"))
+        self.assert_refused("source must be a string")
+
+    def test_parameters_checked_against_existing_relocate2_bundles(self):
+        (self.repo / "callers.toml").write_text(R2_CALLERS.replace("size     = 250",
+                                                                   "size     = 300"))
+        self.run_import()
+        self.mapping.write_text(self.mapping_text().replace('"2.0.1"', '"2.0.2"'))
+        (self.repo / "callers.toml").write_text(R2_CALLERS)
+        with self.assertRaisesRegex(BenchError, "relocate2.*different parameters"):
+            self.run_import(dry_run=True)
 
 
 if __name__ == "__main__":
