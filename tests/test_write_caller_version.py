@@ -249,5 +249,89 @@ class ArrayHookRunTest(unittest.TestCase):
         self.assertIn("WARNING", r.stderr)
 
 
+RESOURCE_START = "# >>> adapter and resource hook"
+RESOURCE_END = "# <<< adapter and resource hook"
+FAKE_PY_ANY = """#!/usr/bin/env bash
+# stands in for every "$PY <script> ... --out FILE" call in the array task
+echo "$1" >> "$CALLS"
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == --out ]]; then echo fresh > "$2"; fi
+  shift
+done
+"""
+
+
+class ArrayResourceRunTest(unittest.TestCase):
+    """Run the version hook plus the adapter/resource block under bash -euo pipefail.
+
+    A completed sample is skipped by its adapter, so timing it would record
+    near-zero resources; the task must keep the existing time-v and .tsv rows.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.outdir = base / "runs/toy/c/s1"
+        self.outdir.mkdir(parents=True)
+        self.res = base / "res"
+        self.res.mkdir()
+        self.adapter = base / "callers/c"
+        self.adapter.mkdir(parents=True)
+        (self.adapter / "run.sh").write_text('echo ran >> "$CALLS"\n')
+        self.time_file = self.res / "s1.time-v.txt"
+        self.tsv = self.res / "s1.tsv"
+        self.calls = base / "calls.log"
+        self.fake = base / "fakepy"
+        self.fake.write_text(FAKE_PY_ANY)
+        self.fake.chmod(0o755)
+        text = (ROOT / "pipeline/run_benchmark_array.sh").read_text()
+        hook = text[text.index(HOOK_START):text.index(HOOK_END)]
+        block = text[text.index(RESOURCE_START):text.index(RESOURCE_END)]
+        self.script = "score_or_publish_calls() { echo score >> \"$CALLS\"; }\n" + hook + block
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_block(self):
+        env = {"PATH": "/usr/bin:/bin", "PY": str(self.fake), "CALLS": str(self.calls),
+               "OUTDIR": str(self.outdir), "RES_DIR": str(self.res),
+               "VERSION_FILE": str(self.res / "s1.caller_version.json"),
+               "TIME_FILE": str(self.time_file), "CONFIG": "c.toml", "CALLER": "c",
+               "ADAPTER": str(self.adapter), "SAMPLE": "s1", "TE_NAME": "te",
+               "COVERAGE": "10", "REPLICATE": "1", "TASK_ID": "0", "DATASET": "toy"}
+        return subprocess.run(["bash", "-euo", "pipefail", "-c", self.script], env=env,
+                              capture_output=True, text=True, cwd=self.tmp.name)
+
+    def calls_log(self):
+        return self.calls.read_text().split() if self.calls.is_file() else []
+
+    def test_completed_sample_keeps_time_v_and_resource_row(self):
+        (self.outdir / ".run_complete").write_text("done\n")
+        self.time_file.write_text("old time-v\n")
+        self.tsv.write_text("old row\n")
+        r = self.run_block()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.time_file.read_text(), "old time-v\n")
+        self.assertEqual(self.tsv.read_text(), "old row\n")
+        self.assertIn("keeping existing resource rows", r.stdout)
+        calls = self.calls_log()
+        self.assertIn("ran", calls)          # adapter still runs (it skips itself)
+        self.assertIn("score", calls)        # normalize/score unchanged
+        self.assertNotIn("scoring/parse_time_v.py", calls)
+        self.assertEqual(sorted(p.name for p in self.res.iterdir()),
+                         ["s1.time-v.txt", "s1.tsv"])  # no leftover temp timing file
+
+    def test_incomplete_sample_writes_time_v_and_resource_row(self):
+        self.time_file.write_text("old time-v\n")
+        self.tsv.write_text("old row\n")
+        r = self.run_block()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Elapsed (wall clock)", self.time_file.read_text())
+        self.assertEqual(self.tsv.read_text(), "fresh\n")
+        calls = self.calls_log()
+        self.assertIn("ran", calls)
+        self.assertIn("scoring/parse_time_v.py", calls)
+
+
 if __name__ == "__main__":
     unittest.main()
