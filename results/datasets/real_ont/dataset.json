@@ -1,0 +1,13 @@
+{
+  "dataset": "real_ont",
+  "description": "",
+  "doi": null,
+  "label": "Real ONT lines",
+  "read_type": "ont-hq",
+  "scoring": null,
+  "source_panel_manifest": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark/panels/real_ont/panel_manifest.tsv",
+  "source_panel_manifest_sha256": "eb69979aec698c734b33b08d638fe04e06ecec0f819bcde36430da950b4a8b25",
+  "source_panel_root": "panels/real_ont",
+  "te_name": "mPing",
+  "truth": false
+}

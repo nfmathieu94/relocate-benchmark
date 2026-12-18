@@ -1,0 +1,111 @@
+{
+  "benchmark_git_rev": "4289f85690aa6fbb7aae3af6aaa20a13248faafd",
+  "bundle_id": "real_ont/relocate3-longread-l8/1fa4314",
+  "caller": "relocate3-longread-l8",
+  "caller_git_rev": "1fa4314d2471f64b2b4865ff5ffe36f6a24b3875",
+  "calls_sha256": {
+    "A119": "ab545e85d4ca4df1889c75e66d64a651c98b517feddc755b5c3a36928e4b33e1",
+    "A123": "1bd51f4e861e8bf247c7d3636e73cd7ba2aafed06a04e144fb91fb0c86c66e84",
+    "EG4": "5fb0262844240afc91e8d3614639c48648d1a34920c9228fa1801a156ffec175",
+    "HEG4": "01e64d429631762101620b708aec5695d0a1564265b4351d13c48fdb9b73586d",
+    "NB": "ade560d1b4754b69c341f314460902ab8be2b65901c70536efd09ca663b2b6ce"
+  },
+  "created": "2026-12-18T21:41:52+00:00",
+  "dataset": "real_ont",
+  "dirty": false,
+  "notes": "",
+  "provenance": {
+    "benchmark_dirty": false,
+    "caller_config": {
+      "adapter": "callers/relocate3-longread",
+      "consensus_engine": "abpoa",
+      "enabled": true,
+      "label": "RelocaTE3 long-read L8",
+      "repo": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-1fa4314"
+    },
+    "native_keep": {
+      "globs": [
+        "raw/results/ALL.*.all_nonref_insert.characTErized.*",
+        "provenance.txt",
+        "?raw/results/timing.tsv",
+        "?raw/results/ALL.*.ref_absence.txt"
+      ],
+      "keep_list": "callers/relocate3-longread/keep.txt",
+      "sha256": "eb5bfe601349243fc92fa315cc8a16ad2a7fc60424131aab978a340c925cdd69",
+      "unmatched": {
+        "A119": [],
+        "A123": [],
+        "EG4": [],
+        "HEG4": [],
+        "NB": []
+      }
+    },
+    "native_sha256": {
+      "A119": {
+        "provenance.txt": "8c8f3e4981060a2d7e79e49ec2c45f6bcc8ece88991dcd6efa0b29611800a90d",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "7653cbc3ea64990f1b26a9cb066b055622c6e012cf512bcce5ec492190a9db13",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "87254891068f2c1e12f5a7fd3055c1351b0768be11e623e632bc60fe00954e4e",
+        "raw/results/ALL.mPing.ref_absence.txt": "eb5709aff70388455afdc6ea1b3d1ee5796df67a7561f1d9057e6f2c7bb1a4bb",
+        "raw/results/timing.tsv": "694a5b0650b49191eec084e8ca17606ab1769f621c7e99ae7c3c8fd5f50f8224"
+      },
+      "A123": {
+        "provenance.txt": "058a0a8826ed93ae6846c26eea27b48dcca74d17f550a82b8334debd5c174d79",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "3cec083d4ad7804bec5bc395d36035f6f8e3edd55d89d3cbf9f95ec8e34c4c74",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "e51a3581fc6b7c92a25e39ff359d460d39a67e746dd5aab9bb29c1105d147174",
+        "raw/results/ALL.mPing.ref_absence.txt": "2ed064be10f6f9d3a5febb3184353a3909e3a02f2883cc7194733c655fa9de3a",
+        "raw/results/timing.tsv": "c120b5c4ef88b1a46d29a617282a1f3034c0d1008cbdc4e8238e9f21fbdbdcf8"
+      },
+      "EG4": {
+        "provenance.txt": "9b90268d53f3f6f73b652bc197f20f8951266cb586b23144cc92930578edb30a",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "8f46775121c76925a103b2b10294cc92bc54bc7d47ad7f3dbf55aa0e7e6e726c",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "2b53974d7193d27421889de5058b76302f828e7e251c05ce166fbef20275e747",
+        "raw/results/ALL.mPing.ref_absence.txt": "fa041c4f31afca1be5bcaadb8a3309456ae05459a204cc246f68d2d63a82760a",
+        "raw/results/timing.tsv": "0418bca9b66d6f2a5cece2ed65f8e94fecfb2f33279ecea59c0cfb67501461df"
+      },
+      "HEG4": {
+        "provenance.txt": "9954acfa84855126cb6897e7ab5cfb696350b6575140eb84f3d9dae5439c028b",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "4b4a895ce76cfdf5da910138ed5a56ba58d4df62ff8022f262785dd728d41c54",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "b5d0795ffbde2523cece3ed7f2515a1f051343f395a16884ffc975c345508f75",
+        "raw/results/ALL.mPing.ref_absence.txt": "53e26d692e97e882baddefa0be2bcb80c04485894c372650f4e2268da172768b",
+        "raw/results/timing.tsv": "9f88e900a938e709962fd4a1edf1c96bca1ca8457c9b55922490a67591ffbf76"
+      },
+      "NB": {
+        "provenance.txt": "86b4a27557fd474e937f6ec27c2412d26e2418d4455c30f6e7f7bbada13f494d",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "eb380c84f4c964fed6bd0303b148e9a39b8701e8f70ad3959e46f75a9f71c8fe",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "37ceb4904e4fc651eeea512f49aca6f3a4aa7476a469c1b5f221f79d9ec1fbdf",
+        "raw/results/ALL.mPing.ref_absence.txt": "41102b72cb1a762b46e596c6e6f1a033de50b2d6d73deee4c8540b366a554573",
+        "raw/results/timing.tsv": "b532381969df4565c887615e13d81cb256cade053f9ba5d28511b71e61799578"
+      }
+    },
+    "params_sha256": "3825e7a5aa3f6707316ff0d5c14bfbc433ae5e910e8fc71a18486c55176ce5f5",
+    "recorded_caller_version": null,
+    "run_scoring": {
+      "coordinate_policy": "tsd-interval",
+      "match_window": 10
+    },
+    "source_config": "config/benchmark.longread.toml",
+    "source_root": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark",
+    "time_v_sha256": {
+      "A119": "588de80966df60d6a995d4d38b24896eed7feaf4062c226742967427c2f4fdec",
+      "A123": "f8e6c1782961b5d6c8266111d0a0834f1dfac6d269d0dfe60001ed7bc8988cbd",
+      "EG4": "4ecfacfb63728eae15250d5434e15ee07c2d52a56e79e8d8a1b87332c14d58cb",
+      "HEG4": "7b36600f9cd3b12b8437c5c4bb0aff1ef08a06f982e5929dee19864abcd9f3e9",
+      "NB": "169613124857a6b8145f0b037786392c4518520b965b7c28579b952618db0397"
+    },
+    "work_dir": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark/runs/longread/real_ont/relocate3-longread-l8"
+  },
+  "run_date": "2026-12-17",
+  "run_id": "2026-12-17-longread-l8",
+  "samples": [
+    "A119",
+    "A123",
+    "EG4",
+    "HEG4",
+    "NB"
+  ],
+  "schema_version": 1,
+  "tier": "full",
+  "truth_sha256": {},
+  "truthless": true,
+  "version": "1fa4314"
+}

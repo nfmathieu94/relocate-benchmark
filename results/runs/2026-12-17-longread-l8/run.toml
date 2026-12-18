@@ -10,5 +10,6 @@ slurm_jobs = [
 ]
 bundles = [
   "ricetelib_lr/relocate3-longread-l8/1fa4314",
+  "real_ont/relocate3-longread-l8/1fa4314",
 ]
 prunes = []

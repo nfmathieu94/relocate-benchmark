@@ -1,0 +1,6 @@
+caller	sample	coverage	replicate	wall_seconds	max_rss_kb	user_seconds	system_seconds	percent_cpu
+relocate3-longread-l8	A119	0	1	11400	8291328	35226.06	412.50	312%
+relocate3-longread-l8	A123	0	1	8552	8630224	27552.81	252.09	325%
+relocate3-longread-l8	EG4	0	1	31872	20210704	110003.62	1268.69	349%
+relocate3-longread-l8	HEG4	0	1	8726	8257568	26445.81	299.43	306%
+relocate3-longread-l8	NB	0	1	21485	15183796	89308.02	870.60	419%

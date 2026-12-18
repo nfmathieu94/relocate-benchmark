@@ -33,9 +33,11 @@ Derived from the bundles listed in `run.toml`: `bench run show 2026-12-17-longre
 
 - `ricetelib_lr`: 18 samples (ONT-HQ and HiFi × 5/15/30x × 3 replicates), simulated
   by data-sim (`make_simulation_new/results/riceTElib_lr_benchmark`).
-- The 5 real ONT lines (`real_ont`: HEG4, A119, A123, EG4, NB) also ran with this caller
-  (array 33257595, all completed), but they have no truth and are not saved as bundles
-  yet; truthless-bundle support is pending a user decision.
+- `real_ont` (truth = false): the 5 real ONT lines A119, A123, EG4, HEG4, NB (array
+  33257595, all completed), saved 2026-12-18 as truthless bundle
+  `real_ont/relocate3-longread-l8/1fa4314` (no scores). Non-reference calls: A119 486,
+  A123 444, EG4 854, HEG4 667, NB 4 (NB is the negative control). They are compared
+  by concordance with short-read RelocaTE3 and RelocaTE2 on `real_illumina`, not by truth.
 
 ## Notes
 
