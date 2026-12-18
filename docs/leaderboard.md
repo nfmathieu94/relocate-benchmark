@@ -106,6 +106,8 @@ Every bundle belongs to exactly one run record.
   naming the lock. If no bench command is still running for that run, the lock is stale:
   `rm results/runs/<id>/.run.lock`. A process removes the lock only if it still holds its own
   line.
+- `created` may be hand-written as an unquoted TOML date/time; it is read as its ISO string.
+  Any other unquoted date/time value in `run.toml` is refused (quote it).
 - `slurm_jobs` entries must be tables `{id = "<digits or digits_digits>", note = "..."}`;
   `bench check` and `bench prune` refuse anything else (a bare `"1234"` would escape prune's
   SLURM check). `run.toml` is written to a temp file, fsynced, re-parsed, then renamed.
@@ -148,7 +150,9 @@ nothing.
   samples' `caller_version.json`. If none has one, pass `--run-date YYYY-MM-DD` (legacy import:
   `run_date = "..."` in the mapping entry); otherwise it is left out.
 - `--notes "..."` is stored in the manifest.
-- **Provenance:** `source_config`, `source_root` and `work_dir` (absolute, resolved), and
+- **Provenance:** `source_config`, `source_root` (absolute, resolved), `work_dir`
+  (`<resolved source_root>/<work_root>/<dataset>/<caller>`; the source root is resolved, the
+  rest is not, so `bench prune` refuses a run dir reached through a symlink), and
   `benchmark_dirty` (tracked files of this repository modified at save time; `null` if git
   failed).
 - **One parameter set per caller name:** parameters are the caller's config block minus
@@ -216,6 +220,10 @@ native outputs into the bundle; calls can then be re-normalized without rerunnin
   every tier (the checkpoint-213a0df RelocaTE2 runs have no `relocate2.driver.log`).
 - **`provenance.native_keep`** = `{keep_list, sha256 (of keep.txt), globs (as written),
   unmatched: {sample: [globs]}}`. Bundles saved before it have none.
+- **Committed to git** (user decision, 2026-12-17): bundle `native/` files are tracked like
+  the rest of the bundle (~0.4 MB compressed per sample; ~130 MB per 6-caller run on
+  `ricetelib_divergence`). Revisit (Git LFS, or an ignored `/bigdata` store with only checksums
+  tracked) once the repo grows past a comfortable size.
 - **`time -v`:** `reports/.../resources/<caller>/<sample>.time-v.txt` is copied to
   `resources/time-v/<sample>.txt.gz` when present; sha256 in `provenance.time_v_sha256`
   (`{}` when none).
@@ -261,6 +269,7 @@ malformed `run.toml`, missing protected-runs config, held lock).
   strictly inside `realpath(--source-root)`, and neither inside nor around a protected root.
 - A run dir listed by two bundles is checked once, for the first in `run.toml`; the later is
   skipped (`already covered by <bundle id>`). A read error (e.g. permissions) skips the sample.
+- `.run_complete` is a regular file in the run dir (the caller finished); otherwise skipped.
 - `calls.normalized.tsv` is a regular file with sha256 = `calls_sha256[sample]`.
 - Every file in `native_sha256[sample]` exists in the bundle and the run dir with that sha256.
   A bundle without `native_sha256` is skipped unless `--allow-calls-only`.
@@ -288,7 +297,8 @@ Directories are removed bottom-up.
 - `bytes_freed` counts only files with no other hard link (`st_nlink == 1`), a lower bound;
   `apparent_bytes` counts all sizes (`(apparent ...)` is shown when they differ).
 - `--yes` appends `{date, samples, bytes_freed, files_removed}` to `run.toml` `prunes`
-  (`samples` = `<bundle id>/<sample>`; failures add `failed = [{sample, reason}]`).
+  (`samples` = `<bundle id>/<sample>`; failures add `failed = [{sample, reason}]`), one
+  line per entry.
 - If a deletion fails part way, the sample gets no `PRUNED.json`, the output marks it `FAILED`,
   `run.toml` records it, and prune exits 2: inspect it by hand.
 
@@ -336,7 +346,9 @@ bench save --run <id> --source-root ../relocate-benchmark --dataset mping --call
 
 ## Refusals and what to do
 
-All refusals print `ERROR: ...` and exit 1. Nothing is written.
+All refusals print `ERROR: ...` and exit 1. Nothing is written, except for
+`bundle <bid> saved but not listed; run: bench run link …`: the bundle was written but the
+run record could not list it. Run the `bench run link` command the message prints.
 
 | Message (start) | Meaning / fix |
 |---|---|
@@ -359,7 +371,8 @@ All refusals print `ERROR: ...` and exit 1. Nothing is written.
 | `stale exception: <s> has resources` | Remove `<s>` from `missing_resources`. |
 | `caller name X was saved with different parameters (…)` | Another bundle of this caller name used other parameters. Use a new caller name for this parameter set. |
 | `no run record <id> …` | Create it: `bench run new <id> --title "…"`. |
-| `run <id>: fill in "Why this run" …` | Write why the run exists in `run.md` and delete the TODO line. |
+| `run <id>: fill in "## Why this run" in <path> (and remove the TODO line) before saving results into it` | Write why the run exists in `run.md` and delete the TODO line. |
 | `<bundle> is already listed in run …` / `… has run_id …` | A bundle belongs to one run. Link it to that run only. |
+| `bundle <bid> saved but not listed; run: bench run link <id> <bid> … (<reason>)` | The bundle **was written**; only the run listing failed (e.g. lock timeout). Fix the reason, then run the printed `bench run link` command. |
 | `provenance keys are reserved: …` | The provenance key name is used internally. Rename it. |
 | `STALE <bundle>` (rescore `--check`) | The scoring code changed. Run `bench rescore` and commit `scores/`. |

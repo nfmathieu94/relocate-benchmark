@@ -62,6 +62,27 @@ pixi run --manifest-path env/benchmark/pixi.toml python -m unittest discover -s 
   match bundle sha256s; refuses while SLURM jobs run; a sample is pruned whole or not at all;
   exit 0 / 2 (skipped or failed) / 1 (refusal); small provenance files are kept.
 - Long-read HiFi 30x reads accepted as-is (user, 2026-12-17); see Current status.
+- Bundle `native/` files are committed to git (user, 2026-12-17): ~0.4 MB compressed per
+  sample, ~130 MB per 6-caller run on `ricetelib_divergence`. Revisit (Git LFS, or an ignored
+  `/bigdata` store with only checksums tracked) once the repo grows past a comfortable size.
+
+## Final review fixes (2026-12-17)
+- `pipeline/run_benchmark_array.sh`: completion (`.run_complete`) is decided once before the
+  adapter runs; a resubmitted complete sample runs its adapter untimed and skips
+  `parse_time_v.py`, so its `<sample>.time-v.txt` and `<sample>.tsv` are kept (were
+  overwritten with near-zero timings). Re-pinned in `config/checkpoint-213a0df.source.json`
+  (`38293074e73d...`); `pre-leaderboard` pin unchanged.
+- `bench prune` skips a sample dir without a regular `.run_complete`.
+- `run.toml`: an unquoted TOML date/time in `created` is read as its ISO string; anywhere
+  else it is refused. Lists inside tables (each `prunes` entry) are written on one line;
+  round-trip check kept.
+- `.gitignore`: `results/runs/*/.run.lock`, `results/runs/*/.run.toml.*`.
+- Docs: design doc (tombstone does not make reruns work; top-level `run_id`);
+  `work_dir` documented as `<resolved source_root>/<work_root>/<dataset>/<caller>` (not
+  resolved further, so prune's symlinked-component guard keeps its meaning); refusal table
+  notes the "saved but not listed" case writes the bundle; exact "## Why this run" message.
+- Checks: unittest 820 tests, 1 known error (`test_coordinate_policy`); ruff clean;
+  `bench check` consistent; `bench rescore --check` 0 stale; golden OK; `bash -n` OK.
 
 ## Next steps
 1. First real prune dry run on a non-protected run, after the long-read session releases the

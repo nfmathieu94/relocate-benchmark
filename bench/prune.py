@@ -6,6 +6,7 @@ the sample run dir is provenance.work_dir/<sample>. A sample is pruned only if a
 pass; otherwise it is skipped with a reason (never partially):
 
 - the bundle validates and its stored calls match calls_sha256;
+- the run dir holds a regular .run_complete file (the caller finished);
 - the run dir is a real directory (no symlinked path component), strictly inside
   realpath(--source-root), and neither inside nor containing a protected root
   (config/protected_runs.toml, entries relative to --source-root);
@@ -195,6 +196,9 @@ def _sample_problem(manifest: dict, bundle_dir: Path, sample: str, sample_dir: P
     """Content checks (after the path checks): calls, keep-list misses, native files.
 
     The bundle's own native files were verified already (native_errors)."""
+    if not _regular_file(sample_dir, ".run_complete"):
+        return (".run_complete is missing (or not a regular file): the sample's run did "
+                "not finish, so its run dir is not pruned")
     want = manifest["calls_sha256"][sample]
     stored = bundle_dir / "calls" / f"{sample}.tsv.gz"
     if not stored.is_file() or sha256_bytes(read_content(stored)) != want:

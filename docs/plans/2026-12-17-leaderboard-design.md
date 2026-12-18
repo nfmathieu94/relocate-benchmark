@@ -243,8 +243,8 @@ results are <1 MB/sample. Decisions (user, 2026-12-17):
   - `run.toml` (machine): id, title, created, configs, SLURM job ids,
     bundle ids produced, prune log. Caller versions/parameters/datasets are
     derived from the listed bundles' manifests (not duplicated).
-  - Every bundle belongs to exactly one run; new bundles also carry
-    `provenance.run_id`. The 18 imported bundles get a run record
+  - Every bundle belongs to exactly one run; new bundles also carry a
+    top-level `run_id` in the manifest. The 18 imported bundles get a run record
     `2026-10-07-checkpoint-213a0df`.
 - **Keep before deleting:** bundles keep normalized calls, resources, the
   raw `time -v` file, the caller's native final table(s) and log(s), declared
@@ -259,7 +259,8 @@ results are <1 MB/sample. Decisions (user, 2026-12-17):
   sample's run dir contents only when its bundle exists, the run's calls
   match the bundle byte-for-byte, and keep-list files are in the bundle.
   Leaves `calls.normalized.tsv`, `.run_complete` and a `PRUNED.json`
-  tombstone (so pipeline skip logic still works). Never follows symlinks,
+  tombstone that marks the dir as pruned (rerunning pipeline tasks over a
+  pruned dir is unsupported; see `docs/leaderboard.md`). Never follows symlinks,
   never touches inputs, `cache/`, or protected roots
   (`config/protected_runs.toml`; default: `runs/checkpoint-213a0df`, used by
   the dev replay tier). Refuses while the run's SLURM jobs are still queued.

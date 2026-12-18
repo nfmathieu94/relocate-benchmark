@@ -415,6 +415,44 @@ class RunsTest(unittest.TestCase):
         self.new(title="a\x7fb")
         self.assertEqual(self.toml()["title"], "a\x7fb")
 
+    def write_raw_toml(self, text):
+        (self.results / "runs" / RUN / "run.toml").write_text(text)
+
+    RAW = ('id = "{id}"\ntitle = {title}\ncreated = {created}\nconfigs = []\n'
+           'slurm_jobs = [{jobs}]\nbundles = []\nprunes = []\n')
+
+    def test_toml_datetime_created_loaded_as_iso_string(self):
+        self.new()
+        for raw, want in (("2026-12-17T00:00:00Z", "2026-12-17T00:00:00+00:00"),
+                          ("2026-12-17T08:30:00", "2026-12-17T08:30:00"),
+                          ("2026-12-17", "2026-12-17")):
+            self.write_raw_toml(self.RAW.format(id=RUN, title='"t"', created=raw, jobs=""))
+            data = runs.load_run(self.results, RUN)
+            self.assertEqual(data["created"], want)
+        runs.add_job(self.results, RUN, "1")   # read-modify-write stores a string
+        self.assertEqual(self.toml()["created"], "2026-12-17")
+
+    def test_toml_date_elsewhere_refused(self):
+        self.new()
+        for title, jobs in (("2026-12-17", ""), ('"t"', '{id = "1", note = 2026-12-17}')):
+            self.write_raw_toml(self.RAW.format(id=RUN, title=title, created=f'"{CREATED}"',
+                                                jobs=jobs))
+            with self.assertRaisesRegex(BenchError, "date/time"):
+                runs.load_run(self.results, RUN)
+
+    def test_prune_samples_written_on_one_line_and_round_trip(self):
+        self.new()
+        data = runs.load_run(self.results, RUN)
+        data["prunes"].append({"date": CREATED, "samples": ["a/b/1/s1", "a/b/1/s2"],
+                               "bytes_freed": 10, "files_removed": 2,
+                               "failed": [{"sample": "a/b/1/s3", "reason": "x"}]})
+        runs.write_run_toml(self.results, RUN, data)
+        text = (self.results / "runs" / RUN / "run.toml").read_text()
+        self.assertIn('samples = ["a/b/1/s1", "a/b/1/s2"]', text)
+        line = next(x for x in text.splitlines() if "samples =" in x)
+        self.assertIn("files_removed = 2", line)   # the whole entry is one line
+        self.assertEqual(runs.load_run(self.results, RUN), data)
+
     def test_lone_surrogate_refused(self):
         self.new()
         with self.assertRaisesRegex(BenchError, "run.toml"):

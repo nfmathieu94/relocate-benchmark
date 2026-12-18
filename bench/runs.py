@@ -67,7 +67,9 @@ def run_dir(results_root, run_id) -> Path:
     return Path(results_root) / "runs" / check_run_id(run_id)
 
 
-def _toml_value(value) -> str:
+def _toml_value(value, inline: bool = False) -> str:
+    """TOML text for value. Top-level lists get one element per line; lists inside a
+    table (inline=True) stay on one line, so each prunes entry is one line."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
@@ -78,12 +80,14 @@ def _toml_value(value) -> str:
     if isinstance(value, list):
         if not value:
             return "[]"
+        if inline:
+            return "[" + ", ".join(_toml_value(v, inline=True) for v in value) + "]"
         return "[\n" + "".join(f"  {_toml_value(v)},\n" for v in value) + "]"
     if isinstance(value, dict):
         items = []
         for k, v in value.items():
             key = k if _BARE_KEY.fullmatch(k) else _toml_value(k)
-            items.append(f"{key} = {_toml_value(v)}")
+            items.append(f"{key} = {_toml_value(v, inline=True)}")
         return "{" + ", ".join(items) + "}"
     raise BenchError(f"cannot write {type(value).__name__} to run.toml")
 
@@ -196,6 +200,14 @@ def load_run(results_root, run_id) -> dict:
     for key in TOML_KEYS:
         if key not in data:
             raise BenchError(f"{path}: missing key {key}")
+    # A hand-edited `created = 2026-12-17` parses as a TOML date: store it as the ISO
+    # string bench writes. A date/time anywhere else is refused (bench never writes one).
+    if isinstance(data["created"], (datetime.date, datetime.time)):
+        data["created"] = data["created"].isoformat()
+    where = _datetime_path(data)
+    if where:
+        raise BenchError(f"{path}: {where} is a TOML date/time value; write it as a quoted "
+                         "string (only `created` may be an unquoted date/time)")
     for key in ("configs", "slurm_jobs", "bundles", "prunes"):
         if not isinstance(data[key], list):
             raise BenchError(f"{path}: {key} must be a list")
@@ -211,6 +223,25 @@ def load_run(results_root, run_id) -> dict:
                              '{id = "<digits or digits_digits>", note = "<optional text>"}, '
                              f"not {job!r}")
     return data
+
+
+def _datetime_path(value, where: str = "") -> str | None:
+    """The key path of the first TOML date/time value in value, or None."""
+    if isinstance(value, (datetime.date, datetime.time)):
+        return where or "a value"
+    if isinstance(value, dict):
+        items = value.items()
+    elif isinstance(value, list):
+        items = ((f"[{i}]", v) for i, v in enumerate(value))
+    else:
+        return None
+    for key, v in items:
+        sub = f"{where}{key}" if str(key).startswith("[") else (
+            f"{where}.{key}" if where else str(key))
+        found = _datetime_path(v, sub)
+        if found:
+            return found
+    return None
 
 
 def new_run(results_root, run_id, *, title: str, created: str) -> Path:

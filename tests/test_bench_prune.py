@@ -190,6 +190,18 @@ class PruneTest(unittest.TestCase):
                             and line.startswith("skip") for line in self.lines), self.lines)
         self.assertEqual(self.run_toml()["prunes"][0]["samples"], [f"{BID}/cov5x_rep1"])
 
+    def test_sample_without_run_complete_skipped(self):
+        self.save()
+        os.unlink(self.sdir("cov5x_rep2") / ".run_complete")
+        self.setup_lines()
+        self.prune()
+        self.assertIn("aln.bam", tree(self.sdir("cov5x_rep2")))
+        self.assertNotIn("PRUNED.json", tree(self.sdir("cov5x_rep2")))
+        self.assertNotIn("aln.bam", tree(self.sdir("cov5x_rep1")))
+        self.assertTrue(any(line.startswith("skip") and "cov5x_rep2" in line
+                            and ".run_complete" in line for line in self.lines), self.lines)
+        self.assertEqual(self.run_toml()["prunes"][0]["samples"], [f"{BID}/cov5x_rep1"])
+
     def test_native_mismatch_in_run_dir_skipped(self):
         self.save()
         self.write("cov5x_rep2", "driver.log", "rewritten after save\n")
