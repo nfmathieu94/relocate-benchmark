@@ -1,0 +1,10 @@
+caller	sample	coverage	replicate	wall_seconds	max_rss_kb	user_seconds	system_seconds	percent_cpu
+relocate3-minimap2-minimap2	cov15x_rep1	15	1	2533.02	6955420	8420.02	105.00	336%
+relocate3-minimap2-minimap2	cov15x_rep2	15	2	2685.76	7004848	9144.97	134.90	345%
+relocate3-minimap2-minimap2	cov15x_rep3	15	3	2459.29	7048004	8868.04	126.15	365%
+relocate3-minimap2-minimap2	cov30x_rep1	30	1	4723	7003108	16548.32	197.67	354%
+relocate3-minimap2-minimap2	cov30x_rep2	30	2	4986	7047112	17442.16	218.52	354%
+relocate3-minimap2-minimap2	cov30x_rep3	30	3	4830	7047760	17507.27	206.43	366%
+relocate3-minimap2-minimap2	cov5x_rep1	5	1	787.63	5530236	2656.49	44.38	342%
+relocate3-minimap2-minimap2	cov5x_rep2	5	2	781.9	5527688	2649.73	43.03	344%
+relocate3-minimap2-minimap2	cov5x_rep3	5	3	780.34	5493716	2643.82	43.17	344%

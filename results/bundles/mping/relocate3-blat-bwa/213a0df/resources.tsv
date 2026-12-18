@@ -1,0 +1,10 @@
+caller	sample	coverage	replicate	wall_seconds	max_rss_kb	user_seconds	system_seconds	percent_cpu
+relocate3-blat-bwa	cov15x_rep1	15	1	2313.39	7041308	8978.01	164.96	395%
+relocate3-blat-bwa	cov15x_rep2	15	2	2061.99	7052568	8244.50	129.00	406%
+relocate3-blat-bwa	cov15x_rep3	15	3	1763.17	7047564	7247.88	130.93	418%
+relocate3-blat-bwa	cov30x_rep1	30	1	3376.75	6974432	14430.99	182.39	432%
+relocate3-blat-bwa	cov30x_rep2	30	2	3327.04	7049972	13746.25	187.07	418%
+relocate3-blat-bwa	cov30x_rep3	30	3	4160	7048292	19047.11	306.88	465%
+relocate3-blat-bwa	cov5x_rep1	5	1	644.78	5468320	2333.27	46.94	369%
+relocate3-blat-bwa	cov5x_rep2	5	2	669.33	5490720	2729.14	46.69	414%
+relocate3-blat-bwa	cov5x_rep3	5	3	799.81	5492176	3038.17	52.54	386%

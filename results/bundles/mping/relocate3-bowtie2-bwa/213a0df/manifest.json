@@ -1,0 +1,68 @@
+{
+  "benchmark_git_rev": "1fc341e8eda058ed389979a1d056f8f98b15e944",
+  "bundle_id": "mping/relocate3-bowtie2-bwa/213a0df",
+  "caller": "relocate3-bowtie2-bwa",
+  "caller_git_rev": "213a0df99af71a57fffad726138593b152fc9a77",
+  "calls_sha256": {
+    "cov15x_rep1": "f163652d4849992c829ed529a1d7b8871089090e871c71c6aab67cecf8dd4afc",
+    "cov15x_rep2": "480d950753779450036dd835b961dbacaad9f66887407f43e5ab2bd5faa9d6cd",
+    "cov15x_rep3": "9d7a1be05462849ea80d017a41666e19f4ba5f09106d363483447e0a04e84521",
+    "cov30x_rep1": "e896c94be8b9e5a6bd819a17996de837c7e6518329f1421f68deeccdca47bcbf",
+    "cov30x_rep2": "53e67d418b4c7ef966e052cc9a59154dad9e04b4e8bc44cbb7d009a7e1852382",
+    "cov30x_rep3": "976b185e8f854b87ab70d25174dfb5cf04aa179e8a6902300c3fffe3b1470d27",
+    "cov5x_rep1": "b84cda53cb21f035d62b14774e67a4a0d9c8f6d8bb5228a5117aa8ee9a398622",
+    "cov5x_rep2": "0ef4a5d13faa5c1718b7ee148186e0861dde226e673deb917412e3a157b0c1c1",
+    "cov5x_rep3": "1c4b5ea2b7e4eb8dfff4af7559b3e5777d01adca89b942c27809c001e4320841"
+  },
+  "created": "2026-12-17T18:49:07+00:00",
+  "dataset": "mping",
+  "dirty": false,
+  "notes": "RelocaTE3 checkpoint 213a0df (source pinned by config/checkpoint-213a0df.source.json)",
+  "provenance": {
+    "caller_config": {
+      "adapter": "callers/relocate3-checkpoint-213a0df",
+      "adapter_type": "relocate3",
+      "enabled": true,
+      "genome_aligner": "bwa",
+      "label": "RelocaTE3-bowtie2/bwa",
+      "repo": "/rhome/nmath020/bigdata/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3",
+      "require_both_junctions": 1,
+      "te_aligner": "bowtie2",
+      "tsd": "UNK"
+    },
+    "golden_report": "reports/checkpoint-213a0df/datasets/mping",
+    "import": "legacy",
+    "recorded_caller_version": null,
+    "run_scoring": {
+      "coordinate_policy": "tsd-interval",
+      "match_window": 10
+    },
+    "source_config": "config/benchmark.checkpoint-213a0df.toml",
+    "work_dir": "../relocate-benchmark/runs/checkpoint-213a0df/mping/relocate3-bowtie2-bwa"
+  },
+  "samples": [
+    "cov15x_rep1",
+    "cov15x_rep2",
+    "cov15x_rep3",
+    "cov30x_rep1",
+    "cov30x_rep2",
+    "cov30x_rep3",
+    "cov5x_rep1",
+    "cov5x_rep2",
+    "cov5x_rep3"
+  ],
+  "schema_version": 1,
+  "tier": "full",
+  "truth_sha256": {
+    "cov15x_rep1": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov15x_rep2": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov15x_rep3": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov30x_rep1": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov30x_rep2": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov30x_rep3": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov5x_rep1": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov5x_rep2": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f",
+    "cov5x_rep3": "943bdab943f8a7bf9216972897754eb79bd197406b14689374130d93cac3696f"
+  },
+  "version": "213a0df"
+}

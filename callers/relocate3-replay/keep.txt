@@ -1,0 +1,13 @@
+# Keep list for `bench save`: globs relative to the sample run dir (OUTDIR); files are
+# stored in the bundle as native/<sample>/<path>.gz before `bench prune` deletes the run
+# dir. Only small final outputs (per-file cap 50 MB). See docs/leaderboard.md.
+# Replay runs execute callers/relocate3/run.sh, which writes the same tables.
+# Native final tables (normalize.py reads <TARGET>.<TE_NAME>.all_nonref_insert.characTErized.txt).
+raw/results/*.all_nonref_insert.characTErized.txt
+raw/results/*.all_nonref_insert.characTErized.gff
+raw/results/*.all_nonref_insert.txt
+raw/results/*.all_nonref_supporting.txt
+# No driver log: run.sh writes no log into the run dir (its output is in the SLURM log).
+# Replay source tree recorded by callers/relocate3/run.sh; a rerun of the sample reads it
+# (and refuses a different tree).
+replay_source.txt

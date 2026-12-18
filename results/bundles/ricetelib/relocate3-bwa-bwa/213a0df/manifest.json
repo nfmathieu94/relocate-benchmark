@@ -1,0 +1,68 @@
+{
+  "benchmark_git_rev": "1fc341e8eda058ed389979a1d056f8f98b15e944",
+  "bundle_id": "ricetelib/relocate3-bwa-bwa/213a0df",
+  "caller": "relocate3-bwa-bwa",
+  "caller_git_rev": "213a0df99af71a57fffad726138593b152fc9a77",
+  "calls_sha256": {
+    "cov15x_rep1": "d63ca15a21173a5a1165830d709b8d41e357117cb0405cde1aacd3fce37c7c94",
+    "cov15x_rep2": "ee971eedf5bdf24a5e12cdb5881efd98855134cdd721ae07a8d9d6f543e3e111",
+    "cov15x_rep3": "8a9084d4d636abb09c42607bb5576e377f206a9a531e7a4baddabc9f48856a31",
+    "cov30x_rep1": "9f669935bd2f12e114e4f2c1ebb073fe35e871528c7eda88a4b15df17046e039",
+    "cov30x_rep2": "c41ff622e5843ff50f1f1eb72a087a17591a9a4372d74a63fb5e2c7cd596b044",
+    "cov30x_rep3": "d5bd65e1710e999ef7a17eedcf4a669253d1cbdf0b3463b22849665eee1be224",
+    "cov5x_rep1": "9f6ae3a5cd16ff01bc851e54e546012b74daf8c7fd9d3f763b30605352f4cb71",
+    "cov5x_rep2": "32bd9bd1adcdb9ca18c2e4d469cb846dd0444eaf8d1fa957f41d99f27d7fadc6",
+    "cov5x_rep3": "758c51fa0477b19d17e881cb0a9f69d2aa7f37d0bc14305e931749f4bc92537e"
+  },
+  "created": "2026-12-17T18:49:07+00:00",
+  "dataset": "ricetelib",
+  "dirty": false,
+  "notes": "RelocaTE3 checkpoint 213a0df (source pinned by config/checkpoint-213a0df.source.json)",
+  "provenance": {
+    "caller_config": {
+      "adapter": "callers/relocate3-checkpoint-213a0df",
+      "adapter_type": "relocate3",
+      "enabled": true,
+      "genome_aligner": "bwa",
+      "label": "RelocaTE3-bwa/bwa",
+      "repo": "/rhome/nmath020/bigdata/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3",
+      "require_both_junctions": 1,
+      "te_aligner": "bwa",
+      "tsd": "UNK"
+    },
+    "golden_report": "reports/checkpoint-213a0df/datasets/ricetelib",
+    "import": "legacy",
+    "recorded_caller_version": null,
+    "run_scoring": {
+      "coordinate_policy": "tsd-interval",
+      "match_window": 10
+    },
+    "source_config": "config/benchmark.checkpoint-213a0df.toml",
+    "work_dir": "../relocate-benchmark/runs/checkpoint-213a0df/ricetelib/relocate3-bwa-bwa"
+  },
+  "samples": [
+    "cov15x_rep1",
+    "cov15x_rep2",
+    "cov15x_rep3",
+    "cov30x_rep1",
+    "cov30x_rep2",
+    "cov30x_rep3",
+    "cov5x_rep1",
+    "cov5x_rep2",
+    "cov5x_rep3"
+  ],
+  "schema_version": 1,
+  "tier": "full",
+  "truth_sha256": {
+    "cov15x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov15x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov15x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov30x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov30x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov30x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov5x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov5x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "cov5x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1"
+  },
+  "version": "213a0df"
+}

@@ -1,0 +1,213 @@
+# tests/test_bench_rescore.py
+import hashlib
+import inspect
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bench_fixtures import make_source
+import bench.rescore
+from bench.bundle import save_bundle
+from bench.datasets import load_dataset, register_dataset
+from bench.io import BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes
+from bench.manifest import SCHEMA_VERSION
+from bench.rescore import compute_scores, rescore, scoring_version
+from lib.config import load_config
+from scoring import combine_reports, score_calls
+
+
+def hand_bundle(results, src, caller="toycaller"):
+    ds = load_dataset(results, "toy")
+    bdir = results / "bundles/toy" / caller / "1.0"
+    calls = {}
+    for s in sorted(ds["truth"]):
+        data = (src / f"runs/toy/{caller}/{s}/calls.normalized.tsv").read_bytes()
+        calls[s] = sha256_bytes(data)
+        (bdir / "calls").mkdir(parents=True, exist_ok=True)
+        (bdir / "calls" / f"{s}.tsv.gz").write_bytes(gz_bytes(data))
+    (bdir / "manifest.json").write_bytes(json_bytes({
+        "schema_version": SCHEMA_VERSION, "bundle_id": f"toy/{caller}/1.0",
+        "dataset": "toy", "caller": caller, "version": "1.0", "tier": "full",
+        "dirty": False, "caller_git_rev": None, "benchmark_git_rev": "f" * 40,
+        "samples": sorted(ds["truth"]), "truth_sha256": dict(ds["truth"]),
+        "calls_sha256": calls, "created": "2026-12-17T00:00:00Z",
+        "provenance": {}, "notes": ""}))
+    return bdir
+
+
+def edit_manifest(bdir, **changes):
+    path = bdir / "manifest.json"
+    m = json.loads(path.read_text())
+    m.update(changes)
+    path.write_bytes(json_bytes(m))
+
+
+class ComputeScoresTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        register_dataset(load_config(make_source(self.src)), "toy", self.results, self.src)
+        self.bdir = hand_bundle(self.results, self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_scores_match_expected_metrics(self):
+        out = compute_scores(self.results, self.bdir)
+        self.assertEqual(sorted(out), ["correctness.tsv", "precision.tsv", "scoring.json"])
+        _, prec = parse_tsv(out["precision.tsv"])
+        self.assertEqual([(r["sample"], r["coverage"], r["overall_precision"]) for r in prec],
+                         [("cov5x_rep1", "5", "0.5"), ("cov5x_rep2", "5", "0.5")])
+        _, corr = parse_tsv(out["correctness.tsv"])
+        recall = {(r["sample"], r["biological_class"]): r["detection_recall"] for r in corr}
+        self.assertEqual(recall[("cov5x_rep1", "homozygous")], "1.0")
+        self.assertEqual(recall[("cov5x_rep1", "heterozygous")], "0.0")
+        meta = json.loads(out["scoring.json"])
+        self.assertEqual(meta["coordinate_policy"], "tsd-interval")
+        self.assertEqual(meta["scoring_version"], scoring_version())
+
+    def test_deterministic(self):
+        self.assertEqual(compute_scores(self.results, self.bdir),
+                         compute_scores(self.results, self.bdir))
+
+    def test_tampered_calls_refuse(self):
+        (self.bdir / "calls/cov5x_rep1.tsv.gz").write_bytes(gz_bytes(b"chrom\n"))
+        with self.assertRaisesRegex(BenchError, "checksum"):
+            compute_scores(self.results, self.bdir)
+
+
+    def test_scoring_version_hashes_imported_modules(self):
+        digest = hashlib.sha256()
+        for label, mod in (("scoring/score_calls.py", score_calls),
+                           ("scoring/combine_reports.py", combine_reports)):
+            digest.update(label.encode() + b"\0" + Path(mod.__file__).read_bytes() + b"\0")
+        cwd = os.getcwd()
+        os.chdir(self.tmp.name)  # must not depend on the working directory
+        try:
+            self.assertEqual(scoring_version(), digest.hexdigest()[:16])
+        finally:
+            os.chdir(cwd)
+
+    def test_no_repo_root_parameter(self):
+        self.assertEqual(list(inspect.signature(scoring_version).parameters), [])
+        self.assertEqual(list(inspect.signature(compute_scores).parameters),
+                         ["results_root", "bundle_dir"])
+
+    def test_invalid_manifest_refuses(self):
+        edit_manifest(self.bdir, tier="bogus")
+        with self.assertRaisesRegex(BenchError, "tier"):
+            compute_scores(self.results, self.bdir)
+
+    def test_truth_mismatch_refuses(self):
+        m = json.loads((self.bdir / "manifest.json").read_text())
+        edit_manifest(self.bdir, truth_sha256={**m["truth_sha256"], "cov5x_rep1": "a" * 64})
+        with self.assertRaisesRegex(BenchError, "truth for cov5x_rep1 differs"):
+            compute_scores(self.results, self.bdir)
+
+    def test_unsafe_caller_name_refuses(self):
+        edit_manifest(self.bdir, caller="a/b")
+        with self.assertRaises(BenchError):
+            compute_scores(self.results, self.bdir)
+
+    def test_missing_precision_rows_refuse(self):
+        def header_only(report_root, samples_tsv, out_path):
+            out_path.write_text("caller\tsample\n")
+
+        with mock.patch.object(combine_reports, "_combine_precision", side_effect=header_only):
+            with self.assertRaisesRegex(BenchError, "precision"):
+                compute_scores(self.results, self.bdir)
+
+    def test_matches_pipeline_cli(self):
+        """compute_scores equals score_calls.py + combine_reports.py run as the pipeline does."""
+        report = Path(self.tmp.name) / "cli_report"
+        for s in ("cov5x_rep1", "cov5x_rep2"):
+            score_calls.main([
+                "--truth", str(self.src / f"truth/toy/per_sample/{s}.tsv"),
+                "--calls", str(self.src / f"runs/toy/toycaller/{s}/calls.normalized.tsv"),
+                "--sample", s, "--caller", "toycaller", "--window", "10",
+                "--coordinate-policy", "tsd-interval",
+                "--outdir", str(report / "per_sample/toycaller" / s)])
+        combine_reports.main(["--report-root", str(report),
+                              "--samples", str(self.src / "truth/toy/samples.tsv")])
+        out = compute_scores(self.results, self.bdir)
+        self.assertEqual(out["correctness.tsv"], (report / "correctness.tsv").read_bytes())
+        self.assertEqual(out["precision.tsv"], (report / "precision.tsv").read_bytes())
+
+
+class RescoreAllTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        cfg = load_config(make_source(src))
+        register_dataset(cfg, "toy", self.results, src)
+        save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=self.results,
+                    source_root=src, version="1.0", dirty=False,
+                    benchmark_git_rev="f" * 40, created="t", repo_root=src)
+        self.scores = self.results / "bundles/toy/toycaller/1.0/scores"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_fresh_bundles_are_current(self):
+        self.assertEqual(rescore(self.results, check=True), [])
+
+    def test_check_reports_stale_without_writing(self):
+        (self.scores / "precision.tsv").write_text("stale\n")
+        self.assertEqual(rescore(self.results, check=True), ["toy/toycaller/1.0"])
+        self.assertEqual((self.scores / "precision.tsv").read_text(), "stale\n")
+
+    def test_rescore_rewrites_stale(self):
+        (self.scores / "precision.tsv").write_text("stale\n")
+        self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
+        self.assertEqual(rescore(self.results, check=True), [])
+
+    def test_staging_dirs_are_ignored(self):
+        bundle = self.results / "bundles/toy/toycaller/1.0"
+        for leftover in ("toy/toycaller/.1.0.tmp-x", "toy/.toycaller.tmp-x/1.0",
+                         ".toy.tmp-x/toycaller/1.0"):
+            stage = self.results / "bundles" / leftover
+            stage.mkdir(parents=True)
+            (stage / "manifest.json").write_bytes((bundle / "manifest.json").read_bytes())
+        self.assertEqual(rescore(self.results, check=True), [])
+        self.assertEqual(rescore(self.results), [])
+        self.assertFalse((self.results / "bundles/toy/toycaller/.1.0.tmp-x/scores").exists())
+
+    def test_rescore_replaces_each_file_atomically(self):
+        for name in ("correctness.tsv", "precision.tsv", "scoring.json"):
+            (self.scores / name).write_text("stale\n")
+        with mock.patch.object(bench.rescore.os, "replace",
+                               wraps=bench.rescore.os.replace) as replace:
+            self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
+        self.assertEqual(sorted(Path(c.args[1]).name for c in replace.call_args_list),
+                         ["correctness.tsv", "precision.tsv", "scoring.json"])
+        self.assertEqual(sorted(p.name for p in self.scores.iterdir()),
+                         ["correctness.tsv", "precision.tsv", "scoring.json"])
+        self.assertEqual(rescore(self.results, check=True), [])
+
+    def test_errors_name_the_bundle(self):
+        edit_manifest(self.results / "bundles/toy/toycaller/1.0", tier="bogus")
+        with self.assertRaisesRegex(BenchError, "^toy/toycaller/1.0: "):
+            rescore(self.results, check=True)
+
+    def test_failure_on_a_later_bundle_rewrites_nothing(self):
+        # a second bundle (sorted after the first) whose calls fail their checksum
+        second = self.results / "bundles/toy/toycaller/2.0"
+        import shutil
+        shutil.copytree(self.results / "bundles/toy/toycaller/1.0", second)
+        edit_manifest(second, version="2.0", bundle_id="toy/toycaller/2.0")
+        (second / "calls/cov5x_rep1.tsv.gz").write_bytes(gz_bytes(b"chrom\n"))
+        (self.scores / "precision.tsv").write_text("stale\n")
+        with self.assertRaisesRegex(BenchError, "toy/toycaller/2.0"):
+            rescore(self.results)
+        self.assertEqual((self.scores / "precision.tsv").read_text(), "stale\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

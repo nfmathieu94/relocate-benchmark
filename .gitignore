@@ -67,3 +67,7 @@ STDIN.tmp.*
 # scripts/build_longread_panels.py (see panels/README.md).
 panels/*
 !panels/README.md
+
+# bench run-record lock and atomic-write temp files (bench/runs.py)
+results/runs/*/.run.lock
+results/runs/*/.run.toml.*

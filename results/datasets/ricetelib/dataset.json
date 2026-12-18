@@ -1,0 +1,14 @@
+{
+  "dataset": "ricetelib",
+  "description": "",
+  "doi": null,
+  "label": "riceTElib multi-TE",
+  "read_type": "short",
+  "scoring": {
+    "coordinate_policy": "tsd-interval",
+    "match_window": 10
+  },
+  "source_panel_root": "/bigdata/wesslerlab/shared/Rice/Nathan/rice/make_simulated_genome/make_simulation_new/results/riceTElib_benchmark",
+  "te_name": "riceTElib",
+  "truth": true
+}

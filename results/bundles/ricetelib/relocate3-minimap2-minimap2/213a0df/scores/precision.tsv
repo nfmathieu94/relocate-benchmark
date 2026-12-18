@@ -1,0 +1,10 @@
+caller	sample	coverage	replicate	total_calls	matched_calls	false_positive_calls	overall_precision	false_discovery_rate
+relocate3-minimap2-minimap2	cov5x_rep1	5	1	88	88	0	1.0	0.0
+relocate3-minimap2-minimap2	cov5x_rep2	5	2	88	86	2	0.9772727272727273	0.022727272727272707
+relocate3-minimap2-minimap2	cov5x_rep3	5	3	87	87	0	1.0	0.0
+relocate3-minimap2-minimap2	cov15x_rep1	15	1	134	134	0	1.0	0.0
+relocate3-minimap2-minimap2	cov15x_rep2	15	2	130	129	1	0.9923076923076923	0.007692307692307665
+relocate3-minimap2-minimap2	cov15x_rep3	15	3	145	143	2	0.9862068965517241	0.01379310344827589
+relocate3-minimap2-minimap2	cov30x_rep1	30	1	146	142	4	0.9726027397260274	0.0273972602739726
+relocate3-minimap2-minimap2	cov30x_rep2	30	2	158	155	3	0.9810126582278481	0.01898734177215189
+relocate3-minimap2-minimap2	cov30x_rep3	30	3	172	170	2	0.9883720930232558	0.011627906976744207

@@ -45,6 +45,7 @@ match_window = 10
 
 [callers.relocate2]
 enabled  = true
+version  = "2.0.1"
 adapter  = "callers/relocate2"
 aligner  = "blat"
 size     = 250

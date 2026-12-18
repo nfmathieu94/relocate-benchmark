@@ -1,0 +1,114 @@
+# bench/rescore.py
+"""Score result bundles from their stored calls using the pipeline's scoring code."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from bench.datasets import load_dataset, truth_bytes
+from bench.io import BenchError, json_bytes, parse_tsv, read_content, sha256_bytes, write_files
+from bench.manifest import validate_manifest
+from scoring import combine_reports, score_calls
+
+# Any change to these modules changes scoring_version (recorded in scores/scoring.json).
+# The hash covers the files actually imported, labelled by their repo path.
+SCORING_MODULES = (("scoring/score_calls.py", score_calls),
+                   ("scoring/combine_reports.py", combine_reports))
+SCORE_FILES = ("correctness.tsv", "precision.tsv", "scoring.json")
+
+
+def scoring_version() -> str:
+    digest = hashlib.sha256()
+    for label, module in SCORING_MODULES:
+        digest.update(label.encode() + b"\0" + Path(module.__file__).read_bytes() + b"\0")
+    return digest.hexdigest()[:16]
+
+
+def compute_scores(results_root, bundle_dir) -> dict[str, bytes]:
+    bundle_dir = Path(bundle_dir)
+    m = json.loads((bundle_dir / "manifest.json").read_text())
+    errors = validate_manifest(m)
+    if errors:
+        raise BenchError(f"{bundle_dir}: invalid manifest: " + "; ".join(errors))
+    ds = load_dataset(results_root, m["dataset"])
+    scoring = ds["meta"]["scoring"]
+    caller = m["caller"]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        report_root = tmp / "report"
+        for sample in m["samples"]:
+            if ds["truth"].get(sample) != m["truth_sha256"][sample]:
+                raise BenchError(f"{m['bundle_id']}: truth for {sample} differs "
+                                 "from the registered dataset")
+            calls = read_content(bundle_dir / "calls" / f"{sample}.tsv.gz")
+            if sha256_bytes(calls) != m["calls_sha256"][sample]:
+                raise BenchError(f"{m['bundle_id']}: calls for {sample} fail their checksum")
+            truth_path = tmp / "truth" / f"{sample}.tsv"
+            calls_path = tmp / "calls" / f"{sample}.tsv"
+            write_files(tmp, {f"truth/{sample}.tsv": truth_bytes(ds, sample),
+                              f"calls/{sample}.tsv": calls})
+            summary, _matches, _fps, precision_row = score_calls.score(
+                truth_path, calls_path, sample, caller,
+                int(scoring["match_window"]), scoring["coordinate_policy"])
+            out = report_root / "per_sample" / caller / sample
+            out.mkdir(parents=True)
+            score_calls._write(out / "correctness.tsv", summary)
+            score_calls._write(out / "precision.tsv", [precision_row])
+        samples_tsv = ds["root"] / "samples.tsv"
+        combine_reports._combine_correctness(report_root, samples_tsv, tmp / "correctness.tsv")
+        combine_reports._combine_precision(report_root, samples_tsv, tmp / "precision.tsv")
+        _, precision_rows = parse_tsv((tmp / "precision.tsv").read_bytes())
+        if len(precision_rows) != len(m["samples"]):
+            raise BenchError(f"{m['bundle_id']}: precision.tsv has {len(precision_rows)} "
+                             f"rows for {len(m['samples'])} samples")
+        return {
+            "correctness.tsv": (tmp / "correctness.tsv").read_bytes(),
+            "precision.tsv": (tmp / "precision.tsv").read_bytes(),
+            "scoring.json": json_bytes({**scoring, "scoring_version": scoring_version()}),
+        }
+
+
+def iter_bundles(results_root) -> list[Path]:
+    """Bundle directories, skipping hidden (staging) dataset/caller/version dirs."""
+    bundles_root = Path(results_root) / "bundles"
+    return sorted(p.parent for p in bundles_root.glob("*/*/*/manifest.json")
+                  if not any(part.startswith(".")
+                             for part in p.parent.relative_to(bundles_root).parts))
+
+
+def rescore(results_root, check: bool = False) -> list[str]:
+    """Recompute every bundle's scores/; return ids whose stored scores differ.
+
+    With check=True nothing is written (used by CI).
+    Every bundle is scored before anything is written, so a scoring failure in any
+    bundle leaves all stored scores as they were.
+    """
+    stale = []
+    pending = []
+    bundles_root = Path(results_root) / "bundles"
+    for bundle_dir in iter_bundles(results_root):
+        bid = bundle_dir.relative_to(bundles_root).as_posix()
+        try:
+            new = compute_scores(results_root, bundle_dir)
+        except BenchError as exc:
+            raise BenchError(f"{bid}: {exc}") from exc
+        scores = bundle_dir / "scores"
+        old = {n: (scores / n).read_bytes() for n in SCORE_FILES if (scores / n).is_file()}
+        if old != new:
+            stale.append(bid)
+            pending.append((scores, new))
+    if not check:
+        for scores, new in pending:
+            _replace_files(scores, new)
+    return stale
+
+
+def _replace_files(directory: Path, files: dict[str, bytes]) -> None:
+    """Write each file to <name>.tmp, then os.replace it (atomic per file)."""
+    for name, data in files.items():
+        tmp_name = f"{name}.tmp"
+        write_files(directory, {tmp_name: data})
+        os.replace(directory / tmp_name, directory / name)

@@ -1,0 +1,8 @@
+caller	sample	coverage	replicate	wall_seconds	max_rss_kb	user_seconds	system_seconds	percent_cpu
+relocate2	cov15x_rep1	15	1	4280	6798224	16698.91	342.80	398%
+relocate2	cov15x_rep2	15	2	4320	6798020	17052.67	545.58	407%
+relocate2	cov15x_rep3	15	3	3877	6798124	14010.74	325.63	369%
+relocate2	cov30x_rep1	30	1	8508	6801628	29343.82	692.82	353%
+relocate2	cov5x_rep1	5	1	2125.83	6795740	4549.76	105.57	218%
+relocate2	cov5x_rep2	5	2	2083.21	6795768	4423.16	110.00	217%
+relocate2	cov5x_rep3	5	3	1429.58	6795756	4563.97	103.29	326%

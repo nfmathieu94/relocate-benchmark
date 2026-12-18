@@ -168,8 +168,42 @@ ADAPTER="$("$PY" pipeline/config_env.py --config "$CONFIG" adapter "$CALLER")"
 export ADAPTER_DIR="$ADAPTER"
 
 TIME_FILE="$RES_DIR/${SAMPLE}.time-v.txt"
+VERSION_FILE="$RES_DIR/${SAMPLE}.caller_version.json"
+# >>> caller version hook (tests/test_write_caller_version.py runs this block)
+# A completed sample is skipped by its adapter, so the caller is not rerun:
+# keep its existing record (or none), never relabel it with today's version.
+# SAMPLE_COMPLETE is decided once, here, before the adapter can create the
+# marker; the adapter/resource block below reuses it.
+SAMPLE_COMPLETE=0
+if [[ -e "$OUTDIR/.run_complete" ]]; then
+  SAMPLE_COMPLETE=1
+fi
+if [[ "$SAMPLE_COMPLETE" == 1 ]]; then
+  echo "[$(date)] sample already complete: keeping its caller version record (if any)"
+else
+  rm -f "$VERSION_FILE"   # never let a previous run's record describe this run
+  echo "[$(date)] recording caller version"
+  if ! "$PY" pipeline/write_caller_version.py \
+    --config "$CONFIG" \
+    --caller "$CALLER" \
+    --repo "${RT3_REPO:-}" \
+    --adapter-dir "$ADAPTER" \
+    --out "$VERSION_FILE"; then
+    echo "WARNING: could not record caller version; bench save will need --version and --clean/--dirty" >&2
+  fi
+fi
+# <<< caller version hook
+# >>> adapter and resource hook (tests/test_write_caller_version.py runs this block)
+# A completed sample's adapter skips its work, so timing it would replace the
+# real time-v file and resource row with near-zero numbers. Run it untimed and
+# keep the existing resource files; normalize and score run as always.
 echo "[$(date)] running caller adapter: $ADAPTER/run.sh"
-/usr/bin/time -v -o "$TIME_FILE" bash "$ADAPTER/run.sh"
+if [[ "$SAMPLE_COMPLETE" == 1 ]]; then
+  echo "[$(date)] sample already complete; keeping existing resource rows ($TIME_FILE, $RES_DIR/${SAMPLE}.tsv)"
+  bash "$ADAPTER/run.sh"
+else
+  /usr/bin/time -v -o "$TIME_FILE" bash "$ADAPTER/run.sh"
+fi
 
 echo "[$(date)] normalizing calls"
 "$PY" "$ADAPTER/normalize.py" \
@@ -180,13 +214,18 @@ echo "[$(date)] normalizing calls"
 
 score_or_publish_calls
 
-echo "[$(date)] parsing resource usage"
-"$PY" scoring/parse_time_v.py \
-  --time-v "$TIME_FILE" \
-  --sample "$SAMPLE" \
-  --caller "$CALLER" \
-  --coverage "$COVERAGE" \
-  --replicate "$REPLICATE" \
-  --out "$RES_DIR/${SAMPLE}.tsv"
+if [[ "$SAMPLE_COMPLETE" == 1 ]]; then
+  echo "[$(date)] sample already complete; not re-parsing resource usage"
+else
+  echo "[$(date)] parsing resource usage"
+  "$PY" scoring/parse_time_v.py \
+    --time-v "$TIME_FILE" \
+    --sample "$SAMPLE" \
+    --caller "$CALLER" \
+    --coverage "$COVERAGE" \
+    --replicate "$REPLICATE" \
+    --out "$RES_DIR/${SAMPLE}.tsv"
+fi
+# <<< adapter and resource hook
 
 echo "[$(date)] task $TASK_ID complete: $DATASET / $CALLER / $SAMPLE"
