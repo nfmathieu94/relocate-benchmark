@@ -433,8 +433,9 @@ source             = "free text: script, module, parameters"   # optional
   prune`); the external files are never touched.
 
 Mapping for the real Illumina RelocaTE2 runs: `config/legacy_import_relocate2_real_illumina.toml`
-(run record `2025-11-01-find-te-relocate2-real-illumina`; see its header for the commands and
-the unresolved run date).
+(run record `2026-02-07-find-te-relocate2-real-illumina`, run_date 2026-02-07 = earliest file
+date; see its header for the commands and the files' history). Draft run.md for that record:
+`docs/run-records/2026-02-07-find-te-relocate2-real-illumina.run.md`.
 
 ## Reading runs from the main checkout (`--source-root`)
 

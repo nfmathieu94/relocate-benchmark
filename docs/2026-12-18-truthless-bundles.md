@@ -49,7 +49,7 @@ pixi run --manifest-path env/benchmark/pixi.toml python -m unittest discover -s 
 
 ## Task 5 scratch import (2026-12-18, read-only on real data)
 Copy of `results/` in the session scratchpad; `real_illumina` registered there, run record
-`2025-11-01-find-te-relocate2-real-illumina` created there; `import-legacy --dry-run` then a
+`2025-11-01-find-te-relocate2-real-illumina` (the id before the run-date decision) created there; `import-legacy --dry-run` then a
 real import into the scratch root only.
 - `real_illumina/relocate2/2.0.1`: 22 libraries, 8,699 calls; per library A119_0 472,
   A119_1 455, A119_1.2 461, A119_1.3 466, A119_2 443, A119_2.2 440, A123_0 415, A123_1 281,
@@ -63,8 +63,9 @@ real import into the scratch root only.
   but 17 of these 22 files were written 2026-02-07/10 (same script, modified 2026-02-07;
   logs with the 11.1.2025 name overwritten) and 5 (A123_2, EG4_2, EG4_4, NB_1, NB_3) on
   2026-10-19 (job 30094904, `relocate2_rerun_20261019.*` logs; blat/250/2; script not found,
-  module not logged). The mapping keeps run_date/run id 2025-11-01 as instructed, with this
-  flagged in its header: confirm before the real import.
+  module not logged). User decision 2026-12-18: run_date 2026-02-07 (earliest file date),
+  run `2026-02-07-find-te-relocate2-real-illumina`; mapping notes carry the history. Draft
+  run.md: `docs/run-records/2026-02-07-find-te-relocate2-real-illumina.run.md`.
 
 ## Failures / issues
 - Task 0: `tests/test_bench_runs.py` `RepoBundlesTest.test_params_sha256_matches_recomputation`
@@ -118,10 +119,10 @@ real import into the scratch root only.
   `scores/`), since `rescore` never reads them.
 
 ## Next steps
-1. Task 5 is implemented (branch `feat/relocate2-legacy-import`). Before the real import:
-   the user confirms run_date / run id for the RelocaTE2 files (2025-11-01 vs the file
-   dates 2026-02-07/10 and 2026-10-19), then merge, register `real_illumina`, create the run
-   record and run the mapping (dry run first).
+1. Task 5 is implemented (branch `feat/relocate2-legacy-import`). After merge (each step
+   needs approval): register `real_illumina`, `bench run new
+   2026-02-07-find-te-relocate2-real-illumina`, replace its run.md with the draft in
+   `docs/run-records/`, then the mapping (dry run first).
 2. Each needs the user's approval:
    - register `real_ont` and `real_illumina`;
    - save the `real_ont` L8 bundle (`relocate3-longread-l8`, 1fa4314) into run

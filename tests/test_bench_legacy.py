@@ -558,7 +558,13 @@ class RepoMappingTest(unittest.TestCase):
         path = ROOT / "config" / "legacy_import_relocate2_real_illumina.toml"
         mapping = tomllib.loads(path.read_text())
         check_run_id(mapping["run"])
+        # user decision 2026-12-18: run date = the earliest file date (2026-02-07)
+        self.assertEqual(mapping["run"], "2026-02-07-find-te-relocate2-real-illumina")
         [entry] = mapping["bundle"]
+        self.assertEqual(legacy._run_date(entry), "2026-02-07")
+        for text in ("2025-11-01/02", "2026-02-07/10", "2026-10-19", "30094904",
+                     "A123_2, EG4_2, EG4_4, NB_1, NB_3", "rerun script not found"):
+            self.assertIn(text, entry["notes"])
         legacy._check_entry(entry)
         cfg = legacy._entry_config(entry, ROOT)
         self.assertEqual(legacy._expand(entry), [("real_illumina", "relocate2")])
@@ -569,6 +575,20 @@ class RepoMappingTest(unittest.TestCase):
         concordance = load_config(ROOT / "config" / "benchmark.longread.toml")["concordance"]
         self.assertEqual(entry["calls_template"],
                          concordance["relocate2_calls"].replace("{library}", "{sample}"))
+
+
+    def test_draft_run_record_is_ready_for_the_mapping_run(self):
+        path = ROOT / "config" / "legacy_import_relocate2_real_illumina.toml"
+        run_id = tomllib.loads(path.read_text())["run"]
+        draft = ROOT / "docs" / "run-records" / f"{run_id}.run.md"
+        text = draft.read_text()
+        self.assertIn(f"Run id: `{run_id}`", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            runs.new_run(tmp, run_id, title="draft", created="t")
+            with self.assertRaises(BenchError):
+                runs.require_ready(tmp, run_id)
+            (Path(tmp) / "runs" / run_id / "run.md").write_text(text)
+            runs.require_ready(tmp, run_id)
 
 
 if __name__ == "__main__":
