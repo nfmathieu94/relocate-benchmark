@@ -532,8 +532,15 @@ class RepoBundlesTest(unittest.TestCase):
     """The committed bundles under results/: parameter hashes are stable."""
 
     def test_params_sha256_matches_recomputation(self):
+        """A stored params_sha256 equals the hash of the normalized params recomputed from
+        provenance.caller_config. Bundles without one (imported checkpoint bundles) were
+        saved from configs that state every defaulted key, so for them normalizing must
+        not change the hash: run show's fallback hash then equals the raw config hash.
+        (A config that omits defaulted keys, e.g. ricetelib_lr/relocate3-longread-l8,
+        has normalized != raw; that is why save stores the normalized hash.)"""
         manifests = sorted((ROOT / "results" / "bundles").glob("*/*/*/manifest.json"))
         self.assertGreaterEqual(len(manifests), 18)
+        stored = unstored = 0
         for path in manifests:
             m = json.loads(path.read_text())
             block = m["provenance"]["caller_config"]
@@ -542,9 +549,14 @@ class RepoBundlesTest(unittest.TestCase):
                                 "version")}
             with self.subTest(bundle=m["bundle_id"]):
                 normalized = params_sha256(caller_params(block, m["caller"]))
-                self.assertEqual(normalized, params_sha256(raw))  # defaults change nothing
                 if "params_sha256" in m["provenance"]:
+                    stored += 1
                     self.assertEqual(m["provenance"]["params_sha256"], normalized)
+                else:
+                    unstored += 1
+                    self.assertEqual(normalized, params_sha256(raw))
+        self.assertGreaterEqual(unstored, 18)  # the imported checkpoint bundles
+        self.assertGreaterEqual(stored, 1)     # ricetelib_lr/relocate3-longread-l8/1fa4314
 
 
 class RunCliTest(unittest.TestCase):
