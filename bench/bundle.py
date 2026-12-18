@@ -6,6 +6,7 @@ import datetime
 import json
 import re
 import stat
+import string
 import sys
 import tempfile
 from collections.abc import Callable
@@ -14,8 +15,8 @@ from pathlib import Path, PurePosixPath
 from bench.datasets import load_dataset
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, sha256_bytes,
                       staged_dir, tsv_bytes, write_files)
-from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, check_run_date,
-                            params_sha256, read_manifest, validate_manifest)
+from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, check_name,
+                            check_run_date, params_sha256, read_manifest, validate_manifest)
 from bench.rescore import compute_scores, iter_bundles
 from bench.runs import check_linkable, link_bundles, require_ready
 from lib.caller_mode import adapter_dir, caller_mode
@@ -166,12 +167,15 @@ def _reached_without_symlink(root: Path, rel: Path) -> bool:
     return stat.S_ISREG(path.lstat().st_mode)
 
 
-def _capped_bytes(path: Path) -> bytes:
+_KEEP_LIST_HINT = "keep lists hold only small final outputs: fix the keep list"
+
+
+def _capped_bytes(path: Path, hint: str = _KEEP_LIST_HINT) -> bytes:
+    """The file's bytes; refused over NATIVE_MAX_BYTES (hint says what to fix)."""
     size = path.lstat().st_size
     if size > NATIVE_MAX_BYTES:
         raise BenchError(f"{path} is {size} bytes, over the per-file cap of "
-                         f"{NATIVE_MAX_BYTES} bytes ({NATIVE_MAX_BYTES / 2**20:g} MB); "
-                         "keep lists hold only small final outputs: fix the keep list")
+                         f"{NATIVE_MAX_BYTES} bytes ({NATIVE_MAX_BYTES / 2**20:g} MB); {hint}")
     return path.read_bytes()
 
 
@@ -283,70 +287,88 @@ class TemplateCalls:
     """Calls read in place from RelocaTE2 characTErized TXT files outside any benchmark
     run dir: template.format(sample=<sample>) per sample (an absolute path).
 
-    Normalized exactly as callers/relocate2/normalize.py does (parse_characterized_txt +
-    write_normalized, caller = this caller, sample = the registered sample). There is no
-    run dir, caller_version.json, resource row or time -v file, so only tiers legacy and
-    dev are allowed. Each TXT is read once; the bundle keeps it as
-    native/<sample>/<basename>.gz. Provenance: calls_template and calls_files
-    ({sample: {path (resolved), sha256}}); no work_dir (bench prune skips the bundle).
+    Normalized exactly as callers/relocate2/normalize.py does: parse_characterized_txt +
+    write_normalized with caller "relocate2" (literally, as normalize.py writes it, whatever
+    the bundle's caller name) and sample = the registered sample. There is no run dir,
+    caller_version.json, resource row or time -v file, so only tiers legacy and dev are
+    allowed. Each TXT is read once; the bundle keeps it as native/<sample>/<name>.gz, name =
+    the template's basename (not a symlink target's). Provenance: calls_template and
+    calls_files ({sample: {path (symlinks resolved), sha256}}); no work_dir and no
+    native_keep (bench prune skips the bundle).
     """
 
     full_tier_ok = False
     res_dir = None
+    CALLER_COLUMN = "relocate2"     # what callers/relocate2/normalize.py writes
 
-    def __init__(self, template: str, caller: str):
-        self.template, self.caller = check_calls_template(template), caller
-        self._raw: dict[str, tuple[Path, bytes]] = {}
+    def __init__(self, template: str):
+        self.template = check_calls_template(template)
+        self._raw: dict[str, tuple[Path, Path, bytes]] = {}
 
     def path(self, sample: str) -> Path:
-        return Path(self.template.format(sample=sample))
+        return Path(self.template.format(sample=check_name("sample", sample)))
 
     def check(self, samples: list[str]) -> None:
+        for s in samples:
+            check_name("sample", s)
         missing = [s for s in samples if not self.path(s).is_file()]
         if missing:
             raise BenchError(f"no calls_template file for {len(missing)} sample(s): "
                              f"{', '.join(missing)} (template {self.template})")
         for s in samples:
-            resolved = self.path(s).resolve()
-            self._raw[s] = (resolved, _capped_bytes(resolved))
+            path = self.path(s)
+            resolved = path.resolve()
+            data = _capped_bytes(resolved, "calls_template files must be small result "
+                                 "tables: check the template")
+            self._raw[s] = (path, resolved, data)
 
     def calls(self, sample: str) -> bytes:
-        _, data = self._raw[sample]
+        data = self._raw[sample][2]
         with tempfile.TemporaryDirectory() as tmp:
             txt, out = Path(tmp) / "characTErized.txt", Path(tmp) / "calls.normalized.tsv"
             txt.write_bytes(data)
-            write_normalized(list(parse_characterized_txt(txt, caller=self.caller,
+            write_normalized(list(parse_characterized_txt(txt, caller=self.CALLER_COLUMN,
                                                            sample=sample)), out)
             return out.read_bytes()
 
     def native(self, samples, tier, warnings):
         files, native_sha = {}, {}
         for s in samples:
-            path, data = self._raw[s]
+            path, _, data = self._raw[s]
             native_sha[s] = {path.name: sha256_bytes(data)}
             files[f"native/{s}/{path.name}.gz"] = gz_bytes(data)
-        native_keep = {"source": "calls_template", "calls_template": self.template}
-        return files, native_sha, native_keep, {}
+        return files, native_sha, None, {}
 
     def provenance(self) -> dict:
         return {"calls_template": self.template,
-                "calls_files": {s: {"path": str(path), "sha256": sha256_bytes(data)}
-                                for s, (path, data) in sorted(self._raw.items())}}
+                "calls_files": {s: {"path": str(resolved), "sha256": sha256_bytes(data)}
+                                for s, (_, resolved, data) in sorted(self._raw.items())}}
 
 
 def check_calls_template(template) -> str:
-    """Refuse a calls_template that is not an absolute path naming {sample} (only)."""
+    """Refuse a calls_template that is not an absolute path whose only replacement fields
+    are plain {sample} (no conversion, format spec, attribute or index), with no escaped
+    braces ({{ or }}) and at least one {sample}."""
     if not isinstance(template, str):
         raise BenchError(f"calls_template must be a string, not {template!r}")
     if not Path(template).is_absolute():
         raise BenchError(f"calls_template must be an absolute path: {template!r}")
-    if "{sample}" not in template:
-        raise BenchError(f"calls_template {template!r} must contain {{sample}}")
+    bad = f"bad calls_template {template!r}: only plain {{sample}} fields are allowed"
     try:
-        template.format(sample="x")
-    except (KeyError, ValueError, IndexError) as exc:
-        raise BenchError(f"bad calls_template {template!r} (only {{sample}} is allowed): "
-                         f"{exc!r}") from exc
+        parts = list(string.Formatter().parse(template))
+    except ValueError as exc:
+        raise BenchError(f"{bad} ({exc})") from exc
+    fields = 0
+    for literal, field, spec, conversion in parts:
+        if "{" in literal or "}" in literal:
+            raise BenchError(f"{bad} (no escaped braces)")
+        if field is None:
+            continue
+        if field != "sample" or spec or conversion is not None:
+            raise BenchError(bad)
+        fields += 1
+    if not fields:
+        raise BenchError(f"{bad} (it must contain {{sample}})")
     return template
 
 

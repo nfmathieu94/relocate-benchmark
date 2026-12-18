@@ -28,6 +28,19 @@ short-read RelocaTE3 calls (`real_illumina/relocate3-blat-bwaaln`) agree with Re
 real lines (HEG4, A119, A123, EG4), at windows 10 and 100 bp, with NB (reference line) as the
 negative control: calls on NB are expected to be near zero for every caller.
 
+## Limitations
+
+- 5 libraries (A123_2, EG4_2, EG4_4, NB_1, NB_3) come from the 2026-10-19 rerun (SLURM
+  30094904). The rerun script was not found and the module version was not logged, so
+  RelocaTE2 2.0.1 is assumed (`relocate2/2.0.1` is the only module on the cluster).
+- Inputs differ from the benchmark adapter (`callers/relocate2`): the run used pre-aligned,
+  duplicate-marked CRAM converted to BAM (`--bam`), not the adapter's own bwa-mem alignment.
+- The TE library `lib/mping.fa` has the same sequence as the dataset's TE library but a
+  different header (`>mPing` vs `>mPing#DNA/Harbinger`).
+- The bundle's `provenance.caller_config` shows the benchmark `relocate2` adapter config
+  (blat / 250 / 2, the parameters that match); that adapter did not produce these files.
+- No resource rows: runtime and memory cannot be compared.
+
 ## Datasets and callers
 
 Derived from the bundles listed in `run.toml`: `bench run show 2026-02-07-find-te-relocate2-real-illumina`.

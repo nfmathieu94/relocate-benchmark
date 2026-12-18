@@ -324,7 +324,7 @@ class PruneTest(unittest.TestCase):
         from bench.bundle import TemplateCalls
         template = f"{self.src}/runs/toy/toycaller/{{sample}}/raw/results/ALL.mPing.characTErized.txt"
         bid = self.save(version="legacy1", tier="legacy",
-                        calls_source=TemplateCalls(template, "toycaller"))
+                        calls_source=TemplateCalls(template))
         before = {s: tree(self.sdir(s)) for s in SAMPLES}
         self.setup_lines()
         for yes in (False, True):

@@ -413,18 +413,23 @@ caller             = "relocate2"
 version            = "2.0.1"
 tier               = "legacy"                          # legacy | dev, never full
 calls_template     = "/abs/path/{sample}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
-source             = "free text: script, module, parameters"   # optional
+source_note        = "free text: script, module, parameters"   # optional
 ```
 
+- One dataset and one caller per entry. `calls_template` is an absolute path whose only
+  fields are plain `{sample}` (no `!r`, `:spec`, `.attr`, `[i]`, no `{{`/`}}`).
 - Every registered sample of the dataset is read from `calls_template` with `{sample}`
-  replaced; only registered samples are imported. A missing file refuses, listing samples.
+  replaced (sample names checked first); only registered samples are imported. A missing
+  file refuses, listing samples; a file over the 50 MB per-file cap refuses.
 - Calls are normalized exactly as `callers/relocate2/normalize.py` does
-  (`parse_characterized_txt` + `write_normalized`, caller = the entry's caller, sample = the
-  registered sample). The caller's adapter must be `callers/relocate2`.
-- Each TXT is kept as `native/<sample>/<basename>.gz` (`native_sha256`;
-  `native_keep = {source: "calls_template", calls_template}`).
+  (`parse_characterized_txt` + `write_normalized`, caller column `relocate2` as
+  `normalize.py` writes it, sample = the registered sample). The caller's adapter must be
+  `callers/relocate2`. As for pipeline runs, a caller name other than `relocate2` then holds
+  rows labelled `relocate2`, which `bench concordance` refuses: name the caller `relocate2`.
+- Each TXT is kept as `native/<sample>/<basename>.gz`, basename from the template (not a
+  symlink target), with `native_sha256`; no `native_keep` (no keep list was used).
 - Provenance: `calls_template`, `calls_files` (`{sample: {path (symlinks resolved), sha256}}`),
-  `source`, `caller_config_file`; no `work_dir`. No resource rows, `caller_version.json` or
+  `source_note`, `caller_config_file`; no `work_dir`. No resource rows, `caller_version.json` or
   time -v files are read, so `missing_resources` is refused and tier `full` is refused.
 - `caller_config_file` (only with `calls_template`): the caller's table comes from that config
   (refused if `config` defines the caller too). The usual rule holds: one caller name, one

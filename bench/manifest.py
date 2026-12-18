@@ -89,12 +89,18 @@ def check_run_date(value) -> str | None:
     return f"run_date must be a YYYY-MM-DD date, not {value!r}"
 
 
+def check_name(label: str, value, pattern=_NAME) -> str:
+    """Return value if it is a safe dataset/caller/sample name (no '/', no leading '.'),
+    else raise BenchError("invalid <label> name: ...")."""
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise BenchError(f"invalid {label} name: {value!r}")
+    return value
+
+
 def bundle_id(dataset: str, caller: str, version: str) -> str:
-    for label, value, pattern in (("dataset", dataset, _NAME),
-                                  ("caller", caller, _NAME),
-                                  ("version", version, _VERSION)):
-        if not isinstance(value, str) or not pattern.fullmatch(value):
-            raise BenchError(f"invalid {label} name: {value!r}")
+    check_name("dataset", dataset)
+    check_name("caller", caller)
+    check_name("version", version, _VERSION)
     return f"{dataset}/{caller}/{version}"
 
 

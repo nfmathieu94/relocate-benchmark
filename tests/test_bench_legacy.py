@@ -392,7 +392,7 @@ class CallsTemplateTest(unittest.TestCase):
                 f'tier               = "{tier}"\n'
                 "run_date           = 2025-11-01\n"
                 f'calls_template     = "{self.template()}"\n'
-                'source             = "find_TE relocate2 runs"\n'
+                'source_note        = "find_TE relocate2 runs"\n'
                 'notes              = "old R2 runs"\n'
                 + extra)
 
@@ -442,7 +442,8 @@ class CallsTemplateTest(unittest.TestCase):
         self.assertEqual(prov["calls_files"], {
             lib: {"path": str(txt), "sha256": sha256_bytes(txt.read_bytes())}
             for lib, txt in self.txt.items()})
-        self.assertEqual(prov["source"], "find_TE relocate2 runs")
+        self.assertEqual(prov["source_note"], "find_TE relocate2 runs")
+        self.assertNotIn("source", prov)
         self.assertEqual(prov["import"], "legacy")
         self.assertEqual(prov["source_config"], "src/benchmark.toml")
         self.assertEqual(prov["caller_config_file"], "callers.toml")
@@ -458,9 +459,7 @@ class CallsTemplateTest(unittest.TestCase):
             self.assertEqual(gzip.decompress(stored.read_bytes()), txt.read_bytes())
             self.assertEqual(m["provenance"]["native_sha256"][lib],
                              {R2_TXT: sha256_bytes(txt.read_bytes())})
-        keep = m["provenance"]["native_keep"]
-        self.assertEqual(keep["source"], "calls_template")
-        self.assertEqual(keep["calls_template"], self.template())
+        self.assertNotIn("native_keep", m["provenance"])     # calls_template says it all
         self.assertEqual(kept_file_errors(self.bundle(), m), [])
         self.assertEqual(runs.check_runs(self.results), [])
 
@@ -482,7 +481,7 @@ class CallsTemplateTest(unittest.TestCase):
             save_bundle(cfg=cfg, dataset="toyreal", caller="relocate2",
                         results_root=self.results, source_root=self.src, version="2.0.1",
                         tier="full", dirty=False, benchmark_git_rev="f" * 40, created="t",
-                        calls_source=TemplateCalls(self.template(), "relocate2"))
+                        calls_source=TemplateCalls(self.template()))
         self.assertFalse((self.results / "bundles").exists())
 
     def test_dry_run_writes_nothing(self):
@@ -502,6 +501,62 @@ class CallsTemplateTest(unittest.TestCase):
             with self.subTest(template=template):
                 self.mapping.write_text(self.mapping_text().replace(self.template(), template))
                 self.assert_refused("calls_template")
+
+    def test_entry_must_expand_to_one_dataset_and_caller(self):
+        for old, new in (('dataset            = "toyreal"', 'datasets = ["toyreal", "toy"]'),
+                         ('caller             = "relocate2"',
+                          'callers = ["relocate2", "relocate2b"]')):
+            with self.subTest(new=new):
+                self.mapping.write_text(self.mapping_text().replace(old, new))
+                self.assert_refused("calls_template entry must name exactly one dataset "
+                                    "and one caller")
+
+    def test_sample_names_checked_before_formatting_the_template(self):
+        from bench.bundle import TemplateCalls
+        (self.ext / "x").mkdir()
+        evil = self.ext / "x" / "repeat" / "results" / R2_TXT     # what "../x" would reach
+        evil.parent.mkdir(parents=True)
+        evil.write_text(R2_HEADER)
+        source = TemplateCalls(f"{self.ext}/sub/{{sample}}/repeat/results/{R2_TXT}")
+        with self.assertRaisesRegex(BenchError, "invalid sample name: '../x'"):
+            source.check(["../x"])
+
+    def test_template_fields_strictly_sample(self):
+        for template in ("/x/{sample!r}/a.txt", "/x/{sample:>9}/a.txt", "/x/{{sample}}/a.txt",
+                         "/x/{sample.real}/a.txt", "/x/{sample[0]}/a.txt", "/x/{}/a.txt",
+                         "/x/{sample}/{{/a.txt", "/x/{sample}/}}/a.txt", "/x/{sample}/{"):
+            with self.subTest(template=template):
+                self.mapping.write_text(self.mapping_text().replace(self.template(), template))
+                self.assert_refused("bad calls_template")
+
+    def test_caller_column_is_relocate2_as_normalize_py_writes(self):
+        (self.repo / "callers.toml").write_text(R2_CALLERS.replace(
+            "[callers.relocate2]", "[callers.relocate2-findte]"))
+        self.mapping.write_text(self.mapping_text().replace(
+            'caller             = "relocate2"', 'caller             = "relocate2-findte"'))
+        self.run_import()
+        bundle = self.results / "bundles/toyreal/relocate2-findte/2.0.1"
+        for lib, txt in self.txt.items():
+            got = gzip.decompress((bundle / f"calls/{lib}.tsv.gz").read_bytes())
+            self.assertEqual(got, normalize_py_output(txt, lib, self.repo / "scratch"))
+
+    def test_oversized_template_file_message_names_calls_template(self):
+        from bench import bundle as bundle_mod
+        with mock.patch.object(bundle_mod, "NATIVE_MAX_BYTES", 10):
+            self.assert_refused("over the per-file cap.*calls_template")
+
+    def test_native_file_named_by_template_basename_not_symlink_target(self):
+        lib = "LINE_A"
+        target = self.ext / "elsewhere.txt"
+        target.write_bytes(self.txt[lib].read_bytes())
+        self.txt[lib].unlink()
+        self.txt[lib].symlink_to(target)
+        self.run_import()
+        m = self.manifest()
+        self.assertTrue((self.bundle() / "native" / lib / f"{R2_TXT}.gz").is_file())
+        self.assertEqual(list(m["provenance"]["native_sha256"][lib]), [R2_TXT])
+        self.assertEqual(m["provenance"]["calls_files"][lib]["path"], str(target))
+        self.assertEqual(kept_file_errors(self.bundle(), m), [])
 
     def test_template_must_be_absolute(self):
         self.mapping.write_text(self.mapping_text().replace(
@@ -534,8 +589,8 @@ class CallsTemplateTest(unittest.TestCase):
 
     def test_source_must_be_a_string(self):
         self.mapping.write_text(self.mapping_text().replace(
-            'source             = "find_TE relocate2 runs"', "source = 3"))
-        self.assert_refused("source must be a string")
+            'source_note        = "find_TE relocate2 runs"', "source_note = 3"))
+        self.assert_refused("source_note must be a string")
 
     def test_parameters_checked_against_existing_relocate2_bundles(self):
         (self.repo / "callers.toml").write_text(R2_CALLERS.replace("size     = 250",
@@ -563,7 +618,9 @@ class RepoMappingTest(unittest.TestCase):
         [entry] = mapping["bundle"]
         self.assertEqual(legacy._run_date(entry), "2026-02-07")
         for text in ("2025-11-01/02", "2026-02-07/10", "2026-10-19", "30094904",
-                     "A123_2, EG4_2, EG4_4, NB_1, NB_3", "rerun script not found"):
+                     "A123_2, EG4_2, EG4_4, NB_1, NB_3", "rerun script not found",
+                     "relocate2 2.0.1 is assumed", "(--bam)", ">mPing#DNA/Harbinger",
+                     "did not produce these files"):
             self.assertIn(text, entry["notes"])
         legacy._check_entry(entry)
         cfg = legacy._entry_config(entry, ROOT)

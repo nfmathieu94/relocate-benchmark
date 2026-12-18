@@ -34,10 +34,11 @@ entry with calls_template instead of the config's work_root run dirs:
     version            = "2.0.1"
     tier               = "legacy"              # legacy | dev (never full)
     calls_template     = "/abs/path/{sample}/repeat/results/ALL.all_nonref_insert.characTErized.txt"
-    source             = "..."                 # optional free text, kept in provenance
-Each registered sample's file is normalized as callers/relocate2/normalize.py does and
-kept as native/<sample>/<basename>.gz (bench.bundle.TemplateCalls). missing_resources
-does not apply (no resource rows are read).
+    source_note        = "..."                 # optional free text, kept in provenance
+One dataset and one caller per such entry. Each registered sample's file is normalized
+as callers/relocate2/normalize.py does (caller column "relocate2") and kept as
+native/<sample>/<basename>.gz (bench.bundle.TemplateCalls). missing_resources does not
+apply (no resource rows are read).
 """
 from __future__ import annotations
 
@@ -105,8 +106,8 @@ def _check_entry(entry: dict) -> None:
                 raise BenchError(f"mapping entry: bad golden_report template {template!r} "
                                  f"(only {{dataset}} is allowed): {exc!r}") from exc
     _check_missing_resources(entry)
-    if "source" in entry and not isinstance(entry["source"], str):
-        raise BenchError(f"mapping entry: source must be a string: {entry}")
+    if "source_note" in entry and not isinstance(entry["source_note"], str):
+        raise BenchError(f"mapping entry: source_note must be a string: {entry}")
     if "caller_config_file" in entry:
         if "calls_template" not in entry:
             raise BenchError("mapping entry: caller_config_file is only allowed with "
@@ -115,6 +116,9 @@ def _check_entry(entry: dict) -> None:
             raise BenchError(f"mapping entry: caller_config_file must be a string: {entry}")
     if "calls_template" in entry:
         check_calls_template(entry["calls_template"])
+        if len(_expand(entry)) != 1:
+            raise BenchError("calls_template entry must name exactly one dataset and one "
+                             f"caller (one set of files is one bundle): {entry}")
         if entry["tier"] not in ("legacy", "dev"):
             raise BenchError("mapping entry with calls_template (no run dir, resources or "
                              "caller version record): tier must be legacy or dev, not "
@@ -239,10 +243,10 @@ def _run(entries, run_id, real_root, work_root, source_root, repo_root,
                 check_params(real_root, caller,
                              caller_params(cfg["callers"].get(caller, {}), caller))
             provenance = {"import": "legacy", "source_config": e["config"]}
-            for key in ("caller_config_file", "source"):
+            for key in ("caller_config_file", "source_note"):
                 if key in e:
                     provenance[key] = e[key]
-            source = (TemplateCalls(e["calls_template"], caller)
+            source = (TemplateCalls(e["calls_template"])
                       if "calls_template" in e else None)
             if "golden_report" in e:
                 provenance["golden_report"] = e["golden_report"].format(dataset=dataset)
