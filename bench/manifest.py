@@ -132,7 +132,13 @@ def validate_manifest(m: dict) -> list[str]:
         return errors
     if not samples or samples != sorted(set(samples)):
         errors.append("samples must be a non-empty, sorted, unique list")
-    for key in ("truth_sha256", "calls_sha256"):
+    # optional "truthless": true (truth = false dataset): no truth checksums, no scores/
+    truthless = "truthless" in m
+    if truthless and m["truthless"] is not True:
+        errors.append(f"truthless must be true when present, not {m['truthless']!r}")
+    elif truthless and m["truth_sha256"]:
+        errors.append("truth_sha256 must be empty for a truthless bundle")
+    for key in ("calls_sha256",) if truthless else ("truth_sha256", "calls_sha256"):
         if sorted(m[key]) != sorted(samples):
             errors.append(f"{key} keys must equal samples")
         for sample, digest in sorted(m[key].items()):

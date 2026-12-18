@@ -32,6 +32,29 @@ class BundleIdTest(unittest.TestCase):
 
 
 class ValidateTest(unittest.TestCase):
+    def test_truthless_manifest_has_empty_truth(self):
+        m = good()
+        m.update(truthless=True, truth_sha256={})
+        self.assertEqual(validate_manifest(m), [])
+
+    def test_truthless_manifest_with_truth_refused(self):
+        m = good()
+        m["truthless"] = True
+        self.assertIn("truth_sha256 must be empty for a truthless bundle",
+                      validate_manifest(m))
+
+    def test_truthless_must_be_true_when_present(self):
+        for bad in (False, "yes", 1):
+            with self.subTest(truthless=bad):
+                m = good()
+                m["truthless"] = bad
+                self.assertTrue(any("truthless" in e for e in validate_manifest(m)))
+
+    def test_truth_bundle_needs_truth_for_every_sample(self):
+        m = good()
+        m["truth_sha256"] = {}
+        self.assertIn("truth_sha256 keys must equal samples", validate_manifest(m))
+
     def test_good_manifest_has_no_errors(self):
         self.assertEqual(validate_manifest(good()), [])
 
