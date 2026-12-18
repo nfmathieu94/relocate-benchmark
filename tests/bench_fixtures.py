@@ -69,3 +69,48 @@ def make_source(root, *, caller="toycaller", calls=True, resources=True,
                       ["caller", "sample", "coverage", "replicate", "wall_seconds", "max_rss_kb"],
                       [[caller, s, c, r, "12.5", "1000"]])
     return cfg
+
+
+# Truthless toy dataset: real-data style lines, samples from a panel manifest, no truth.
+TRUTHLESS_SAMPLES = (("LINE_B", "0", "1"), ("LINE_A", "0", "1"))  # unsorted on purpose
+TRUTHLESS_CONFIG = """
+[datasets.{dataset}]
+label = "Toy real"
+te_name = "mPing"
+read_type = "{read_type}"
+truth = false
+panel_root = "{panel_root}"
+"""
+
+
+def add_truthless_dataset(root, *, dataset="toyreal", caller="toycaller", read_type="short",
+                          panel_root=None, calls=True, resources=True):
+    """Add a truth = false dataset to the make_source tree under root; return the config path.
+
+    The panel manifest is <root>/panels/<dataset>/panel_manifest.tsv; panel_root defaults
+    to the relative "panels/<dataset>" (resolved against the source root, like real data).
+    """
+    root = Path(root)
+    cfg = root / "benchmark.toml"
+    panel_root = panel_root or f"panels/{dataset}"
+    with cfg.open("a") as fh:
+        fh.write(TRUTHLESS_CONFIG.format(dataset=dataset, read_type=read_type,
+                                         panel_root=panel_root))
+    if read_type == "short":
+        header = ["sample", "coverage", "replicate", "r1", "r2"]
+        rows = [[s, c, r, f"reads/{s}/R1.fq.gz", f"reads/{s}/R2.fq.gz"]
+                for s, c, r in TRUTHLESS_SAMPLES]
+    else:
+        header = ["sample", "coverage", "replicate", "reads"]
+        rows = [[s, c, r, f"reads/{s}.fq.gz"] for s, c, r in TRUTHLESS_SAMPLES]
+    panel = Path(panel_root) if Path(panel_root).is_absolute() else root / panel_root
+    write_tsv(panel / "panel_manifest.tsv", header, rows)
+    for s, c, r in TRUTHLESS_SAMPLES:
+        if calls:
+            write_tsv(root / f"runs/{dataset}/{caller}/{s}/calls.normalized.tsv", CALL_FIELDS, [
+                ["Chr1", "2000", "mPing", "TTA", "+", "homozygous", caller, s]])
+        if resources:
+            write_tsv(root / f"reports/datasets/{dataset}/resources/{caller}/{s}.tsv",
+                      ["caller", "sample", "coverage", "replicate", "wall_seconds", "max_rss_kb"],
+                      [[caller, s, c, r, "20.0", "2000"]])
+    return cfg

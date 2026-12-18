@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_fixtures import make_source
+from bench_fixtures import add_truthless_dataset, make_source
 import bench.rescore
 from bench.bundle import save_bundle
 from bench.datasets import load_dataset, register_dataset
@@ -207,6 +207,56 @@ class RescoreAllTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "toy/toycaller/2.0"):
             rescore(self.results)
         self.assertEqual((self.scores / "precision.tsv").read_text(), "stale\n")
+
+
+class TruthlessRescoreTest(unittest.TestCase):
+    """rescore skips truthless bundles (they have no scores) and reports them."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        make_source(self.src)
+        self.cfg = load_config(add_truthless_dataset(self.src))
+        for d in ("toy", "toyreal"):
+            register_dataset(self.cfg, d, self.results, self.src)
+            save_bundle(cfg=self.cfg, dataset=d, caller="toycaller", results_root=self.results,
+                        source_root=self.src, version="1.0", tier="full", dirty=False,
+                        benchmark_git_rev="f" * 40, created="2026-12-18T00:00:00+00:00",
+                        repo_root=self.src)
+        self.real = self.results / "bundles/toyreal/toycaller/1.0"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_check_skips_truthless_and_reports_it(self):
+        skipped = []
+        self.assertEqual(rescore(self.results, check=True, skipped=skipped.append), [])
+        self.assertEqual(skipped, ["toyreal/toycaller/1.0"])
+
+    def test_rescore_writes_no_scores_for_truthless(self):
+        (self.results / "bundles/toy/toycaller/1.0/scores/precision.tsv").write_text("stale\n")
+        self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
+        self.assertFalse((self.real / "scores").exists())
+
+    def test_bad_manifest_json_names_the_bundle(self):
+        (self.real / "manifest.json").write_text("{not json")
+        with self.assertRaisesRegex(BenchError, "^toyreal/toycaller/1.0: .*not valid JSON"):
+            rescore(self.results, check=True)
+
+    def test_only_truthless_true_is_skipped(self):
+        path = self.real / "manifest.json"
+        m = json.loads(path.read_text())
+        m["truthless"] = "yes"
+        path.write_text(json.dumps(m))
+        skipped = []
+        with self.assertRaisesRegex(BenchError, "truthless must be true"):
+            rescore(self.results, check=True, skipped=skipped.append)
+        self.assertEqual(skipped, [])
+
+    def test_compute_scores_refuses_truthless(self):
+        with self.assertRaisesRegex(BenchError, "truthless"):
+            compute_scores(self.results, self.real)
 
 
 if __name__ == "__main__":

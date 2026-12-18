@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_fixtures import make_source
+from bench_fixtures import add_truthless_dataset, make_source
 import bench.bundle
 from bench.bundle import BundleExists, save_bundle
 from bench.datasets import register_dataset
@@ -930,6 +930,24 @@ class NativeKeepTest(unittest.TestCase):
         self.assertIn("cov5x_rep2/extra.txt.gz", text)
         self.assertIn("cov5x_rep2/not_gz", text)
 
+    def test_native_errors_report_unreadable_gz(self):
+        self.save()
+        (self.bdir() / "native/cov5x_rep1/driver.log.gz").write_bytes(b"not gzip")
+        path = self.bdir() / "native/cov5x_rep2/driver.log.gz"
+        path.write_bytes(path.read_bytes()[:-12])
+        errors = native_errors(self.bdir(), self.manifest())
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(all("unreadable" in e for e in errors), errors)
+
+    def test_time_v_errors_report_unreadable_gz(self):
+        (self.src / "reports/datasets/toy/resources/toycaller/cov5x_rep1.time-v.txt"
+         ).write_text("Elapsed: 1\n")
+        self.save()
+        (self.bdir() / "resources/time-v/cov5x_rep1.txt.gz").write_bytes(b"not gzip")
+        errors = kept_file_errors(self.bdir(), self.manifest())
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("unreadable", errors[0])
+
     def test_native_errors_files_without_native_sha256(self):
         (self.repo / "callers/toycaller/keep.txt").unlink()
         self.save(tier="dev")
@@ -1073,6 +1091,98 @@ class RepoKeepListsTest(unittest.TestCase):
         tables = [g for g in globs if "results/" in g]
         self.assertTrue(tables)
         self.assertTrue(all(globs[g] is False for g in tables), globs)
+
+
+class TruthlessSaveTest(unittest.TestCase):
+    """Bundles of truth = false datasets: calls, resources and native files, no scores."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        make_source(self.src)
+        self.cfg = load_config(add_truthless_dataset(self.src))
+        register_dataset(self.cfg, "toyreal", self.results, self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def save(self, **kw):
+        args = dict(cfg=self.cfg, dataset="toyreal", caller="toycaller",
+                    results_root=self.results, source_root=self.src, version="1.0",
+                    tier="full", dirty=False, benchmark_git_rev="f" * 40,
+                    created="2026-12-18T00:00:00+00:00", repo_root=self.src)
+        args.update(kw)
+        return save_bundle(**args)
+
+    def bdir(self, bid="toyreal/toycaller/1.0"):
+        return self.results / "bundles" / bid
+
+    def test_save_writes_truthless_bundle_without_scores(self):
+        bid = self.save()
+        self.assertEqual(bid, "toyreal/toycaller/1.0")
+        m = json.loads((self.bdir() / "manifest.json").read_text())
+        self.assertEqual(validate_manifest(m), [])
+        self.assertIs(m["truthless"], True)
+        self.assertEqual(m["truth_sha256"], {})
+        self.assertEqual(m["samples"], ["LINE_A", "LINE_B"])
+        self.assertEqual(sorted(p.name for p in (self.bdir() / "calls").iterdir()),
+                         ["LINE_A.tsv.gz", "LINE_B.tsv.gz"])
+        self.assertEqual(read_content(self.bdir() / "calls/LINE_A.tsv.gz"),
+                         (self.src / "runs/toyreal/toycaller/LINE_A/calls.normalized.tsv"
+                          ).read_bytes())
+        _, res = parse_tsv((self.bdir() / "resources.tsv").read_bytes())
+        self.assertEqual([r["sample"] for r in res], ["LINE_A", "LINE_B"])
+        self.assertFalse((self.bdir() / "scores").exists())
+        self.assertEqual(m["provenance"]["native_sha256"], {"LINE_A": {}, "LINE_B": {}})
+        self.assertEqual(kept_file_errors(self.bdir(), m), [])
+
+    def test_truth_dataset_bundle_has_no_truthless_key(self):
+        register_dataset(self.cfg, "toy", self.results, self.src)
+        m = json.loads((self.bdir(self.save(dataset="toy")) / "manifest.json").read_text())
+        self.assertNotIn("truthless", m)
+
+    def test_missing_sample_refused(self):
+        (self.src / "runs/toyreal/toycaller/LINE_B/calls.normalized.tsv").unlink()
+        with self.assertRaisesRegex(BenchError, "incomplete run.*LINE_B"):
+            self.save()
+        self.assertFalse((self.results / "bundles").exists())
+
+    def test_full_tier_needs_resources_dev_does_not(self):
+        (self.src / "reports/datasets/toyreal/resources/toycaller/LINE_A.tsv").unlink()
+        with self.assertRaisesRegex(BenchError, "resource rows"):
+            self.save()
+        _, res = parse_tsv((self.bdir(self.save(tier="dev")) / "resources.tsv").read_bytes())
+        self.assertEqual([r["sample"] for r in res], ["LINE_B"])
+
+    def test_full_tier_needs_keep_list(self):
+        (self.src / "callers/toycaller/keep.txt").unlink()
+        with self.assertRaisesRegex(BenchError, "keep list"):
+            self.save()
+
+    def test_time_v_files_kept(self):
+        tv = self.src / "reports/datasets/toyreal/resources/toycaller/LINE_A.time-v.txt"
+        tv.write_text("Maximum resident set size (kbytes): 2000\n")
+        m = json.loads((self.bdir(self.save()) / "manifest.json").read_text())
+        self.assertEqual(m["provenance"]["time_v_sha256"],
+                         {"LINE_A": sha256_bytes(tv.read_bytes())})
+
+    def test_needs_no_scoring_config(self):
+        del self.cfg["scoring"]
+        warnings = []
+        self.save(warn=warnings.append)
+        self.assertEqual(warnings, [])
+
+    def test_replay_refused_at_full_tier(self):
+        self.cfg["callers"]["toycaller"]["replay_manifest"] = "replay.tsv"
+        with self.assertRaisesRegex(BenchError, "replay"):
+            self.save()
+
+    def test_dry_run_writes_nothing(self):
+        with mock.patch("bench.bundle.compute_scores") as scores:
+            self.assertEqual(self.save(dry_run=True), "toyreal/toycaller/1.0")
+        scores.assert_not_called()
+        self.assertFalse((self.results / "bundles").exists())
 
 
 if __name__ == "__main__":

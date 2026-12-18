@@ -10,13 +10,13 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_fixtures import make_source  # noqa: E402
+from bench_fixtures import add_truthless_dataset, make_source  # noqa: E402
 
 from bench import runs  # noqa: E402
 from bench.bundle import save_bundle  # noqa: E402
 from bench.cli import main  # noqa: E402
 from bench.datasets import register_dataset  # noqa: E402
-from bench.io import BenchError  # noqa: E402
+from bench.io import BenchError, gz_bytes  # noqa: E402
 from bench.manifest import caller_params, params_sha256  # noqa: E402
 from lib.config import load_config  # noqa: E402
 
@@ -532,8 +532,15 @@ class RepoBundlesTest(unittest.TestCase):
     """The committed bundles under results/: parameter hashes are stable."""
 
     def test_params_sha256_matches_recomputation(self):
+        """A stored params_sha256 equals the hash of the normalized params recomputed from
+        provenance.caller_config. Bundles without one (imported checkpoint bundles) were
+        saved from configs that state every defaulted key, so for them normalizing must
+        not change the hash: run show's fallback hash then equals the raw config hash.
+        (A config that omits defaulted keys, e.g. ricetelib_lr/relocate3-longread-l8,
+        has normalized != raw; that is why save stores the normalized hash.)"""
         manifests = sorted((ROOT / "results" / "bundles").glob("*/*/*/manifest.json"))
         self.assertGreaterEqual(len(manifests), 18)
+        stored = unstored = 0
         for path in manifests:
             m = json.loads(path.read_text())
             block = m["provenance"]["caller_config"]
@@ -542,9 +549,14 @@ class RepoBundlesTest(unittest.TestCase):
                                 "version")}
             with self.subTest(bundle=m["bundle_id"]):
                 normalized = params_sha256(caller_params(block, m["caller"]))
-                self.assertEqual(normalized, params_sha256(raw))  # defaults change nothing
                 if "params_sha256" in m["provenance"]:
+                    stored += 1
                     self.assertEqual(m["provenance"]["params_sha256"], normalized)
+                else:
+                    unstored += 1
+                    self.assertEqual(normalized, params_sha256(raw))
+        self.assertGreaterEqual(unstored, 18)  # the imported checkpoint bundles
+        self.assertGreaterEqual(stored, 1)     # ricetelib_lr/relocate3-longread-l8/1fa4314
 
 
 class RunCliTest(unittest.TestCase):
@@ -567,6 +579,27 @@ class RunCliTest(unittest.TestCase):
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
             code = main(["--results-root", self.results, *args])
         return code, out.getvalue(), err.getvalue()
+
+    def test_mixed_truth_and_truthless_run(self):
+        add_truthless_dataset(self.src)
+        common = ["--config", self.cfg, "--source-root", str(self.src)]
+        self.assertEqual(self.run_cli("run", "new", RUN, "--title", "Mixed")[0], 0)
+        fill_purpose(self.results, RUN)
+        for d in ("toy", "toyreal"):
+            self.assertEqual(self.run_cli("dataset-add", "--dataset", d, *common)[0], 0)
+            code, _, err = self.run_cli("save", "--dataset", d, "--caller", "toycaller",
+                                        "--version", "1.0", "--clean", "--run", RUN, *common)
+            self.assertEqual(code, 0, err)
+        code, out, err = self.run_cli("run", "show", RUN)
+        self.assertEqual(code, 0, err)
+        rows = [line.split() for line in out.splitlines()
+                if line.startswith(("toy ", "toyreal "))]
+        self.assertEqual([r[0] for r in rows], ["toy", "toyreal"])
+        self.assertEqual(rows[0][5], rows[1][5])  # one params hash per caller name
+        self.assertEqual(self.run_cli("check")[0], 0)
+        code, out, err = self.run_cli("rescore", "--check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("no scores (truthless dataset) toyreal/toycaller/1.0", out)
 
     def test_lifecycle(self):
         common = ["--config", self.cfg, "--source-root", str(self.src)]
@@ -630,6 +663,99 @@ class RunCliTest(unittest.TestCase):
         code, _, err = self.run_cli("run", "new", RUN, "--title", "t")
         self.assertEqual(code, 1)
         self.assertIn("already exists", err)
+
+
+class TruthlessCheckTest(unittest.TestCase):
+    """bench check on truthless bundles: no scores/, truthless dataset, intact files."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        make_source(self.src)
+        self.cfg = load_config(add_truthless_dataset(self.src))
+        for d in ("toy", "toyreal"):
+            register_dataset(self.cfg, d, self.results, self.src)
+        runs.new_run(self.results, RUN, title="Mixed", created=CREATED)
+        fill_purpose(self.results, RUN)
+        for d in ("toy", "toyreal"):
+            save_bundle(cfg=self.cfg, dataset=d, caller="toycaller",
+                        results_root=self.results, source_root=self.src, version="1.0",
+                        tier="full", dirty=False, benchmark_git_rev="f" * 40,
+                        created=CREATED, repo_root=self.src, run_id=RUN)
+        self.bdir = self.results / "bundles/toyreal/toycaller/1.0"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def manifest(self, **changes):
+        path = self.bdir / "manifest.json"
+        m = json.loads(path.read_text())
+        m.update(changes)
+        path.write_text(json.dumps(m))
+
+    def errors(self):
+        return "\n".join(runs.check_runs(self.results))
+
+    def test_mixed_run_is_consistent(self):
+        self.assertEqual(runs.check_runs(self.results), [])
+
+    def test_truthless_bundle_with_scores_is_an_error(self):
+        (self.bdir / "scores").mkdir()
+        (self.bdir / "scores/precision.tsv").write_text("x\n")
+        self.assertIn("toyreal/toycaller/1.0: a truthless bundle has no scores/",
+                      self.errors())
+
+    def test_truthless_bundle_of_truth_dataset_is_an_error(self):
+        meta = self.results / "datasets/toyreal/dataset.json"
+        m = json.loads(meta.read_text())
+        meta.write_text(json.dumps({**m, "truth": True}))
+        self.assertIn("is truthless but dataset toyreal is not", self.errors())
+
+    def test_truthless_bundle_of_unregistered_dataset_is_an_error(self):
+        (self.results / "datasets/toyreal/dataset.json").unlink()
+        self.assertIn("dataset 'toyreal' is not registered", self.errors())
+
+    def test_truth_bundle_of_truthless_dataset_is_an_error(self):
+        m = json.loads((self.bdir / "manifest.json").read_text())
+        del m["truthless"]
+        m["truth_sha256"] = {s: "a" * 64 for s in m["samples"]}
+        (self.bdir / "manifest.json").write_text(json.dumps(m))
+        self.assertIn("dataset toyreal is truthless but the bundle is not", self.errors())
+
+    def test_invalid_truthless_manifest_is_an_error(self):
+        self.manifest(truth_sha256={"LINE_A": "a" * 64, "LINE_B": "b" * 64})
+        self.assertIn("truth_sha256 must be empty for a truthless bundle", self.errors())
+
+    def test_truthless_calls_checksum_is_checked(self):
+        (self.bdir / "calls/LINE_A.tsv.gz").write_bytes(gz_bytes(b"tampered\n"))
+        self.assertIn("calls/LINE_A.tsv.gz fails calls_sha256", self.errors())
+
+    def test_truthless_samples_must_equal_registered(self):
+        samples = self.results / "datasets/toyreal/samples.tsv"
+        samples.write_text(samples.read_text() + "LINE_C\t0\t1\tillumina\tshort\n")
+        self.assertIn("samples differ from registered dataset toyreal", self.errors())
+
+    def test_truthless_corrupt_calls_gz_is_an_error(self):
+        (self.bdir / "calls/LINE_A.tsv.gz").write_bytes(b"not gzip")
+        self.assertIn("calls/LINE_A.tsv.gz is unreadable", self.errors())
+
+    def test_truthless_truncated_calls_gz_is_an_error(self):
+        path = self.bdir / "calls/LINE_A.tsv.gz"
+        path.write_bytes(path.read_bytes()[:-12])
+        self.assertIn("calls/LINE_A.tsv.gz is unreadable", self.errors())
+
+    def test_truthless_symlinked_calls_is_an_error(self):
+        path = self.bdir / "calls/LINE_A.tsv.gz"
+        target = self.bdir.parent / "LINE_A.tsv.gz"
+        path.rename(target)
+        path.symlink_to(target)
+        self.assertIn("calls/LINE_A.tsv.gz fails calls_sha256 (or is missing", self.errors())
+
+    def test_truthless_time_v_integrity_is_checked(self):
+        self.manifest(provenance={**json.loads((self.bdir / "manifest.json").read_text())
+                                  ["provenance"], "time_v_sha256": {"LINE_A": "a" * 64}})
+        self.assertIn("resources/time-v/LINE_A.txt.gz is missing", self.errors())
 
 
 if __name__ == "__main__":

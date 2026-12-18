@@ -21,9 +21,10 @@ import tomllib
 from contextlib import contextmanager
 from pathlib import Path
 
-from bench.io import BenchError, staged_dir, write_files
-from bench.manifest import (RUN_ID, bundle_id, caller_params, kept_file_errors,
-                            params_sha256, read_manifest)
+from bench.io import BenchError, read_content, sha256_bytes, staged_dir, write_files
+from bench.datasets import load_dataset
+from bench.manifest import (RUN_ID, bundle_id, caller_params, gz_problem, kept_file_errors,
+                            params_sha256, read_manifest, validate_manifest)
 from bench.rescore import iter_bundles
 
 PURPOSE_TODO = "<!-- TODO: describe why this run exists -->"
@@ -297,14 +298,14 @@ def require_ready(results_root, run_id) -> None:
                          "(and remove the TODO line) before saving results into it")
 
 
-def _run_ids(results_root) -> list[str]:
+def run_ids(results_root) -> list[str]:
     root = Path(results_root) / "runs"
     if not root.is_dir():
         return []
     return sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
-def _check_bundle_id(bid) -> str:
+def check_bundle_id(bid) -> str:
     parts = bid.split("/") if isinstance(bid, str) else []
     if len(parts) != 3:
         raise BenchError(f"bundle id must be <dataset>/<caller>/<version>, not {bid!r}")
@@ -320,7 +321,7 @@ def _manifest(results_root, bid) -> dict:
 
 def _owner(results_root, run_id, bid) -> str | None:
     """The other run that lists bid (every run.toml must be readable)."""
-    for other in _run_ids(results_root):
+    for other in run_ids(results_root):
         if other != run_id and bid in load_run(results_root, other)["bundles"]:
             return other
     return None
@@ -330,7 +331,7 @@ def check_linkable(results_root, run_id, bid) -> None:
     """Refuse before saving bid into run_id: the run (and every other run) must be
     readable, and no other run may list bid."""
     load_run(results_root, run_id)
-    owner = _owner(results_root, run_id, _check_bundle_id(bid))
+    owner = _owner(results_root, run_id, check_bundle_id(bid))
     if owner:
         raise BenchError(f"{bid} is already listed in run {owner}")
 
@@ -341,7 +342,7 @@ def link_bundles(results_root, run_id, bids, config_path: str | None = None) -> 
         data = load_run(results_root, run_id)
         lines, new = [], []
         for bid in bids:
-            bid = _check_bundle_id(bid)
+            bid = check_bundle_id(bid)
             manifest = _manifest(results_root, bid)
             if manifest.get("run_id", run_id) != run_id:
                 raise BenchError(f"{bid} has run_id {manifest['run_id']}; "
@@ -369,7 +370,7 @@ def check_runs(results_root) -> list[str]:
     consistent)."""
     errors = []
     listed: dict[str, list[str]] = {}
-    for run_id in _run_ids(results_root):
+    for run_id in run_ids(results_root):
         try:
             check_run_id(run_id)
             data = load_run(results_root, run_id)
@@ -395,6 +396,7 @@ def check_runs(results_root) -> list[str]:
             errors.append(f"{bid}: {exc}")
             continue
         errors += [f"{bid}: {e}" for e in kept_file_errors(bundle_dir, manifest)]
+        errors += [f"{bid}: {e}" for e in _truthless_errors(results_root, bundle_dir, manifest)]
         if not owners:
             errors.append(f"{bid} is not listed in any run record")
         elif len(owners) > 1:
@@ -402,6 +404,57 @@ def check_runs(results_root) -> list[str]:
         elif "run_id" in manifest and manifest["run_id"] != owners[0]:
             errors.append(f"{bid} has run_id {manifest['run_id']} but is listed in run "
                           f"{owners[0]}")
+    return errors
+
+
+def _dataset_truth(results_root, dataset) -> bool | None:
+    """The registered dataset's truth flag (dataset.json "truth", default true), or None
+    if the dataset is not registered."""
+    path = Path(results_root) / "datasets" / str(dataset) / "dataset.json"
+    if not path.is_file():
+        return None
+    return read_manifest(path).get("truth", True) is not False
+
+
+def _truthless_errors(results_root, bundle_dir: Path, m: dict) -> list[str]:
+    """A truthless bundle is never rescored, so check does what rescore --check does for
+    scored bundles (manifest, calls checksums), plus: no scores/, a truthless dataset.
+    A bundle without the flag must not belong to a truthless dataset."""
+    dataset = m.get("dataset")
+    try:
+        truth = _dataset_truth(results_root, dataset)
+    except BenchError as exc:
+        return [f"dataset {dataset}: {exc}"]
+    if not m.get("truthless"):
+        return ([f"dataset {dataset} is truthless but the bundle is not"]
+                if truth is False else [])
+    errors = validate_manifest(m)
+    if errors:
+        return errors
+    if (bundle_dir / "scores").exists():
+        errors.append("a truthless bundle has no scores/")
+    if truth is None:
+        errors.append(f"dataset {dataset!r} is not registered")
+    elif truth:
+        errors.append(f"bundle is truthless but dataset {dataset} is not")
+    else:
+        try:
+            registered = load_dataset(results_root, dataset)["samples"]
+        except (BenchError, OSError) as exc:
+            errors.append(f"dataset {dataset}: {exc}")
+        else:
+            if m["samples"] != registered:
+                errors.append(f"samples differ from registered dataset {dataset}: "
+                              f"{m['samples']} != {registered}")
+    for s in m["samples"]:
+        path = bundle_dir / "calls" / f"{s}.tsv.gz"
+        if path.is_symlink() or not path.is_file():
+            errors.append(f"calls/{s}.tsv.gz fails calls_sha256 (or is missing, or is "
+                          "a symlink)")
+        elif (problem := gz_problem(path)) is not None:
+            errors.append(f"calls/{s}.tsv.gz is unreadable: {problem}")
+        elif sha256_bytes(read_content(path)) != m["calls_sha256"][s]:
+            errors.append(f"calls/{s}.tsv.gz fails calls_sha256")
     return errors
 
 

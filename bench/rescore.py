@@ -6,11 +6,12 @@ import hashlib
 import json
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from bench.datasets import load_dataset, truth_bytes
 from bench.io import BenchError, json_bytes, parse_tsv, read_content, sha256_bytes, write_files
-from bench.manifest import validate_manifest
+from bench.manifest import read_manifest, validate_manifest
 from scoring import combine_reports, score_calls
 
 # Any change to these modules changes scoring_version (recorded in scores/scoring.json).
@@ -33,6 +34,8 @@ def compute_scores(results_root, bundle_dir) -> dict[str, bytes]:
     errors = validate_manifest(m)
     if errors:
         raise BenchError(f"{bundle_dir}: invalid manifest: " + "; ".join(errors))
+    if m.get("truthless"):
+        raise BenchError(f"{m['bundle_id']} is a truthless bundle: it has no scores")
     ds = load_dataset(results_root, m["dataset"])
     scoring = ds["meta"]["scoring"]
     caller = m["caller"]
@@ -79,10 +82,13 @@ def iter_bundles(results_root) -> list[Path]:
                              for part in p.parent.relative_to(bundles_root).parts))
 
 
-def rescore(results_root, check: bool = False) -> list[str]:
+def rescore(results_root, check: bool = False,
+            skipped: Callable[[str], None] | None = None) -> list[str]:
     """Recompute every bundle's scores/; return ids whose stored scores differ.
 
-    With check=True nothing is written (used by CI).
+    With check=True nothing is written (used by CI). Truthless bundles (manifest
+    "truthless": true) have no scores: they are skipped and passed to skipped(bid);
+    bench check validates them.
     Every bundle is scored before anything is written, so a scoring failure in any
     bundle leaves all stored scores as they were.
     """
@@ -92,6 +98,10 @@ def rescore(results_root, check: bool = False) -> list[str]:
     for bundle_dir in iter_bundles(results_root):
         bid = bundle_dir.relative_to(bundles_root).as_posix()
         try:
+            if read_manifest(bundle_dir / "manifest.json").get("truthless") is True:
+                if skipped:
+                    skipped(bid)
+                continue
             new = compute_scores(results_root, bundle_dir)
         except BenchError as exc:
             raise BenchError(f"{bid}: {exc}") from exc

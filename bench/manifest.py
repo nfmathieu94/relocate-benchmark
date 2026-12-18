@@ -132,13 +132,28 @@ def validate_manifest(m: dict) -> list[str]:
         return errors
     if not samples or samples != sorted(set(samples)):
         errors.append("samples must be a non-empty, sorted, unique list")
-    for key in ("truth_sha256", "calls_sha256"):
+    # optional "truthless": true (truth = false dataset): no truth checksums, no scores/
+    truthless = "truthless" in m
+    if truthless and m["truthless"] is not True:
+        errors.append(f"truthless must be true when present, not {m['truthless']!r}")
+    elif truthless and m["truth_sha256"]:
+        errors.append("truth_sha256 must be empty for a truthless bundle")
+    for key in ("calls_sha256",) if truthless else ("truth_sha256", "calls_sha256"):
         if sorted(m[key]) != sorted(samples):
             errors.append(f"{key} keys must equal samples")
         for sample, digest in sorted(m[key].items()):
             if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
                 errors.append(f"{key}[{sample!r}] is not a sha256 hex digest")
     return errors
+
+
+def gz_problem(path) -> str | None:
+    """Why a stored file cannot be read (corrupt or truncated gzip, I/O error), or None."""
+    try:
+        read_content(path)
+    except (OSError, EOFError) as exc:
+        return str(exc) or type(exc).__name__
+    return None
 
 
 def native_errors(bundle_dir, m: dict) -> list[str]:
@@ -182,6 +197,8 @@ def native_errors(bundle_dir, m: dict) -> list[str]:
                 path = root / name
                 if path.is_symlink() or not path.is_file():
                     errors.append(f"native/{name} is missing")
+                elif (problem := gz_problem(path)) is not None:
+                    errors.append(f"native/{name} is unreadable: {problem}")
                 elif sha256_bytes(read_content(path)) != digest:
                     errors.append(f"native/{name} differs from native_sha256 for {s}/{rel}")
     errors += [f"native/{name} has no native_sha256 entry" for name in sorted(on_disk - expected)]
@@ -211,6 +228,8 @@ def time_v_errors(bundle_dir, m: dict) -> list[str]:
         path = root / name
         if path.is_symlink() or not path.is_file():
             errors.append(f"resources/time-v/{name} is missing")
+        elif (problem := gz_problem(path)) is not None:
+            errors.append(f"resources/time-v/{name} is unreadable: {problem}")
         elif sha256_bytes(read_content(path)) != digest:
             errors.append(f"resources/time-v/{name} differs from time_v_sha256[{s}]")
     errors += [f"resources/time-v/{name} has no time_v_sha256 entry"

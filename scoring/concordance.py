@@ -93,7 +93,9 @@ def line_of_library(library: str) -> str:
     return library.split("_", 1)[0]
 
 
-def _call(row: dict) -> dict:
+def parse_call(row: dict) -> dict:
+    """One call (chrom, int position, te_family, status) from a normalized calls row.
+    Also used by bench/concordance.py for calls stored in result bundles."""
     return {"chrom": row["chrom"], "position": int(row["position"]),
             "te_family": row["te_family"], "status": row.get("status", "")}
 
@@ -158,7 +160,7 @@ def pair_row(line, comparison, set_a, set_b, window, a, b, members=()) -> dict:
 
 
 def load_r2(path, library: str) -> list[dict]:
-    return [_call(r) for r in parse_characterized_txt(path, caller=R2_CALLER, sample=library)]
+    return [parse_call(r) for r in parse_characterized_txt(path, caller=R2_CALLER, sample=library)]
 
 
 def _load_dataset(cfg: dict, report_root: Path, dataset: str, caller: str):
@@ -182,7 +184,7 @@ def _load_dataset(cfg: dict, report_root: Path, dataset: str, caller: str):
                   "skipping its comparisons")
             continue
         with open(path, newline="") as fh:
-            present[s] = [_call(row) for row in csv.DictReader(fh, delimiter="\t")
+            present[s] = [parse_call(row) for row in csv.DictReader(fh, delimiter="\t")
                           if row.get("caller", caller) == caller]
     return samples, present
 
@@ -222,7 +224,21 @@ def compute(cfg: dict, report_root: Path):
         _warn("no sample of either dataset has calls yet; concordance outputs left as they are")
         return None
     r2_calls = _load_r2_sets(conc["relocate2_calls"], libraries)
+    return build_rows(long_samples, long_calls, libraries, short_calls, r2_calls, windows,
+                      long_caller, short_caller, conc.get("control_lines", []))
 
+
+def build_rows(long_samples: list[str], long_calls: dict[str, list[dict]],
+               libraries: list[str], short_calls: dict[str, list[dict]],
+               r2_calls: dict[str, list[dict]], windows: list[int], long_caller: str,
+               short_caller: str, control_lines: list[str], r2_caller: str = R2_CALLER):
+    """Return (pairs, control) from loaded call sets.
+
+    long_samples are the long dataset's lines and libraries the short dataset's
+    libraries, in order (union_calls and short_vs_short follow library order within a
+    line); *_calls map the present samples to their calls (missing ones are skipped).
+    Shared by compute() and bench concordance (stored calls from result bundles).
+    """
     libs_by_line = defaultdict(list)
     for lib in libraries:
         libs_by_line[line_of_library(lib)].append(lib)
@@ -262,7 +278,7 @@ def compute(cfg: dict, report_root: Path):
                                       short_calls[x], short_calls[y]))
 
     control = []
-    for line in conc.get("control_lines", []):
+    for line in control_lines:
         libs = libs_by_line.get(line, [])
         if line in long_calls:
             control.append({"line": line, "set": "long", "caller": long_caller,
@@ -273,7 +289,7 @@ def compute(cfg: dict, report_root: Path):
                                 "sample": lib, "nonref_calls": len(short_calls[lib])})
         for lib in libs:
             if lib in r2_calls:
-                control.append({"line": line, "set": "r2", "caller": R2_CALLER,
+                control.append({"line": line, "set": "r2", "caller": r2_caller,
                                 "sample": lib, "nonref_calls": len(r2_calls[lib])})
     return pairs, control
 

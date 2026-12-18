@@ -38,7 +38,7 @@ from pathlib import Path, PurePosixPath
 
 from bench.io import BenchError, json_bytes, read_content, sha256_bytes
 from bench.manifest import native_errors, read_manifest, validate_manifest
-from bench.runs import _check_bundle_id, load_run, run_lock, write_run_toml
+from bench.runs import check_bundle_id, load_run, run_lock, write_run_toml
 
 PROTECTED_CONFIG = "config/protected_runs.toml"
 TOMBSTONE = "PRUNED.json"
@@ -307,7 +307,7 @@ def plan(results_root, run_id, *, source_root, protected: list[str],
     covered: dict[str, str] = {}
     results = []
     for bid in data["bundles"]:
-        bid = _check_bundle_id(bid)
+        bid = check_bundle_id(bid)
         bundle_dir = Path(results_root) / "bundles" / bid
         manifest, problem = _bundle_problem(bundle_dir, bid, run_id)
         if not problem:

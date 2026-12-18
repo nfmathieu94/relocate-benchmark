@@ -313,21 +313,22 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     ds = load_dataset(results_root, dataset)
     params = caller_params(cfg["callers"][caller], caller)
     check_params(results_root, caller, params)
-    samples = sorted(ds["truth"])
+    truthless = ds["truthless"]
+    samples = ds["samples"]
     missing_resources = _check_missing_resources(missing_resources, samples)
-    scoring_warning = _scoring_warning(cfg, ds["meta"]["scoring"])
+    # a truthless dataset is never scored: no scoring to compare, no scores/ written
+    scoring_warning = None if truthless else _scoring_warning(cfg, ds["meta"]["scoring"])
     run = cfg["run"]
     src = Path(source_root).resolve()
     work_dir = src / run["work_root"] / dataset / caller
     res_dir = src / run["report_root"] / "datasets" / dataset / "resources" / caller
-    truth_dir = src / run["truth_root"] / dataset / "per_sample"
 
     missing = [s for s in samples if not (work_dir / s / "calls.normalized.tsv").is_file()]
     if missing:
         raise BenchError(f"incomplete run: no calls.normalized.tsv under {work_dir} "
                          f"for {len(missing)} sample(s): {', '.join(missing)}")
-    for s in samples:
-        path = truth_dir / f"{s}.tsv"
+    for s in [] if truthless else samples:
+        path = src / run["truth_root"] / dataset / "per_sample" / f"{s}.tsv"
         if not path.is_file():
             raise BenchError(f"run truth missing: {path}")
         if sha256_bytes(path.read_bytes()) != ds["truth"][s]:
@@ -430,8 +431,9 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         "schema_version": SCHEMA_VERSION, "bundle_id": bid, "dataset": dataset,
         "caller": caller, "version": version, "tier": tier, "dirty": dirty,
         "caller_git_rev": caller_git_rev, "benchmark_git_rev": benchmark_git_rev,
-        "samples": samples, "truth_sha256": {s: ds["truth"][s] for s in samples},
+        "samples": samples, "truth_sha256": dict(ds["truth"]),
         "calls_sha256": calls_sha, "created": created, "notes": notes,
+        **({"truthless": True} if truthless else {}),
         **({"run_date": run_date} if run_date else {}),
         **({"run_id": run_id} if run_id else {}),
         "provenance": {"caller_config": cfg["callers"][caller],
@@ -452,16 +454,18 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         raise BenchError("invalid manifest: " + "; ".join(errors))
     files["manifest.json"] = json_bytes(manifest)
     if dry_run:
-        with tempfile.TemporaryDirectory() as tmp:
-            write_files(tmp, files)
-            compute_scores(results_root, tmp)
+        if not truthless:
+            with tempfile.TemporaryDirectory() as tmp:
+                write_files(tmp, files)
+                compute_scores(results_root, tmp)
         for message in warnings + ([scoring_warning] if scoring_warning else []):
             warn(message)
         return bid
     try:
         with staged_dir(target) as tmp:
             write_files(tmp, files)
-            write_files(tmp / "scores", compute_scores(results_root, tmp))
+            if not truthless:
+                write_files(tmp / "scores", compute_scores(results_root, tmp))
     except BenchError as exc:
         if not isinstance(exc, BundleExists) and target.exists():
             raise BundleExists(f"bundle already exists: {bid}") from exc

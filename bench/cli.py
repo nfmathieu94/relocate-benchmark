@@ -11,6 +11,7 @@
   bench prune         delete a run's verified sample intermediates (dry run unless --yes)
   bench rescore       recompute scores for every bundle (--check: report only)
   bench import-legacy import existing runs from an explicit mapping file
+  bench concordance   real-line concordance from stored bundle calls
 """
 from __future__ import annotations
 
@@ -131,7 +132,8 @@ def cmd_prune(a) -> int:
 
 def cmd_rescore(a) -> int:
     _log(f"rescore results_root={a.results_root} check={a.check}")
-    stale = rescore(a.results_root, check=a.check)
+    stale = rescore(a.results_root, check=a.check,
+                    skipped=lambda bid: print(f"no scores (truthless dataset) {bid}"))
     for bid in stale:
         print(("STALE " if a.check else "rescored ") + bid, file=sys.stderr if a.check else sys.stdout)
     if a.check and stale:
@@ -139,6 +141,25 @@ def cmd_rescore(a) -> int:
               file=sys.stderr)
         return 1
     _log(f"{len(stale)} bundle(s) {'stale' if a.check else 'rescored'}")
+    return 0
+
+
+def _int_list(text: str) -> list[int]:
+    try:
+        return [int(w) for w in text.split(",")]
+    except ValueError:
+        raise BenchError(f"--windows must be comma-separated integers (bp), not {text!r}") from None
+
+
+def cmd_concordance(a) -> int:
+    from bench.concordance import run_concordance
+    controls = [c for c in a.control.split(",") if c] if a.control else []
+    _log(f"concordance long={a.long} short={a.short} relocate2={a.relocate2} "
+         f"windows={a.windows} control={controls} out={a.out}")
+    out, status = run_concordance(a.results_root, long=a.long, short=a.short,
+                                  relocate2=a.relocate2, windows=_int_list(a.windows),
+                                  control_lines=controls, out=a.out)
+    _log(f"concordance {status}: {out}")
     return 0
 
 
@@ -240,6 +261,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("rescore", help="recompute scores for every bundle")
     sp.add_argument("--check", action="store_true", help="report stale bundles; write nothing")
     sp.set_defaults(func=cmd_rescore)
+
+    sp = sub.add_parser("concordance", help="real-line concordance from stored bundle calls")
+    sp.add_argument("--long", required=True, metavar="BUNDLE", help="long-read bundle id "
+                    "(samples = lines)")
+    sp.add_argument("--short", required=True, metavar="BUNDLE", help="short-read bundle id "
+                    "(samples = libraries, line = text before the first '_')")
+    sp.add_argument("--relocate2", metavar="BUNDLE", help="RelocaTE2 bundle id on the short "
+                    "bundle's dataset")
+    sp.add_argument("--windows", required=True, help="match windows in bp, e.g. 10,100")
+    sp.add_argument("--control", default="", help="control lines, e.g. NB (comma-separated)")
+    sp.add_argument("--out", help="output dir (default: results/runs/<run of the long "
+                    "bundle>/concordance/<long caller>/)")
+    sp.set_defaults(func=cmd_concordance)
 
     sp = sub.add_parser("import-legacy", help="import existing runs from a mapping file")
     sp.add_argument("--mapping", default="config/legacy_import.toml")

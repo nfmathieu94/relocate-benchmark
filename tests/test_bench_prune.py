@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_fixtures import make_source  # noqa: E402
+from bench_fixtures import add_truthless_dataset, make_source  # noqa: E402
 
 from bench import cli, prune, runs  # noqa: E402
 from bench.bundle import save_bundle  # noqa: E402
@@ -145,6 +145,24 @@ class PruneTest(unittest.TestCase):
         self.assertRegex(record[0]["date"], r"^\d{4}-\d{2}-\d{2}T.*\+00:00$")
         self.assertFalse((self.results / "runs" / RUN / ".run.lock").exists())
         self.assertTrue(any(line.startswith("pruned") for line in self.lines))
+
+    def test_truthless_bundle_sample_dirs_prune(self):
+        cfg = load_config(add_truthless_dataset(self.src))
+        for s in ("LINE_A", "LINE_B"):
+            for rel, text in (("raw/results/ALL.mPing.characTErized.txt", f"table {s}\n"),
+                              ("aln.bam", "B" * 1000), (".run_complete", "")):
+                path = self.src / "runs/toyreal/toycaller" / s / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+        register_dataset(cfg, "toyreal", self.results, self.src)
+        self.save(cfg=cfg, dataset="toyreal")
+        self.setup_lines()
+        self.assertEqual(prune.exit_code(self.prune()), 0)
+        for s in ("LINE_A", "LINE_B"):
+            sdir = self.src / "runs/toyreal/toycaller" / s
+            self.assertFalse((sdir / "aln.bam").exists())
+            pruned = json.loads((sdir / "PRUNED.json").read_text())
+            self.assertEqual(pruned["bundle"], "toyreal/toycaller/1.0")
 
     def test_bundle_unchanged_by_prune(self):
         self.save()
