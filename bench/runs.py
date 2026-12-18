@@ -22,7 +22,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from bench.io import BenchError, read_content, sha256_bytes, staged_dir, write_files
-from bench.manifest import (RUN_ID, bundle_id, caller_params, kept_file_errors,
+from bench.datasets import load_dataset
+from bench.manifest import (RUN_ID, bundle_id, caller_params, gz_problem, kept_file_errors,
                             params_sha256, read_manifest, validate_manifest)
 from bench.rescore import iter_bundles
 
@@ -436,10 +437,24 @@ def _truthless_errors(results_root, bundle_dir: Path, m: dict) -> list[str]:
         errors.append(f"dataset {dataset!r} is not registered")
     elif truth:
         errors.append(f"bundle is truthless but dataset {dataset} is not")
+    else:
+        try:
+            registered = load_dataset(results_root, dataset)["samples"]
+        except (BenchError, OSError) as exc:
+            errors.append(f"dataset {dataset}: {exc}")
+        else:
+            if m["samples"] != registered:
+                errors.append(f"samples differ from registered dataset {dataset}: "
+                              f"{m['samples']} != {registered}")
     for s in m["samples"]:
         path = bundle_dir / "calls" / f"{s}.tsv.gz"
-        if not path.is_file() or sha256_bytes(read_content(path)) != m["calls_sha256"][s]:
-            errors.append(f"calls/{s}.tsv.gz fails calls_sha256 (or is missing)")
+        if path.is_symlink() or not path.is_file():
+            errors.append(f"calls/{s}.tsv.gz fails calls_sha256 (or is missing, or is "
+                          "a symlink)")
+        elif (problem := gz_problem(path)) is not None:
+            errors.append(f"calls/{s}.tsv.gz is unreadable: {problem}")
+        elif sha256_bytes(read_content(path)) != m["calls_sha256"][s]:
+            errors.append(f"calls/{s}.tsv.gz fails calls_sha256")
     return errors
 
 

@@ -930,6 +930,24 @@ class NativeKeepTest(unittest.TestCase):
         self.assertIn("cov5x_rep2/extra.txt.gz", text)
         self.assertIn("cov5x_rep2/not_gz", text)
 
+    def test_native_errors_report_unreadable_gz(self):
+        self.save()
+        (self.bdir() / "native/cov5x_rep1/driver.log.gz").write_bytes(b"not gzip")
+        path = self.bdir() / "native/cov5x_rep2/driver.log.gz"
+        path.write_bytes(path.read_bytes()[:-12])
+        errors = native_errors(self.bdir(), self.manifest())
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(all("unreadable" in e for e in errors), errors)
+
+    def test_time_v_errors_report_unreadable_gz(self):
+        (self.src / "reports/datasets/toy/resources/toycaller/cov5x_rep1.time-v.txt"
+         ).write_text("Elapsed: 1\n")
+        self.save()
+        (self.bdir() / "resources/time-v/cov5x_rep1.txt.gz").write_bytes(b"not gzip")
+        errors = kept_file_errors(self.bdir(), self.manifest())
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("unreadable", errors[0])
+
     def test_native_errors_files_without_native_sha256(self):
         (self.repo / "callers/toycaller/keep.txt").unlink()
         self.save(tier="dev")

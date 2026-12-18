@@ -239,6 +239,21 @@ class TruthlessRescoreTest(unittest.TestCase):
         self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
         self.assertFalse((self.real / "scores").exists())
 
+    def test_bad_manifest_json_names_the_bundle(self):
+        (self.real / "manifest.json").write_text("{not json")
+        with self.assertRaisesRegex(BenchError, "^toyreal/toycaller/1.0: .*not valid JSON"):
+            rescore(self.results, check=True)
+
+    def test_only_truthless_true_is_skipped(self):
+        path = self.real / "manifest.json"
+        m = json.loads(path.read_text())
+        m["truthless"] = "yes"
+        path.write_text(json.dumps(m))
+        skipped = []
+        with self.assertRaisesRegex(BenchError, "truthless must be true"):
+            rescore(self.results, check=True, skipped=skipped.append)
+        self.assertEqual(skipped, [])
+
     def test_compute_scores_refuses_truthless(self):
         with self.assertRaisesRegex(BenchError, "truthless"):
             compute_scores(self.results, self.real)

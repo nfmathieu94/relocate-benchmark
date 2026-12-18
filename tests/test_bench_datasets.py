@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_fixtures import add_truthless_dataset, make_source, write_tsv
 from bench.datasets import load_dataset, register_dataset, scoring_params, truth_bytes
-from bench.io import BenchError, sha256_bytes
+from bench.io import BenchError, parse_tsv, sha256_bytes
 from lib.config import load_config
 
 
@@ -172,8 +172,10 @@ class TruthlessRegisterTest(unittest.TestCase):
         self.assertIsNone(meta["scoring"])
         self.assertEqual(meta["read_type"], "short")
         self.assertEqual(meta["source_panel_root"], "panels/toyreal")
+        # short-read rows get read_type/platform filled as combine_reports --no-truth does
         self.assertEqual((self.root / "samples.tsv").read_text(),
-                         "sample\tcoverage\treplicate\nLINE_A\t0\t1\nLINE_B\t0\t1\n")
+                         "sample\tcoverage\treplicate\tplatform\tread_type\n"
+                         "LINE_A\t0\t1\tillumina\tshort\nLINE_B\t0\t1\tillumina\tshort\n")
         self.assertEqual(sorted(p.name for p in self.root.iterdir()),
                          ["dataset.json", "samples.tsv"])
 
@@ -240,6 +242,44 @@ class TruthlessRegisterTest(unittest.TestCase):
             "sample\tcoverage\treplicate\tr1\tr2\nLINE_A\t0\t1\t\t\n")
         with self.assertRaisesRegex(BenchError, "r1"):
             self.register()
+
+    def test_short_read_fill_matches_combine_reports(self):
+        from scoring.combine_reports import _write_truthless_samples
+        self.register()
+        out = Path(self.tmp.name) / "combined_samples.tsv"
+        _write_truthless_samples(self.src / "panels/toyreal", "short", out)
+        _, pipeline = parse_tsv(out.read_bytes())
+        _, registered = parse_tsv((self.root / "samples.tsv").read_bytes())
+        by_sample = {r["sample"]: r for r in pipeline}
+        for row in registered:
+            for field, value in row.items():
+                self.assertEqual(by_sample[row["sample"]][field], value, field)
+
+    def test_short_read_fill_keeps_stated_platform(self):
+        panel = self.src / "panels/toyreal/panel_manifest.tsv"
+        lines = panel.read_text().splitlines()
+        panel.write_text("\n".join([lines[0] + "\tplatform"]
+                                   + [line + "\tbgiseq" for line in lines[1:]]) + "\n")
+        self.register()
+        _, rows = parse_tsv((self.root / "samples.tsv").read_bytes())
+        self.assertEqual({r["platform"] for r in rows}, {"bgiseq"})
+
+    def test_missing_dataset_json_named(self):
+        self.register()
+        (self.root / "dataset.json").unlink()
+        with self.assertRaisesRegex(BenchError, "dataset.json is missing"):
+            self.register()
+
+    def test_panel_manifest_provenance_recorded_not_compared(self):
+        self.register()
+        panel = self.src / "panels/toyreal/panel_manifest.tsv"
+        meta = json.loads((self.root / "dataset.json").read_text())
+        self.assertEqual(meta["source_panel_manifest"], str(panel.resolve()))
+        self.assertEqual(meta["source_panel_manifest_sha256"],
+                         sha256_bytes(panel.read_bytes()))
+        # a read path changes (same samples): provenance differs, registration unchanged
+        panel.write_text(panel.read_text().replace("reads/LINE_A", "moved/LINE_A"))
+        self.assertEqual(self.register(), "unchanged")
 
     def test_load_dataset_shape(self):
         self.register()

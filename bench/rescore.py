@@ -11,7 +11,7 @@ from pathlib import Path
 
 from bench.datasets import load_dataset, truth_bytes
 from bench.io import BenchError, json_bytes, parse_tsv, read_content, sha256_bytes, write_files
-from bench.manifest import validate_manifest
+from bench.manifest import read_manifest, validate_manifest
 from scoring import combine_reports, score_calls
 
 # Any change to these modules changes scoring_version (recorded in scores/scoring.json).
@@ -98,7 +98,7 @@ def rescore(results_root, check: bool = False,
     for bundle_dir in iter_bundles(results_root):
         bid = bundle_dir.relative_to(bundles_root).as_posix()
         try:
-            if json.loads((bundle_dir / "manifest.json").read_text()).get("truthless"):
+            if read_manifest(bundle_dir / "manifest.json").get("truthless") is True:
                 if skipped:
                     skipped(bid)
                 continue

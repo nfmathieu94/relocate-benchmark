@@ -731,6 +731,27 @@ class TruthlessCheckTest(unittest.TestCase):
         (self.bdir / "calls/LINE_A.tsv.gz").write_bytes(gz_bytes(b"tampered\n"))
         self.assertIn("calls/LINE_A.tsv.gz fails calls_sha256", self.errors())
 
+    def test_truthless_samples_must_equal_registered(self):
+        samples = self.results / "datasets/toyreal/samples.tsv"
+        samples.write_text(samples.read_text() + "LINE_C\t0\t1\tillumina\tshort\n")
+        self.assertIn("samples differ from registered dataset toyreal", self.errors())
+
+    def test_truthless_corrupt_calls_gz_is_an_error(self):
+        (self.bdir / "calls/LINE_A.tsv.gz").write_bytes(b"not gzip")
+        self.assertIn("calls/LINE_A.tsv.gz is unreadable", self.errors())
+
+    def test_truthless_truncated_calls_gz_is_an_error(self):
+        path = self.bdir / "calls/LINE_A.tsv.gz"
+        path.write_bytes(path.read_bytes()[:-12])
+        self.assertIn("calls/LINE_A.tsv.gz is unreadable", self.errors())
+
+    def test_truthless_symlinked_calls_is_an_error(self):
+        path = self.bdir / "calls/LINE_A.tsv.gz"
+        target = self.bdir.parent / "LINE_A.tsv.gz"
+        path.rename(target)
+        path.symlink_to(target)
+        self.assertIn("calls/LINE_A.tsv.gz fails calls_sha256 (or is missing", self.errors())
+
     def test_truthless_time_v_integrity_is_checked(self):
         self.manifest(provenance={**json.loads((self.bdir / "manifest.json").read_text())
                                   ["provenance"], "time_v_sha256": {"LINE_A": "a" * 64}})

@@ -12,7 +12,7 @@ from pathlib import Path
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, read_content,
                       sha256_bytes, staged_dir, tsv_bytes, write_files)
 from lib.panel import read_panel_manifest
-from scoring.combine_reports import SAMPLE_META_FIELDS
+from scoring.combine_reports import _TRUTHLESS_SHORT_FILL, SAMPLE_META_FIELDS
 
 COORDINATE_POLICIES = ("legacy", "tsd-interval")
 
@@ -93,16 +93,29 @@ def build_dataset_files(cfg: dict, dataset: str, source_root=".") -> dict[str, b
 
 
 def _truthless_files(ds: dict, dataset: str, source_root) -> dict[str, bytes]:
-    """samples.tsv (sample + SAMPLE_META_FIELDS present) from the panel manifest, read
-    as combine_reports --no-truth does; a relative panel_root is under source_root."""
+    """samples.tsv and dataset.json for a truth = false dataset.
+
+    Rows come from the panel manifest, read and filled as combine_reports --no-truth
+    writes its samples.tsv (_write_truthless_samples: short-read rows get read_type
+    "short" and platform "illumina" unless stated); samples.tsv keeps sample plus the
+    SAMPLE_META_FIELDS present. A relative panel_root is under source_root. dataset.json
+    records the panel manifest's resolved path and sha256 as provenance (not compared
+    on re-registration)."""
     panel_root = ds.get("panel_root")
     if not isinstance(panel_root, str) or not panel_root:
         raise BenchError(f"dataset {dataset!r} has truth = false and no panel_root")
     read_type = ds.get("read_type", "short")
+    manifest = (Path(source_root) / panel_root / "panel_manifest.tsv").resolve()
     try:
-        rows = read_panel_manifest(Path(source_root) / panel_root, read_type)
+        rows = read_panel_manifest(manifest.parent, read_type)
+        manifest_sha = sha256_bytes(manifest.read_bytes())
     except (OSError, ValueError) as exc:
         raise BenchError(f"dataset {dataset!r}: cannot read the panel manifest: {exc}") from exc
+    if read_type == "short":
+        for row in rows:
+            for field, value in _TRUTHLESS_SHORT_FILL.items():
+                if not (row.get(field) or "").strip():
+                    row[field] = value
     rows.sort(key=lambda r: r["sample"])
     keep = ["sample"] + [f for f in SAMPLE_META_FIELDS if any(f in r for r in rows)]
     return {
@@ -115,6 +128,8 @@ def _truthless_files(ds: dict, dataset: str, source_root) -> dict[str, bytes]:
             "truth": False,
             "scoring": None,
             "source_panel_root": panel_root,
+            "source_panel_manifest": str(manifest),
+            "source_panel_manifest_sha256": manifest_sha,
             "description": "",
             "doi": None,
         }),
@@ -138,8 +153,11 @@ def _check_same(target: Path, files: dict[str, bytes], dataset: str) -> None:
     # description/doi/label are hand-curated after registration; only the truth flag
     # and the scoring parameters must never change.
     path = target / "dataset.json"
+    if not path.is_file():
+        raise BenchError(f"dataset {dataset!r}: {path} is missing; "
+                         "the registration is incomplete: restore it from git")
     try:
-        old = json.loads(path.read_text()) if path.is_file() else {}
+        old = json.loads(path.read_text())
         old_truth, old_scoring = old.get("truth", True), old.get("scoring")
     except (json.JSONDecodeError, AttributeError) as exc:
         raise BenchError(f"dataset {dataset!r}: registered {path} is not "

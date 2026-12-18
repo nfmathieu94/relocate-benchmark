@@ -89,7 +89,10 @@ are both required and fixed at registration (never defaulted). `config/benchmark
 `config/benchmark.longread.toml`) register sample metadata only: `samples.tsv` from the
 panel manifest (`<source-root>/<panel_root>` when `panel_root` is relative, read as
 `combine_reports.py --no-truth` does) and `dataset.json` with `"truth": false`,
-`"scoring": null`; no `truth/`, no `truth_index.tsv`, no `[scoring]` needed. A changed
+`"scoring": null` and the panel manifest's resolved path and sha256 as provenance
+(`source_panel_manifest*`, not compared on re-registration); no `truth/`, no
+`truth_index.tsv`, no `[scoring]` needed. Short-read rows get `read_type = short`,
+`platform = illumina` unless stated, as in the pipeline's truthless `samples.tsv`. A changed
 sample list or a flipped `truth` flag is refused.
 
 ```bash
@@ -333,8 +336,10 @@ bench rescore --check   # exit 1 and list STALE bundles if stored scores differ;
 bench rescore           # rewrite scores/ for every bundle (after a scoring code change)
 ```
 
-Run `--check` in CI and after any change to `scoring/`. Truthless bundles are skipped
-(listed as `no scores (truthless dataset) <bundle>`) and checked by `bench check`.
+Run `--check` in CI and after any change to `scoring/`. Truthless bundles are skipped:
+the `no scores (truthless dataset) <bundle>` lines are informational (not stale, exit
+code unaffected); `bench check` validates those bundles instead (manifest, samples equal
+to the registered dataset's, calls checksums, no `scores/`).
 
 ### Real-line concordance from stored calls (`bench concordance`)
 

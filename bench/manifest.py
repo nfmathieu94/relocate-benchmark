@@ -147,6 +147,15 @@ def validate_manifest(m: dict) -> list[str]:
     return errors
 
 
+def gz_problem(path) -> str | None:
+    """Why a stored file cannot be read (corrupt or truncated gzip, I/O error), or None."""
+    try:
+        read_content(path)
+    except (OSError, EOFError) as exc:
+        return str(exc) or type(exc).__name__
+    return None
+
+
 def native_errors(bundle_dir, m: dict) -> list[str]:
     """Integrity of a bundle's native/ files against provenance.native_sha256.
 
@@ -188,6 +197,8 @@ def native_errors(bundle_dir, m: dict) -> list[str]:
                 path = root / name
                 if path.is_symlink() or not path.is_file():
                     errors.append(f"native/{name} is missing")
+                elif (problem := gz_problem(path)) is not None:
+                    errors.append(f"native/{name} is unreadable: {problem}")
                 elif sha256_bytes(read_content(path)) != digest:
                     errors.append(f"native/{name} differs from native_sha256 for {s}/{rel}")
     errors += [f"native/{name} has no native_sha256 entry" for name in sorted(on_disk - expected)]
@@ -217,6 +228,8 @@ def time_v_errors(bundle_dir, m: dict) -> list[str]:
         path = root / name
         if path.is_symlink() or not path.is_file():
             errors.append(f"resources/time-v/{name} is missing")
+        elif (problem := gz_problem(path)) is not None:
+            errors.append(f"resources/time-v/{name} is unreadable: {problem}")
         elif sha256_bytes(read_content(path)) != digest:
             errors.append(f"resources/time-v/{name} differs from time_v_sha256[{s}]")
     errors += [f"resources/time-v/{name} has no time_v_sha256 entry"
