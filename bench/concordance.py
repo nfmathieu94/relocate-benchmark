@@ -29,6 +29,7 @@ from bench.io import (BenchError, json_bytes, read_content, sha256_bytes, staged
                       tsv_bytes, write_files)
 from bench.manifest import gz_problem, read_manifest, validate_manifest
 from bench.runs import check_bundle_id, load_run, run_ids
+from lib.caller_mode import adapter_key
 from scoring import concordance, score_calls
 
 # The output depends on these modules: matching and union in concordance.py, family and
@@ -61,6 +62,11 @@ def load_bundle_calls(results_root, bid: str) -> tuple[dict, bytes, dict[str, li
     errors = validate_manifest(m)
     if errors:
         raise BenchError(f"{bid}: invalid manifest: " + "; ".join(errors))
+    key = m["caller"]
+    # Adapters write calls.normalized.tsv under their own name (the pipeline's adapter
+    # rule: lib/caller_mode.adapter_key); accept that label or the caller key.
+    adapter = adapter_key(m["provenance"].get("caller_config") or {}, key)
+    accepted = {key, adapter}
     calls = {}
     for sample in m["samples"]:
         calls_path = bundle_dir / "calls" / f"{sample}.tsv.gz"
@@ -75,11 +81,14 @@ def load_bundle_calls(results_root, bid: str) -> tuple[dict, bytes, dict[str, li
             raise BenchError(f"{bid}: calls/{sample}.tsv.gz is missing or fails "
                              "calls_sha256")
         rows = list(csv.DictReader(io.StringIO(data.decode()), delimiter="\t"))
-        other = sorted({r["caller"] for r in rows if r.get("caller", m["caller"]) != m["caller"]})
+        other = sorted({r["caller"] for r in rows if r.get("caller", key) not in accepted})
         if other:
             raise BenchError(f"{bid}: calls/{sample}.tsv.gz has rows of caller "
-                             f"{', '.join(map(repr, other))}, not {m['caller']!r}")
-        calls[sample] = [concordance.parse_call(r) for r in rows]
+                             f"{', '.join(map(repr, other))}, not {key!r} or its "
+                             f"adapter's name {adapter!r}")
+        # Stored calls keep the adapter's own label; relabel to the caller key in
+        # memory, as scoring/publish_calls.py does for the pipeline's copy.
+        calls[sample] = [concordance.parse_call({**r, "caller": key}) for r in rows]
     return m, raw, calls
 
 
