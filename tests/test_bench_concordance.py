@@ -5,6 +5,7 @@ characTErized TXT files and require byte-identical pairs.tsv/control.tsv from
 scoring/concordance.py compute().
 """
 import contextlib
+import hashlib
 import io
 import json
 import shutil
@@ -27,6 +28,7 @@ from lib.calls import parse_characterized_txt, write_normalized  # noqa: E402
 from lib.config import load_config  # noqa: E402
 from scoring import concordance  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
 RUN = "2026-12-18-concordance-test"
 CREATED = "2026-12-18T00:00:00+00:00"
 LONG, SHORT, R2 = "longcaller", "shortcaller", "relocate2"
@@ -246,6 +248,41 @@ class ConcordanceTest(Fixture, unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "HEG4_1.*calls_sha256"):
             self.concord()
         self.assertFalse(self.default_out().exists())
+
+    def test_corrupt_calls_gz_refused(self):
+        path = self.results / "bundles" / SHORT_ID / "calls/HEG4_1.tsv.gz"
+        path.write_bytes(b"not gzip")
+        with self.assertRaisesRegex(BenchError, "HEG4_1.tsv.gz is unreadable"):
+            self.concord()
+
+    def test_truncated_calls_gz_refused(self):
+        path = self.results / "bundles" / SHORT_ID / "calls/HEG4_1.tsv.gz"
+        path.write_bytes(path.read_bytes()[:-12])
+        with self.assertRaisesRegex(BenchError, "HEG4_1.tsv.gz is unreadable"):
+            self.concord()
+
+    def test_symlinked_calls_refused(self):
+        path = self.results / "bundles" / SHORT_ID / "calls/HEG4_1.tsv.gz"
+        target = self.base / "HEG4_1.tsv.gz"
+        path.rename(target)
+        path.symlink_to(target)
+        with self.assertRaisesRegex(BenchError, "HEG4_1.tsv.gz is a symlink"):
+            self.concord()
+
+    def test_long_and_short_on_one_dataset_refused(self):
+        with self.assertRaisesRegex(BenchError, "same dataset"):
+            self.concord(long=R2_ID)
+
+    def test_long_bundle_on_a_short_read_dataset_refused(self):
+        with self.assertRaisesRegex(BenchError, "read_type 'short'"):
+            self.concord(long=SHORT_ID, short=LONG_ID)
+
+    def test_concordance_version_covers_matching_modules(self):
+        from bench import concordance as bc
+        digest = hashlib.sha256()
+        for label in ("scoring/concordance.py", "scoring/score_calls.py"):
+            digest.update(label.encode() + b"\0" + (ROOT / label).read_bytes() + b"\0")
+        self.assertEqual(bc.concordance_version(), digest.hexdigest()[:16])
 
     def test_unknown_bundle_refused(self):
         with self.assertRaisesRegex(BenchError, "no bundle"):

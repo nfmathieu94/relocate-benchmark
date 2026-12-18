@@ -298,14 +298,14 @@ def require_ready(results_root, run_id) -> None:
                          "(and remove the TODO line) before saving results into it")
 
 
-def _run_ids(results_root) -> list[str]:
+def run_ids(results_root) -> list[str]:
     root = Path(results_root) / "runs"
     if not root.is_dir():
         return []
     return sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
-def _check_bundle_id(bid) -> str:
+def check_bundle_id(bid) -> str:
     parts = bid.split("/") if isinstance(bid, str) else []
     if len(parts) != 3:
         raise BenchError(f"bundle id must be <dataset>/<caller>/<version>, not {bid!r}")
@@ -321,7 +321,7 @@ def _manifest(results_root, bid) -> dict:
 
 def _owner(results_root, run_id, bid) -> str | None:
     """The other run that lists bid (every run.toml must be readable)."""
-    for other in _run_ids(results_root):
+    for other in run_ids(results_root):
         if other != run_id and bid in load_run(results_root, other)["bundles"]:
             return other
     return None
@@ -331,7 +331,7 @@ def check_linkable(results_root, run_id, bid) -> None:
     """Refuse before saving bid into run_id: the run (and every other run) must be
     readable, and no other run may list bid."""
     load_run(results_root, run_id)
-    owner = _owner(results_root, run_id, _check_bundle_id(bid))
+    owner = _owner(results_root, run_id, check_bundle_id(bid))
     if owner:
         raise BenchError(f"{bid} is already listed in run {owner}")
 
@@ -342,7 +342,7 @@ def link_bundles(results_root, run_id, bids, config_path: str | None = None) -> 
         data = load_run(results_root, run_id)
         lines, new = [], []
         for bid in bids:
-            bid = _check_bundle_id(bid)
+            bid = check_bundle_id(bid)
             manifest = _manifest(results_root, bid)
             if manifest.get("run_id", run_id) != run_id:
                 raise BenchError(f"{bid} has run_id {manifest['run_id']}; "
@@ -370,7 +370,7 @@ def check_runs(results_root) -> list[str]:
     consistent)."""
     errors = []
     listed: dict[str, list[str]] = {}
-    for run_id in _run_ids(results_root):
+    for run_id in run_ids(results_root):
         try:
             check_run_id(run_id)
             data = load_run(results_root, run_id)

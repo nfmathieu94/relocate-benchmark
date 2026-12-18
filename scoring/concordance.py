@@ -93,7 +93,9 @@ def line_of_library(library: str) -> str:
     return library.split("_", 1)[0]
 
 
-def _call(row: dict) -> dict:
+def parse_call(row: dict) -> dict:
+    """One call (chrom, int position, te_family, status) from a normalized calls row.
+    Also used by bench/concordance.py for calls stored in result bundles."""
     return {"chrom": row["chrom"], "position": int(row["position"]),
             "te_family": row["te_family"], "status": row.get("status", "")}
 
@@ -158,7 +160,7 @@ def pair_row(line, comparison, set_a, set_b, window, a, b, members=()) -> dict:
 
 
 def load_r2(path, library: str) -> list[dict]:
-    return [_call(r) for r in parse_characterized_txt(path, caller=R2_CALLER, sample=library)]
+    return [parse_call(r) for r in parse_characterized_txt(path, caller=R2_CALLER, sample=library)]
 
 
 def _load_dataset(cfg: dict, report_root: Path, dataset: str, caller: str):
@@ -182,7 +184,7 @@ def _load_dataset(cfg: dict, report_root: Path, dataset: str, caller: str):
                   "skipping its comparisons")
             continue
         with open(path, newline="") as fh:
-            present[s] = [_call(row) for row in csv.DictReader(fh, delimiter="\t")
+            present[s] = [parse_call(row) for row in csv.DictReader(fh, delimiter="\t")
                           if row.get("caller", caller) == caller]
     return samples, present
 

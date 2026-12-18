@@ -12,6 +12,9 @@ from pathlib import Path
 from bench.io import (BenchError, gz_bytes, json_bytes, parse_tsv, read_content,
                       sha256_bytes, staged_dir, tsv_bytes, write_files)
 from lib.panel import read_panel_manifest
+# _TRUTHLESS_SHORT_FILL stays private in combine_reports.py: that file is hashed into
+# rescore.scoring_version, so renaming or annotating it there would mark every stored
+# score stale. Shared here so the registered samples.tsv matches the pipeline's.
 from scoring.combine_reports import _TRUTHLESS_SHORT_FILL, SAMPLE_META_FIELDS
 
 COORDINATE_POLICIES = ("legacy", "tsd-interval")

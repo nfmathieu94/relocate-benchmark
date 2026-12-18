@@ -24,23 +24,34 @@ import hashlib
 import io
 from pathlib import Path
 
+from bench.datasets import load_dataset
 from bench.io import (BenchError, json_bytes, read_content, sha256_bytes, staged_dir,
                       tsv_bytes, write_files)
-from bench.manifest import read_manifest, validate_manifest
-from bench.runs import _check_bundle_id, load_run, _run_ids
-from scoring import concordance
+from bench.manifest import gz_problem, read_manifest, validate_manifest
+from bench.runs import check_bundle_id, load_run, run_ids
+from scoring import concordance, score_calls
+
+# The output depends on these modules: matching and union in concordance.py, family and
+# status keys via score_calls._norm. Any change to them changes concordance_version, so a
+# rerun into an existing output dir is refused (choose a new --out or remove the old view).
+CONCORDANCE_MODULES = (("scoring/concordance.py", concordance),
+                       ("scoring/score_calls.py", score_calls))
 
 OUTPUT_FILES = ("pairs.tsv", "control.tsv", "inputs.json")
 
 
 def concordance_version() -> str:
-    """sha256 prefix of scoring/concordance.py (the matching code the output depends on)."""
-    return hashlib.sha256(Path(concordance.__file__).read_bytes()).hexdigest()[:16]
+    """sha256 prefix over CONCORDANCE_MODULES, labelled by repo path (as
+    rescore.scoring_version)."""
+    digest = hashlib.sha256()
+    for label, module in CONCORDANCE_MODULES:
+        digest.update(label.encode() + b"\0" + Path(module.__file__).read_bytes() + b"\0")
+    return digest.hexdigest()[:16]
 
 
 def load_bundle_calls(results_root, bid: str) -> tuple[dict, bytes, dict[str, list[dict]]]:
     """(manifest, manifest bytes, {sample: calls}) with every calls file verified."""
-    bid = _check_bundle_id(bid)
+    bid = check_bundle_id(bid)
     bundle_dir = Path(results_root) / "bundles" / bid
     path = bundle_dir / "manifest.json"
     if not path.is_file():
@@ -53,6 +64,12 @@ def load_bundle_calls(results_root, bid: str) -> tuple[dict, bytes, dict[str, li
     calls = {}
     for sample in m["samples"]:
         calls_path = bundle_dir / "calls" / f"{sample}.tsv.gz"
+        if calls_path.is_symlink():
+            raise BenchError(f"{bid}: calls/{sample}.tsv.gz is a symlink; stored calls "
+                             "must be regular files")
+        problem = gz_problem(calls_path) if calls_path.is_file() else None
+        if problem is not None:
+            raise BenchError(f"{bid}: calls/{sample}.tsv.gz is unreadable: {problem}")
         data = read_content(calls_path) if calls_path.is_file() else None
         if data is None or sha256_bytes(data) != m["calls_sha256"][sample]:
             raise BenchError(f"{bid}: calls/{sample}.tsv.gz is missing or fails "
@@ -62,7 +79,7 @@ def load_bundle_calls(results_root, bid: str) -> tuple[dict, bytes, dict[str, li
         if other:
             raise BenchError(f"{bid}: calls/{sample}.tsv.gz has rows of caller "
                              f"{', '.join(map(repr, other))}, not {m['caller']!r}")
-        calls[sample] = [concordance._call(r) for r in rows]
+        calls[sample] = [concordance.parse_call(r) for r in rows]
     return m, raw, calls
 
 
@@ -70,7 +87,7 @@ def run_of_bundle(results_root, m: dict) -> str:
     """The run record a bundle belongs to: its run_id, else the run that lists it."""
     if m.get("run_id"):
         return m["run_id"]
-    owners = [r for r in _run_ids(results_root)
+    owners = [r for r in run_ids(results_root)
               if m["bundle_id"] in load_run(results_root, r)["bundles"]]
     if len(owners) != 1:
         raise BenchError(f"{m['bundle_id']} belongs to no single run record "
@@ -97,6 +114,14 @@ def build_outputs(results_root, *, long: str, short: str, relocate2: str | None,
     windows = _check_windows(windows)
     long_m, long_raw, long_calls = load_bundle_calls(results_root, long)
     short_m, short_raw, short_calls = load_bundle_calls(results_root, short)
+    if long_m["dataset"] == short_m["dataset"]:
+        raise BenchError(f"--long {long} and --short {short} are on the same dataset "
+                         f"{long_m['dataset']!r}; the long bundle's samples are lines, the "
+                         "short bundle's are libraries")
+    long_read_type = load_dataset(results_root, long_m["dataset"])["meta"].get("read_type")
+    if long_read_type == "short":
+        raise BenchError(f"--long {long} is on dataset {long_m['dataset']!r} with read_type "
+                         "'short'; pass a long-read bundle")
     r2_m, r2_calls = None, {}
     if relocate2 is not None:
         r2_m, r2_raw, r2_calls = load_bundle_calls(results_root, relocate2)
