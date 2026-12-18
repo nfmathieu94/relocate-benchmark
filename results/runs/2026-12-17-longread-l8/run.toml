@@ -1,0 +1,14 @@
+id = "2026-12-17-longread-l8"
+title = "RelocaTE3 long-read L8 (1fa4314) on ricetelib_lr"
+created = "2026-12-18T18:10:22+00:00"
+configs = [
+  "config/benchmark.longread.toml",
+]
+slurm_jobs = [
+  {id = "33257513", note = "ricetelib_lr L8 tasks 18-35"},
+  {id = "33257595", note = "real_ont L8 tasks 5-9 (not bundled; no truth)"},
+]
+bundles = [
+  "ricetelib_lr/relocate3-longread-l8/1fa4314",
+]
+prunes = []
