@@ -21,9 +21,9 @@ import tomllib
 from contextlib import contextmanager
 from pathlib import Path
 
-from bench.io import BenchError, staged_dir, write_files
+from bench.io import BenchError, read_content, sha256_bytes, staged_dir, write_files
 from bench.manifest import (RUN_ID, bundle_id, caller_params, kept_file_errors,
-                            params_sha256, read_manifest)
+                            params_sha256, read_manifest, validate_manifest)
 from bench.rescore import iter_bundles
 
 PURPOSE_TODO = "<!-- TODO: describe why this run exists -->"
@@ -395,6 +395,7 @@ def check_runs(results_root) -> list[str]:
             errors.append(f"{bid}: {exc}")
             continue
         errors += [f"{bid}: {e}" for e in kept_file_errors(bundle_dir, manifest)]
+        errors += [f"{bid}: {e}" for e in _truthless_errors(results_root, bundle_dir, manifest)]
         if not owners:
             errors.append(f"{bid} is not listed in any run record")
         elif len(owners) > 1:
@@ -402,6 +403,43 @@ def check_runs(results_root) -> list[str]:
         elif "run_id" in manifest and manifest["run_id"] != owners[0]:
             errors.append(f"{bid} has run_id {manifest['run_id']} but is listed in run "
                           f"{owners[0]}")
+    return errors
+
+
+def _dataset_truth(results_root, dataset) -> bool | None:
+    """The registered dataset's truth flag (dataset.json "truth", default true), or None
+    if the dataset is not registered."""
+    path = Path(results_root) / "datasets" / str(dataset) / "dataset.json"
+    if not path.is_file():
+        return None
+    return read_manifest(path).get("truth", True) is not False
+
+
+def _truthless_errors(results_root, bundle_dir: Path, m: dict) -> list[str]:
+    """A truthless bundle is never rescored, so check does what rescore --check does for
+    scored bundles (manifest, calls checksums), plus: no scores/, a truthless dataset.
+    A bundle without the flag must not belong to a truthless dataset."""
+    dataset = m.get("dataset")
+    try:
+        truth = _dataset_truth(results_root, dataset)
+    except BenchError as exc:
+        return [f"dataset {dataset}: {exc}"]
+    if not m.get("truthless"):
+        return ([f"dataset {dataset} is truthless but the bundle is not"]
+                if truth is False else [])
+    errors = validate_manifest(m)
+    if errors:
+        return errors
+    if (bundle_dir / "scores").exists():
+        errors.append("a truthless bundle has no scores/")
+    if truth is None:
+        errors.append(f"dataset {dataset!r} is not registered")
+    elif truth:
+        errors.append(f"bundle is truthless but dataset {dataset} is not")
+    for s in m["samples"]:
+        path = bundle_dir / "calls" / f"{s}.tsv.gz"
+        if not path.is_file() or sha256_bytes(read_content(path)) != m["calls_sha256"][s]:
+            errors.append(f"calls/{s}.tsv.gz fails calls_sha256 (or is missing)")
     return errors
 
 

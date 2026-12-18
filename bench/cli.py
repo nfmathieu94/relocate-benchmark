@@ -131,7 +131,8 @@ def cmd_prune(a) -> int:
 
 def cmd_rescore(a) -> int:
     _log(f"rescore results_root={a.results_root} check={a.check}")
-    stale = rescore(a.results_root, check=a.check)
+    stale = rescore(a.results_root, check=a.check,
+                    skipped=lambda bid: print(f"no scores (truthless dataset) {bid}"))
     for bid in stale:
         print(("STALE " if a.check else "rescored ") + bid, file=sys.stderr if a.check else sys.stdout)
     if a.check and stale:

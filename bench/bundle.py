@@ -431,7 +431,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         "schema_version": SCHEMA_VERSION, "bundle_id": bid, "dataset": dataset,
         "caller": caller, "version": version, "tier": tier, "dirty": dirty,
         "caller_git_rev": caller_git_rev, "benchmark_git_rev": benchmark_git_rev,
-        "samples": samples, "truth_sha256": {s: ds["truth"][s] for s in samples} if not truthless else {},
+        "samples": samples, "truth_sha256": dict(ds["truth"]),
         "calls_sha256": calls_sha, "created": created, "notes": notes,
         **({"truthless": True} if truthless else {}),
         **({"run_date": run_date} if run_date else {}),

@@ -82,8 +82,10 @@ tier still needs resources/keep list, dry run writes nothing.
 **Equivalence test (golden):** on a fixture, the output equals running
 `scoring/concordance.py`'s `compute()` over the same calls laid out as per-sample
 report files. On real data (after the bundles exist, see Task 6), it must reproduce
-r3-longread's L8 concordance tables (RelocaTE3 worktree `RelocaTE3-l8-concordance`,
-commit `719e717`, `docs/2026-12-18-l8-vs-pre-l8-concordance.md`) for the same inputs.
+r3-longread's L8 concordance tables (RelocaTE3 PR #81,
+https://github.com/stajichlab/RelocaTE3/pull/81, branch `analysis/l8-concordance`, commit
+`b1f5db8`, script `scripts/l8_concordance.py`, worktree `RelocaTE3-l8-concordance`; the
+result TSVs are local and gitignored in that worktree) for the same inputs.
 Any difference is investigated, not tolerated.
 
 ### Task 5: RelocaTE2 real-line calls as a bundle source

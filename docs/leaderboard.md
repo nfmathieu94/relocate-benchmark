@@ -85,6 +85,24 @@ Reads `truth/<dataset>/` and the config's `[scoring]`. `match_window` and `coord
 are both required and fixed at registration (never defaulted). `config/benchmark.toml` uses
 `match_window = 10`, `coordinate_policy = "tsd-interval"`. Rerun-safe (`unchanged`).
 
+**Truthless datasets** (`truth = false`, real reads: e.g. `real_ont`, `real_illumina` in
+`config/benchmark.longread.toml`) register sample metadata only: `samples.tsv` from the
+panel manifest (`<source-root>/<panel_root>` when `panel_root` is relative, read as
+`combine_reports.py --no-truth` does) and `dataset.json` with `"truth": false`,
+`"scoring": null`; no `truth/`, no `truth_index.tsv`, no `[scoring]` needed. A changed
+sample list or a flipped `truth` flag is refused.
+
+```bash
+bench dataset-add --dataset real_ont --config config/benchmark.longread.toml \
+  --source-root ../relocate-benchmark
+```
+
+Their bundles (`bench save`, same flags, `--run` required) hold calls, resources, time -v
+and keep-list files under the same tier rules, with manifest `"truthless": true`, empty
+`truth_sha256` and no `scores/`. `bench rescore` skips them (`no scores (truthless
+dataset) <bundle>`); `bench check` validates them instead (manifest, calls checksums, no
+`scores/`, dataset is truthless). `bench prune` treats them like any bundle.
+
 ### Run records
 
 Every bundle belongs to exactly one run record.
@@ -315,7 +333,8 @@ bench rescore --check   # exit 1 and list STALE bundles if stored scores differ;
 bench rescore           # rewrite scores/ for every bundle (after a scoring code change)
 ```
 
-Run `--check` in CI and after any change to `scoring/`.
+Run `--check` in CI and after any change to `scoring/`. Truthless bundles are skipped
+(listed as `no scores (truthless dataset) <bundle>`) and checked by `bench check`.
 
 ### Import runs that predate `bench save`
 
