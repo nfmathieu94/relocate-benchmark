@@ -57,5 +57,12 @@ Derived from the bundles listed in `run.toml`: `bench run show 2026-12-17-longre
 - r3-longread's own concordance analysis (its re-implementation of tsd-interval at
   10 bp, 15 non-HiFi-30x samples): pooled precision 0.815 -> 0.982, recall
   0.631 -> 0.630, F1 0.711 -> 0.767. Official numbers in this record come from `bench`.
+- Official results (bench, 2026-12-18): all 18 samples precision 0.796 -> 0.983,
+  recall 0.671 -> 0.670, F1 0.728 -> 0.797 (ONT-HQ F1 0.738 -> 0.797; HiFi
+  0.719 -> 0.797); 15 non-HiFi-30x samples match r3-longread exactly. Pre-L8 values
+  come from the pipeline's `reports/longread/datasets/ricetelib_lr` tables (same scorer).
+- Runtime: median wall 1112 -> 1270 s/sample (+14%), peak RSS 6.61 -> 6.57 GB.
+  Measured but unexplained: r3-longread has no runtime expectation for L8 and has not
+  profiled it, and node mix/load could contribute.
 - Intermediates: ~74 GB under `runs/longread/ricetelib_lr/relocate3-longread-l8`;
   not pruned (needs a separate user approval).
