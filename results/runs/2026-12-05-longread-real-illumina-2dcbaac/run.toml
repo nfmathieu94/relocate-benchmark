@@ -1,0 +1,11 @@
+id = "2026-12-05-longread-real-illumina-2dcbaac"
+title = "Short-read RelocaTE3 2dcbaac (blat/bwaaln) on real Illumina libraries"
+created = "2026-12-18T21:56:45+00:00"
+configs = [
+  "config/benchmark.longread.toml",
+]
+slurm_jobs = []
+bundles = [
+  "real_illumina/relocate3-blat-bwaaln/2dcbaac",
+]
+prunes = []

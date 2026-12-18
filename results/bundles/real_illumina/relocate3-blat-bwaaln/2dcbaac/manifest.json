@@ -1,0 +1,279 @@
+{
+  "benchmark_git_rev": "d1a00ddcf7656c5d04c14ea57c82cab5695c7207",
+  "bundle_id": "real_illumina/relocate3-blat-bwaaln/2dcbaac",
+  "caller": "relocate3-blat-bwaaln",
+  "caller_git_rev": "2dcbaacc3fc7a770569d07d872b2f5e375fa8d00",
+  "calls_sha256": {
+    "A119_0": "825e4a0707f875149f3670d7f2701479d52a663dc60844a634ce1589d1a3e662",
+    "A119_1": "ea53a0b6f9ac390306929774430ae927a789a3bdd675f24f18a8800ae98a2bee",
+    "A119_1.2": "212c81a8f34b2c588c605153f7dd0e6588da3fd4d22ace119a5f574654f3443b",
+    "A119_1.3": "a366de919eabbe07461520a02c3f711e17a3f462da9c7b9e631f11987406e69f",
+    "A119_2": "668ff79c31a199b91319765c4eb2a85632152673311b24c19ecfaaf2ba8be53f",
+    "A119_2.2": "907bfd254c5e53525455788f63066f7b1ab67818ec60528a6c7ed2db78248378",
+    "A123_0": "c34cba7d5c4f3e76055a8e6039cb0fd86181901af90e9245174e122287425a66",
+    "A123_1": "727f2d1515525607ef120586ab59824044b6550a0c858c5d62bafa3a94d112eb",
+    "A123_1.2": "d49827580f29630aad68b2a43d71b2bebd3891559f672cfda37bde26c51ffc70",
+    "A123_2": "3a604391205cb51fbd90adb7287169601f822751c052950bb74da03a6174cc89",
+    "EG4_1": "ba60c88511a1f5c974f6fb590d22c484969f86e8875086d1d25676b4ac713381",
+    "EG4_2": "449dffdbc3f76576f53c39ffc2b6b0cd0d67ddcf4c922a1a060d319d8c18ecfb",
+    "EG4_3": "19fdbb52eed3114a707fb9156fce8cd7e1d493a5c65aefd9c6aad48f65b0492f",
+    "EG4_4": "4963060dc76c3ce4d13b5e38d58e41f3cd482ce8f968a909d6cfca547d686b4b",
+    "HEG4_1": "de4e6f0a224822c61226e72749551d57a651ef3ad7fa6586344f0cf0fa49c693",
+    "HEG4_2": "07c8f200fe5592f67d4ce481079ff8d77a771d0a2b3a332b3ed33b83d255f11d",
+    "HEG4_3": "0b96d0aa3eccd58f7a0fbbb298b44e342b96315b849c6bb0e421b74c5916ed78",
+    "HEG4_4": "e86588a84cc6efcdac2982b357dcfc6f3f6660f8b9b1d976776ff2e7c16683db",
+    "NB_1": "14ffdded935005f62101add62983785fbcda9179e1b18528f43a66d430fa3765",
+    "NB_2": "819e732968fcdff367c8fc76c818df3abd68183db1d96cb87d9c54c7501af555",
+    "NB_3": "c69a05a6c8247329e6d7dc6ba61450dcc45b23f4310b029500bfc2fff7100bbe",
+    "NB_4": "0b83f47c8f46e5c8a203c2315d0692967a1725df8e2630a8178d262d3cdfdac2"
+  },
+  "created": "2026-12-18T21:57:20+00:00",
+  "dataset": "real_illumina",
+  "dirty": false,
+  "notes": "",
+  "provenance": {
+    "benchmark_dirty": false,
+    "caller_config": {
+      "adapter": "callers/relocate3",
+      "enabled": true,
+      "genome_aligner": "bwaaln",
+      "label": "RelocaTE3 short-read",
+      "repo": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-2dcbaac",
+      "require_both_junctions": 1,
+      "te_aligner": "blat",
+      "tsd": "UNK"
+    },
+    "native_keep": {
+      "globs": [
+        "raw/results/*.all_nonref_insert.characTErized.txt",
+        "raw/results/*.all_nonref_insert.characTErized.gff",
+        "raw/results/*.all_nonref_insert.txt",
+        "raw/results/*.all_nonref_supporting.txt"
+      ],
+      "keep_list": "callers/relocate3/keep.txt",
+      "sha256": "b022501e140f993fbfb8fb965e9f823da621c8ca5c51f02db90fdaea2a3608ff",
+      "unmatched": {
+        "A119_0": [],
+        "A119_1": [],
+        "A119_1.2": [],
+        "A119_1.3": [],
+        "A119_2": [],
+        "A119_2.2": [],
+        "A123_0": [],
+        "A123_1": [],
+        "A123_1.2": [],
+        "A123_2": [],
+        "EG4_1": [],
+        "EG4_2": [],
+        "EG4_3": [],
+        "EG4_4": [],
+        "HEG4_1": [],
+        "HEG4_2": [],
+        "HEG4_3": [],
+        "HEG4_4": [],
+        "NB_1": [],
+        "NB_2": [],
+        "NB_3": [],
+        "NB_4": []
+      }
+    },
+    "native_sha256": {
+      "A119_0": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "264aaf5aac9db7725410bec34816106c2e678d528b04596cf74a1f65f7421ed2",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "3d0d00b11ae9a231cadcb29b66d917725f02dbb2534678ee3a4d007c3f94b78d",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "58c4bbea66af8290455f2daf912d857c5daa2e91af50faa2284410bbc2df5110",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "73786ec292d4517a839415501eb3bf3e7cdf11291d321a0e391b22edad31a7fd"
+      },
+      "A119_1": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "8126e40d6feb4f1068d5f6e6e881efeedf78384f108b269814168a659fc65c6e",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "0ca2bc1363cf64ce23a4888fee8f2c5cf63203647cebbd7844b794e2239007ca",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "28f2f94a4c1976f97891a59199894479fe14593af82e5ba525be6abb5b8bbe14",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "8b26a6bd7cf3d2508a314aeab6769305431720697c2cb53cbb72f7b966b1d2fc"
+      },
+      "A119_1.2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "d3ac4c222a60d3b69ef0f791357472fe7ff40e4a1302d6c81cca7496b67f6f8f",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "5df20e9fc1837aa1f2d24fe4c2c4fbaae2fa47f6929a02abb92713a5d7b19167",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "37d92ead5828444178b2e2d694dc8d096fdb73c764b83fe434fd46a9b82e188a",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "db769635056d32ee6ecaabfd11fdf68332bc381c5ed9eaa5996cbfa682f80f91"
+      },
+      "A119_1.3": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "6ccd3b34bfa8173616c56853bfba067896fe2b7bf5f9a3962b0d38a31332641a",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "f60684a264b460f57a0c65faac064566092a130783da05f8487d1248f6cdbc6e",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "9548b2ff90fd0d0dab673befd09989b50ab992ac86a1ddd8b5c1f1c0c77fe14b",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "77167412b7d1d582e21ad5ed06a0976b58792cd42ccc851bff944290c73de367"
+      },
+      "A119_2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "1c2cfbf29f7bd2837e4bf9c446d5cfd4b104fadd70373d7f79df403ae08de433",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "e7df76a270cc61fb735b469ac18e2fa85ba241df9ce134a7f975bdf8032c85d4",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "2677d7ab39372ad022b5e7afe2a68f91d9ab393163646cc0c3cbe67e91825874",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "dae862769f696ea96aff1db510a41733163955ab6e3008443b23ee46842fb5b9"
+      },
+      "A119_2.2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "82259da10164144cf0b53e356e482433dbed97574ed4fbb7e46a7286f8402711",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "73e7f8cd3b0d9610117916ab46f9c417e02feb45d92d2269d041b3fbfecdac2d",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "2631bf196a70af278994267df1e200d6bab05adc829dbf585e6b5188f4326b64",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "549a0a399e6331892602f6bd0414076da46776f505f0a996ac186ef9db18ab46"
+      },
+      "A123_0": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "2615b2edb283096bc55879fd70e569d95c5deda29a91f572b1fba60b2525c082",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "26bfb0cea5d127e533126e8a51158aeac461f4bb5099b6fe74daf0c6351a3d0c",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "eb629595c449aa5a6a060cbcd2df2a8279607047327d1195a967b1ddf00ae90d",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "2a4f4ed76f70821877b05b11039dee5b7af029149591d15489e29574c9983d88"
+      },
+      "A123_1": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "0d8809276977982f07703897c750fffb1d67224deaeebe5af919d6f2f47a36ea",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "c5ad5bd9837a2e56b5f4bf43ee14760bc2265567b8daf9bb306de6d70c876c57",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "2c8597ac4d43170859dcf2421f8bdc1e1c3729627b46934e1b7c0f8c31c89710",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "d49141d44465baa7205caa556a4a2fd0b0161ab4a9ba1dc162d0ef3a1cf8954f"
+      },
+      "A123_1.2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "c4d46ffc545c9d376dd83f9fc5163e60f73d3a42a8b8cb2e665d2cde75677119",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "0f99b9c18a78602ef2d7239b89fcba4873af7fbeb4ad4773cdf1a7a8328f73e8",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "8116525f48edf54fabeb27e88a8ffc451a86d01c2387ee9a6dbfbc88e737d754",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "97656f83f4910bf957d9add7c27e2011c5f323cb8b7d75e30c5ac3ffe3d40405"
+      },
+      "A123_2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "bcea0bb1b605ee24d904c8973b69f7ca2e2a18773b0aaf5376ef3276c711a699",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "10666b37e885981c226678f6d1217669f203ba6aebb1d3e2482f671631590fe3",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "ff63fb5e3ce0dff3bd488803a5e5829869f917dfbf207b329a1a3827cae5f8db",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "d9442efadc06f8ca43cea69e9cae6950ad7c1e95505c997b672083335ed43921"
+      },
+      "EG4_1": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "765f1aac2f18f12f4d1d58970465afa874d9695d1016dfd9f3dee3c748bf78bf",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "d40870931e933d1a3a033d53cf1372357c23373c8a8f663ef9d5e859757757f3",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "935aec5d220dbaaf4b618a01ae647c028d774c6fd723848d83ff4fa280f87e5f",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "1093c8d45cd561a20d0aa64d5ef763bb890d1f1dccb258de7dc00f550fc058ae"
+      },
+      "EG4_2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "1602e6efbac64c34cda901dd10b863fe13863d4f4d8c8cb71d0020d878252bdc",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "bf9c959ec8d44beff09ebdc39152f94540d4b02abd993d58b8625320aed23146",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "72472d3d02c5a8ea56e6b5d169679623dfa3143a54598bcfcfcb05d2e72183df",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "270c9180bd57176318e93836b6f66027097c96d6d5d91e76f4fc6357e3b8874f"
+      },
+      "EG4_3": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "66663891e1e3d844e583ac9ae7512389e1e96755b250a11a2b070bc9cfb4b341",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "47fa549268427f05b3087d2f72f6a39930e3935dea9ee94e8d6c6072e4f0c981",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "a265e1217eba338fbd5dc2ac4757f65be3cc480133cc4a20b204812fc4847dc7",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "cfee13a24a7384c415bf8879d21239f4568bd001de364ae912f52519bb13bc61"
+      },
+      "EG4_4": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "1a0d8eebd222af4f6e776f57da454fbd626c5f88b7353488a1e385630c94edee",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "448296ca634bf287c8a58eb055c43a271fa83138127fe4c4b9dad76856b1a66a",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "74c9ced13a6829013b5557006534bd556be02f769762ba1e2664628241be77d9",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "48d55a081713bb058ab101658ec90b56894e1ff333f0b353d705c84ed6716465"
+      },
+      "HEG4_1": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "f242f79564d6ef43150e093d1904e87681993a3be057d361d19dd8515a7c0b59",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "661c0327e5e18be212af2088edbb9227a2a31957180670339c942767e9607f97",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "d2ea96e993c330fa98dd4433c48840f6b34f5d25e5f4b03463934d8203b89ffa",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "71d974b18ac078591ada79f078cae9957027b998d72b3d78c2a542d7986c729e"
+      },
+      "HEG4_2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "d04e8402079417492cafc9ca40bc39f7a8594b905f8aa8eefd2eb1301d0fcf98",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "1801ecf62f4a85e3244c77a1991087435e69c2d7d28b456f051f1c58dcea60cb",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "67fc3ea706c2a5404d489fcbbd0d441a6db2345387af86e6ed2d96a9e03a8925",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "121b212262ccff8ab77aeac4bc4ea64c6434223165c95cd58f3bbfefa6326c50"
+      },
+      "HEG4_3": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "497396b7ed8c0976378686ef4587b47ad2bdcc052afc0f431705d191bc0fb67b",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "969334e2ef906ba8868805e59ec3c4ac9300a01a438101f55b02729b4210e240",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "d771ed2f6e7ca327037e4a41fba52610b9900e9aba43dca822019924d6f6b2f2",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "1edb02845f8e2d2d4c1701ce77b5d16fa1d95ac36a48063baef39308280bb3be"
+      },
+      "HEG4_4": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "49d33ad80f8152711eb20bc96447936dce6f36aec20b25d961651701b9a0bd26",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "9890e68a0cd91a8090d54b03ab6cb5f78a4a064f77445cc68290a41e92dfb8a9",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "2aeb408bcbc2b368eb69ef8a3ba2e01ae3830a5dcd4b5667fd77cfe2e03fcf96",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "2ecfb5a793b9efc3a71aaea1c2ac4f0262cfd18571868cb3a0588a719cc47e8c"
+      },
+      "NB_1": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "e3bfe05ef928992e9b2e354ba43593c0151f82627ea6ce8bba67ea8665886eb2",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "305c9bda916c82381b5ef6fb20e42e81500caa2ea62bc09e019e869fea7802da",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "07e24c2f69591abac480f1124ae3892819d46d981020cbe3548d6a357b760af9",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "839240bad2492d6c6dc1d3c533785df98ecc89978428bb002015696ac2eafd20"
+      },
+      "NB_2": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "100245b695f4fd3c89956623f6bd88d410056483d5dac6e1c787d6b446c0a277",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "78b484876637c9dd6d6e5a8c2ff82b30c9edcc55e936148a23b354bc24afbbbd",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "1b28cd86aefa53dbbbfd0bda391a94684aa8f596a1e579f6c9b85af359d047a6",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "83865b7976b3ad1606a9d2589256a9f40d8ad8fe7197f2cbfcaf799c0b3c85f1"
+      },
+      "NB_3": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "344ad7502c2c56e8a357c170b58d030eb6b09af15f6ca8bbb75356f00825da5d",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "f4832d3d106e82627b7f41dad52e90d9edc51cb5751b14ba965705c60c4ddb7a",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "2adafa944972ff00f5fb20ef1903c36e26c1ab91962cdc5681c984382a14b263",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "841619f4c1c1ee3de16e44c1a74f7544391209f5d60b340f376c3e20b88a8a46"
+      },
+      "NB_4": {
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.gff": "5ae7d38c64e91833c855365875837e18d62c74abfe893c027163561bc49d04a6",
+        "raw/results/ALL.mPing.all_nonref_insert.characTErized.txt": "f0e626ef93429e69e5e51ca3fd97634c4d5e6b3fc3d9c51d55172cefe3324186",
+        "raw/results/ALL.mPing.all_nonref_insert.txt": "ddb1b3e171b4bbf3a8bef226017994acf5c121e5831c3bf96a717479321d18f0",
+        "raw/results/ALL.mPing.all_nonref_supporting.txt": "33a24dab94b5cd6a92fcc948c0a9c331ff4a61b74449e41487e2893c5d4ea060"
+      }
+    },
+    "params_sha256": "cb7df9a9338922784188c62664c346777e95bdd3077f3b9b32f57a02eab976fb",
+    "recorded_caller_version": null,
+    "run_scoring": {
+      "coordinate_policy": "tsd-interval",
+      "match_window": 10
+    },
+    "source_config": "config/benchmark.longread.toml",
+    "source_root": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark",
+    "time_v_sha256": {
+      "A119_0": "5fead36b8255235fcd086c0e49e53b9c9afe290ff8e198807c54829d79face39",
+      "A119_1": "3cbea95c51b03ee70086ac1f05ac78628e7d90d20296835ea0c5388a7e752451",
+      "A119_1.2": "aa55a5441556ab7a294d4e340ef977aabca9b5d38705657922b8b7c1bd842afa",
+      "A119_1.3": "033eed8615bdf2c4fe9a762cbefd60781c26be530b62f8565e04fa67a9e3d92c",
+      "A119_2": "dd8db417b156e29116fa0806f047970acd5fe7c3156f32f34ed6768c28caab8b",
+      "A119_2.2": "8afa08e22ec08e8d50349c8f7a339bfef922d470df3348f202ab999af0cb9a51",
+      "A123_0": "abdcf8dbce84ef965400bdf01abaca458b55ff0d11370c0da7459bad2ad43b20",
+      "A123_1": "b5157b2f2ac96828e986efa97ed95aa802a848f4996f57151b6b89af457606e6",
+      "A123_1.2": "63f5197d64dd1ade2366647767afecce56cbf165c87932f569673ca2fff5f6ab",
+      "A123_2": "f52ab834d5294ab72e4e5c5f57b6280f97e9b50bb7a2c6da9b0b0bb413365c12",
+      "EG4_1": "aede024ff22e60f2bd5e67982f43e4582fbd550d3501ae3f566c60dd0c52a283",
+      "EG4_2": "5e79f782ed7f433799218c75c6c5345c5f1095c7de257ed84d825045d450fe42",
+      "EG4_3": "55f9b4172292e6dcd9cef019edb7d4f2729739c2d578ab89ffed3163c4b2051b",
+      "EG4_4": "5d46a4ee86ea0397fa8a66677b6f87f700511c97375014008bffde85305e5904",
+      "HEG4_1": "4775f172635316e76fe8c08b25e0f272bcedae6c30ede69c9205685f0642c952",
+      "HEG4_2": "0a08e27443f891723210d014c59df5eeafe318380c7d708f6350af760d51b340",
+      "HEG4_3": "6f5950193e0dbba84b721b042b19c03d7d417d1469b7808726b13c5a92e65a5b",
+      "HEG4_4": "164ac8512ec6a2fce2f8dce3ed0d774e046abd5caf7b829a5be2ebf1a53a94b5",
+      "NB_1": "13ca625d58e83fb5741037b494eaf6d1adabd894db5aa754ba4b78a2afdd780d",
+      "NB_2": "c4d21eda5679fdade1cde1b8e2f39866ab981f5ae513662d7df2e4db78b44709",
+      "NB_3": "4fdf28c18129eaf41f4dc63f3ce73b06845cc621c92997969c103aff62055291",
+      "NB_4": "33cfc3910ce2282fef21900d4f0b9751de99a7b81e4f9a5349bedf44998c5814"
+    },
+    "work_dir": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark/runs/longread/real_illumina/relocate3-blat-bwaaln"
+  },
+  "run_date": "2026-12-05",
+  "run_id": "2026-12-05-longread-real-illumina-2dcbaac",
+  "samples": [
+    "A119_0",
+    "A119_1",
+    "A119_1.2",
+    "A119_1.3",
+    "A119_2",
+    "A119_2.2",
+    "A123_0",
+    "A123_1",
+    "A123_1.2",
+    "A123_2",
+    "EG4_1",
+    "EG4_2",
+    "EG4_3",
+    "EG4_4",
+    "HEG4_1",
+    "HEG4_2",
+    "HEG4_3",
+    "HEG4_4",
+    "NB_1",
+    "NB_2",
+    "NB_3",
+    "NB_4"
+  ],
+  "schema_version": 1,
+  "tier": "legacy",
+  "truth_sha256": {},
+  "truthless": true,
+  "version": "2dcbaac"
+}
