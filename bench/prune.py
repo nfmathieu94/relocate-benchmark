@@ -304,23 +304,43 @@ def _calls_template_problem(manifest: dict, bid: str) -> str | None:
             "a benchmark run dir; nothing to prune (external files are never touched)")
 
 
+def select_bundles(bundles: list[str], run_id: str, datasets: list[str] | None
+                   ) -> tuple[list[str], list[str]]:
+    """Split a run's bundle ids into (selected, not selected) by dataset.
+
+    datasets None selects every bundle. A dataset with no bundle in the run refuses, so a
+    typo never silently prunes nothing (or, worse, is mistaken for a full selection).
+    """
+    if datasets is None:
+        return list(bundles), []
+    present = {check_bundle_id(b).split("/")[0] for b in bundles}
+    for d in datasets:
+        if d not in present:
+            raise BenchError(f"run {run_id} has no bundle of dataset {d!r} "
+                             f"(its datasets: {', '.join(sorted(present))})")
+    selected = [b for b in bundles if b.split("/")[0] in datasets]
+    return selected, [b for b in bundles if b not in selected]
+
+
 def plan(results_root, run_id, *, source_root, protected: list[str],
-         allow_calls_only: bool = False, allow_incomplete_keep: bool = False
-         ) -> list[SampleResult]:
+         allow_calls_only: bool = False, allow_incomplete_keep: bool = False,
+         datasets: list[str] | None = None) -> list[SampleResult]:
     """Check every sample of every bundle in the run; nothing is changed.
 
     A bundle saved from another source root is skipped whole (protected roots are relative
     to the source root, so a broader --source-root must not widen what may be deleted). A
     run dir listed by two bundles is checked once, for the first bundle in run.toml.
+    datasets limits the check to bundles of those datasets (others are not looked at).
     """
     data = load_run(results_root, run_id)
     if not data["bundles"]:
         raise BenchError(f"run {run_id} lists no bundles; nothing to prune")
+    bundles, _ = select_bundles(data["bundles"], run_id, datasets)
     src_real = os.path.realpath(source_root)
     prot = {e: os.path.realpath(os.path.join(src_real, e)) for e in protected}
     covered: dict[str, str] = {}
     results = []
-    for bid in data["bundles"]:
+    for bid in bundles:
         bid = check_bundle_id(bid)
         bundle_dir = Path(results_root) / "bundles" / bid
         manifest, problem = _bundle_problem(bundle_dir, bid, run_id)
@@ -408,7 +428,7 @@ def _delete(results: list[SampleResult], run_id: str, date: str, out) -> None:
 
 def prune_run(results_root, run_id, *, source_root=".", protected_config=PROTECTED_CONFIG,
               yes: bool = False, allow_calls_only: bool = False, no_slurm_check: bool = False,
-              allow_incomplete_keep: bool = False,
+              allow_incomplete_keep: bool = False, datasets: list[str] | None = None,
               out: Callable[[str], None] = print) -> list[SampleResult]:
     """Dry run (default) or, with yes, delete verified intermediates; return per-sample
     results (status skip / already-pruned / would-prune / pruned / failed).
@@ -416,14 +436,20 @@ def prune_run(results_root, run_id, *, source_root=".", protected_config=PROTECT
     With yes, the run lock is held from planning through deletion and the run.toml
     append, so a second prune (or a save into the run) waits, then refuses. The appended
     prunes entry is {date, samples, bytes_freed, files_removed[, failed]}. A dry run
-    takes no lock and changes nothing.
+    takes no lock and changes nothing. datasets (bench prune --dataset) restricts both
+    to bundles of those datasets.
     """
     protected = load_protected(protected_config)
-    jobs = [j["id"] for j in load_run(results_root, run_id)["slurm_jobs"]]
+    data = load_run(results_root, run_id)
+    jobs = [j["id"] for j in data["slurm_jobs"]]
     check_slurm(jobs, no_slurm_check)
+    _, left_out = select_bundles(data["bundles"], run_id, datasets)
+    if left_out:
+        out(f"{len(left_out)} bundle(s) of other datasets not selected "
+            f"(--dataset {' '.join(datasets)}): {', '.join(left_out)}")
     kwargs = dict(source_root=source_root, protected=protected,
                   allow_calls_only=allow_calls_only,
-                  allow_incomplete_keep=allow_incomplete_keep)
+                  allow_incomplete_keep=allow_incomplete_keep, datasets=datasets)
     if not yes:
         results = plan(results_root, run_id, **kwargs)
         _report(results, False, out)
