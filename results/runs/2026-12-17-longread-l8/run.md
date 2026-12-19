@@ -67,5 +67,7 @@ Derived from the bundles listed in `run.toml`: `bench run show 2026-12-17-longre
 - Runtime: median wall 1112 -> 1270 s/sample (+14%), peak RSS 6.61 -> 6.57 GB.
   Measured but unexplained: r3-longread has no runtime expectation for L8 and has not
   profiled it, and node mix/load could contribute.
-- Intermediates: ~74 GB under `runs/longread/ricetelib_lr/relocate3-longread-l8`;
-  not pruned (needs a separate user approval).
+- Intermediates: the ~73 GiB under `runs/longread/ricetelib_lr/relocate3-longread-l8`
+  (mostly the long-read BAMs) were pruned on 2026-12-19 with `bench prune --dataset
+  ricetelib_lr` (user approval relayed by the orchestrator; r3-longread had copied the
+  non-BAM tables first). The 5 real_ont run dirs (about 160 GiB) are kept.
