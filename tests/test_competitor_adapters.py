@@ -37,6 +37,21 @@ if name == "TEMP2":
         "5primeJunctionSupport\t3primeJunctionSupport\n"
         "Chr1\t999\t1002\tOs0004_Gaijin:1:430:+\t0.9\t+\t1p1\t10\t1\t5\t5\tTTA\t100\t3\t2\n"
         "Chr1\t2999\t3002\tmPing:1:430:+\t0.9\t+\tsingleton\t1\t9\t1\t0\tunknown\t40\t0\t0\n")
+elif name == "minimap2":
+    # minimap2 -ax <preset> -t N ref reads > SAM on stdout
+    print("@HD\tVN:1.6")
+elif name == "samtools":
+    if args[:1] == ["sort"]:
+        sys.stdin.read()   # consume the SAM stream like the real sort
+        Path(opt("-o")).write_text("bam")
+    elif args[:1] == ["index"]:
+        Path(args[-1] + ".bai").write_text("bai")
+elif name == "tldr":
+    out = opt("-o")
+    Path(out + ".table.txt").write_text(
+        "UUID\tChrom\tStart\tEnd\tStrand\tFamily\tSubfamily\tTSD\tFilter\n"
+        "u1\tChr3\t99\t101\t+\tTourist\tOs0004_Gaijin\tTTA\tPASS\n"
+        "u2\tChr3\t500\t502\t+\tHarbinger\tmPing\tTAA\tShortIns\n")
 elif name == "telr":
     out = Path(opt("-o"))
     out.mkdir(parents=True, exist_ok=True)
@@ -207,9 +222,65 @@ class TelrAdapterTest(AdapterCase):
         self.assert_refuses_partial_dir()
 
 
+class TldrAdapterTest(AdapterCase):
+    adapter = "tldr"
+    tools = ("minimap2", "samtools", "tldr")
+
+    def setUp(self):
+        super().setUp()
+        (self.inputs / "ref.fa.fai").write_text("Chr3\t1000\n")
+        self.env.update(READS=str(self.inputs / "reads.fastq.gz"), READ_TYPE="ont-hq")
+
+    def test_commands_are_exact_with_platform_preset(self):
+        for read_type, preset in (("ont-hq", "map-ont"), ("ont", "map-ont"),
+                                  ("hifi", "map-hifi"), ("clr", "map-pb")):
+            with self.subTest(read_type=read_type):
+                self.log.unlink(missing_ok=True)
+                outdir = self.root / "work" / read_type
+                result = self.run_adapter(READ_TYPE=read_type, OUTDIR=str(outdir))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                e, raw = self.env, outdir / "raw"
+                self.assertEqual(self.calls("minimap2"), [[
+                    "-ax", preset, "-t", "4", e["REFERENCE"], e["READS"]]])
+                self.assertEqual(self.calls("samtools")[0][:1], ["sort"])
+                self.assertEqual(self.calls("tldr"), [[
+                    "-b", str(raw / "S1.bam"), "-e", str(outdir / "inputs" / "tldr_library.fa"),
+                    "-r", e["REFERENCE"], "-p", "4", "-o", str(raw / "S1")]])
+                self.assertEqual((outdir / "inputs" / "tldr_library.fa").read_text(),
+                                 ">Harbinger:mPing\nACGT\n>Tourist:Os0004_Gaijin\nGGCC\n")
+
+    def test_size_limits_passed_only_when_set(self):
+        result = self.run_adapter(TLDR_MIN_TE_LEN="80", TLDR_MAX_TE_LEN="16547")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls("tldr")[0][-4:],
+                         ["--min_te_len", "80", "--max_te_len", "16547"])
+
+    def test_normalize_pass_only(self):
+        self.assertEqual(self.run_adapter().returncode, 0)
+        self.assertEqual(self.normalize(), [{
+            "chrom": "Chr3", "position": "100", "te_family": "Os0004_Gaijin#MITE/Tourist",
+            "tsd": "TTA", "strand": "+", "status": "unknown", "caller": "tldr",
+            "sample": "S1"}])
+        self.assert_rerun_safe()
+
+    def test_unindexed_reference_refuses(self):
+        (self.inputs / "ref.fa.fai").unlink()
+        result = self.run_adapter()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("faidx", result.stderr)
+
+    def test_short_read_type_refuses(self):
+        result = self.run_adapter(READ_TYPE="short")
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_refuses_partial_dir(self):
+        self.assert_refuses_partial_dir()
+
+
 class KeepListTest(unittest.TestCase):
     def test_keep_lists_exist_and_name_final_tables(self):
-        expected = {"temp2": "raw/*.insertion.bed", "telr": "raw/*.telr.json"}
+        expected = {"temp2": "raw/*.insertion.bed", "telr": "raw/*.telr.json",
+                    "tldr": "raw/*.table.txt"}
         for adapter, glob in expected.items():
             text = (REPO_ROOT / "callers" / adapter / "keep.txt").read_text()
             self.assertIn(glob, text.splitlines(), adapter)

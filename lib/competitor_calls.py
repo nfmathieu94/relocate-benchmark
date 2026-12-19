@@ -125,6 +125,54 @@ def parse_telr_json(path, caller: str, sample: str,
                    _GENOTYPE.get(rec.get("genotype") or "", "unknown"), caller, sample)
 
 
+def tldr_library(safe_fasta: str, name_map: dict[str, str]) -> str:
+    """Safe library -> TLDR's required headers `>Superfamily:Subfamily` (README -e).
+
+    Subfamily is the safe name (scored, mapped back through name_map); Superfamily is the
+    part after the last '/' of the original "#Class/Family" annotation, else the class,
+    else "TE", made safe so the header splits on ':' into exactly two parts.
+    """
+    out = []
+    for line in safe_fasta.splitlines():
+        if line.startswith(">"):
+            safe = line[1:].strip()
+            original = name_map.get(safe, safe)
+            annotation = original.split("#", 1)[1] if "#" in original else ""
+            superfamily = safe_te_name(annotation.split("/")[-1]) if annotation else "TE"
+            out.append(f">{superfamily or 'TE'}:{safe}")
+        else:
+            out.append(line)
+    return "".join(f"{line}\n" for line in out)
+
+
+TLDR_REQUIRED = ("Chrom", "Start", "Strand", "Subfamily", "TSD", "Filter")
+
+
+def parse_tldr_table(path, caller: str, sample: str,
+                     name_map: dict[str, str] | None = None) -> Iterator[dict]:
+    """PASS rows of TLDR's <outbase>.table.txt (Start = 0-based first TSD base).
+
+    Only Filter == "PASS" is kept (TLDR's own filter, README "Filter"). The family is the
+    Subfamily column (the safe library name), mapped back to the library's header name.
+    """
+    name_map = name_map or {}
+    with open(path) as fh:
+        header = fh.readline().rstrip("\n").split("\t")
+        missing = [c for c in TLDR_REQUIRED if c not in header]
+        if missing:
+            raise BenchInputError(f"{path}: TLDR table lacks columns {', '.join(missing)}")
+        idx = {c: header.index(c) for c in TLDR_REQUIRED}
+        for line in fh:
+            f = line.rstrip("\n").split("\t")
+            if len(f) != len(header) or f[idx["Filter"]] != "PASS":
+                continue
+            fam = f[idx["Subfamily"]]
+            tsd = f[idx["TSD"]]
+            yield _row(f[idx["Chrom"]], int(f[idx["Start"]]) + 1, name_map.get(fam, fam),
+                       "" if tsd in ("NA", "") else tsd.upper(), f[idx["Strand"]],
+                       "unknown", caller, sample)
+
+
 def main(argv=None) -> int:
     """`python -m lib.competitor_calls sanitize --fasta TE.fa --outdir DIR`.
 
@@ -138,7 +186,16 @@ def main(argv=None) -> int:
     sp = sub.add_parser("sanitize")
     sp.add_argument("--fasta", required=True, type=Path)
     sp.add_argument("--outdir", required=True, type=Path)
+    tp = sub.add_parser("tldr-library", help="write DIR/tldr_library.fa from the safe "
+                        "library and name map already in DIR")
+    tp.add_argument("--outdir", required=True, type=Path)
     args = ap.parse_args(argv)
+    if args.cmd == "tldr-library":
+        text = tldr_library((args.outdir / "te_library.safe.fa").read_text(),
+                            read_name_map(args.outdir / "te_name_map.tsv"))
+        (args.outdir / "tldr_library.fa").write_text(text)
+        print(f"TLDR library -> {args.outdir}/tldr_library.fa")
+        return 0
     try:
         fasta, mapping = sanitize_te_fasta(args.fasta.read_text())
     except BenchInputError as exc:

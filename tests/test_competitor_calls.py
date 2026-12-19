@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.calls import NORMALIZED_HEADER
 from lib.competitor_calls import (
-    BenchInputError, parse_telr_json, safe_te_name,
+    BenchInputError, parse_telr_json, parse_tldr_table, safe_te_name, tldr_library,
     parse_temp2_insertion_bed, read_name_map, sanitize_te_fasta, write_name_map,
 )
 
@@ -138,6 +138,54 @@ class TelrJsonTest(unittest.TestCase):
         self.assertEqual(self._parse([{**self.RECORDS[0], "type": "reference"}]), [])
         with self.assertRaisesRegex(BenchInputError, "list"):
             self._parse({"not": "a list"})
+
+
+TLDR_COLS = ["UUID", "Chrom", "Start", "End", "Strand", "Family", "Subfamily", "StartTE",
+             "EndTE", "LengthIns", "Inversion", "UnmapCover", "MedianMapQ", "TEMatch",
+             "UsedReads", "SpanReads", "NumSamples", "SampleReads", "EmptyReads",
+             "EmptyPhase", "NonRef", "TSD", "Consensus", "Phasing", "Remappable", "Filter"]
+
+
+def tldr_row(chrom, start, end, strand, fam, subfam, tsd, filt):
+    vals = dict.fromkeys(TLDR_COLS, "NA")
+    vals.update(UUID="u", Chrom=chrom, Start=str(start), End=str(end), Strand=strand,
+                Family=fam, Subfamily=subfam, TSD=tsd, Filter=filt)
+    return "\t".join(vals[c] for c in TLDR_COLS) + "\n"
+
+
+class TldrTest(unittest.TestCase):
+    def test_library_headers_superfamily_colon_safe_name(self):
+        fa = ">Os0004_Gaijin#MITE/Tourist\nACGT\n>mPing#DNA/Harbinger\nGG\n>plain\nT\n"
+        safe, mapping = sanitize_te_fasta(fa)
+        self.assertEqual(tldr_library(safe, mapping),
+                         ">Tourist:Os0004_Gaijin\nACGT\n>Harbinger:mPing\nGG\n>TE:plain\nT\n")
+
+    def test_library_superfamily_is_made_safe(self):
+        safe, mapping = sanitize_te_fasta(">x#LTR/Ty1-copia:a\nA\n")
+        self.assertEqual(tldr_library(safe, mapping), ">Ty1_copia_a:x\nA\n")
+
+    def test_table_pass_rows_subfamily_one_based(self):
+        text = ("\t".join(TLDR_COLS) + "\n"
+                + tldr_row("Chr1", 999, 1001, "+", "Tourist", "Os0004_Gaijin", "TTA", "PASS")
+                + tldr_row("Chr1", 2000, 2002, "-", "Harbinger", "mPing", "NA", "PASS")
+                + tldr_row("Chr1", 3000, 3002, "+", "Harbinger", "mPing", "TAA", "ShortIns")
+                + tldr_row("Chr1", 4000, 4002, "+", "Harbinger", "mPing", "TAA", "PASS,AltIns"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write(tmp, "S1.table.txt", text)
+            rows = list(parse_tldr_table(path, caller="tldr", sample="S1",
+                                         name_map={"Os0004_Gaijin": "Os0004_Gaijin#MITE/Tourist"}))
+        self.assertEqual(rows, [
+            {"chrom": "Chr1", "position": 1000, "te_family": "Os0004_Gaijin#MITE/Tourist",
+             "tsd": "TTA", "strand": "+", "status": "unknown", "caller": "tldr", "sample": "S1"},
+            {"chrom": "Chr1", "position": 2001, "te_family": "mPing", "tsd": "UNK",
+             "strand": "-", "status": "unknown", "caller": "tldr", "sample": "S1"},
+        ])
+
+    def test_table_missing_columns_refuses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write(tmp, "S1.table.txt", "UUID\tChrom\n")
+            with self.assertRaisesRegex(BenchInputError, "Subfamily"):
+                list(parse_tldr_table(path, "tldr", "S1", {}))
 
 
 if __name__ == "__main__":
