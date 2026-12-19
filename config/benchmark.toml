@@ -153,7 +153,7 @@ label          = "RelocaTE3-blat/bwa-aln"
 # frequency >= 0.1 (McClintock 2's published default) in normalize.py. Reference TE copies
 # (-t) are derived from the reference + safe library (see callers/temp2/run.sh).
 [callers.temp2]
-enabled = false
+enabled = true   # 2026-12-19: enabled for the approved one-sample run (ricetelib cov15x_rep1)
 adapter = "callers/temp2"
 version = "1.0.3"
 label   = "TEMP2"
