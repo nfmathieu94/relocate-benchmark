@@ -144,10 +144,15 @@ version = "1.1"
 label   = "TELR"
 
 # TLDR at adamewing/tldr 46d9718 (last tag 1.2.2 is 32 commits older): minimap2 by
-# platform, then tldr defaults. min_te_len / max_te_len are left at TLDR's defaults
-# (200 / 10000) unless the user decides otherwise before any run.
+# platform, then tldr defaults except the insertion size window.
+# min_te_len / max_te_len (user decision 2026-12-19, "TLDR Option A", decided BEFORE any
+# TLDR run, from the TE library alone): TLDR's defaults (200 / 10000 bp) would drop 54 of
+# the 500 riceTElib families by size (38 shorter than 200 bp, 16 longer than 10 kb), so the
+# window is the library's shortest and longest element (80 and 16547 bp).
 [callers.tldr]
-enabled = false
-adapter = "callers/tldr"
-version = "46d9718"
-label   = "TLDR"
+enabled    = false
+adapter    = "callers/tldr"
+version    = "46d9718"
+label      = "TLDR"
+min_te_len = 80
+max_te_len = 16547

@@ -230,3 +230,13 @@ The environments are about 22 GB in total, against the plan's estimate of about 
   are the ones it runs. The real `insertion.bed` header has 15 columns (names differ
   from the README), which the parser handles. Column 4 can list several
   `name:start:end:strand` entries separated by commas; the first family is taken.
+
+## 10. TLDR size window (decided 2026-12-19, before any TLDR run)
+
+TLDR keeps insertions between `--min_te_len` 200 and `--max_te_len` 10000 bp by default.
+In the riceTElib library, 38 of 500 elements are shorter than 200 bp (minimum 80) and 16
+are longer than 10 kb (maximum 16547). The user chose Option A (relayed by the
+orchestrator): set the window to the library's length range, `min_te_len = 80` and
+`max_te_len = 16547`. This was decided from the library alone, before any TLDR result. It
+is in `config/benchmark.longread.toml` [callers.tldr], and
+`tests/test_longread_profile.py` checks it against the library file.
