@@ -16,8 +16,9 @@ accuracy and cost can be compared with the pre-L8 long-read caller.
   (checkout `RelocaTE3_jason/RelocaTE3-bench-1fa4314`, clean at submit per
   r3-longread), `relocaTE3 run-all --read-type <platform> --consensus-engine abpoa`.
 - Pre-L8 baseline: `relocate3-longread` on RelocaTE3 `2dcbaac` (2026-12-05 run of the
-  same 18 samples). It is not yet saved as bundles here (separate run record, pending
-  the user's approval).
+  same 18 samples), saved 2026-12-19 at tier legacy as bundle
+  `ricetelib_lr/relocate3-longread/2dcbaac` (run record
+  `2026-12-05-longread-ricetelib-lr-2dcbaac`).
 - Same dataset, truth and scoring as the pre-L8 run: `ricetelib_lr`, match window
   10 bp, `tsd-interval` coordinate policy (from `config/benchmark.longread.toml`).
 

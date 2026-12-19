@@ -1,0 +1,11 @@
+id = "2026-12-05-longread-ricetelib-lr-2dcbaac"
+title = "Long-read RelocaTE3 2dcbaac (pre-L8) on ricetelib_lr"
+created = "2026-12-19T20:03:42+00:00"
+configs = [
+  "config/benchmark.longread.toml",
+]
+slurm_jobs = []
+bundles = [
+  "ricetelib_lr/relocate3-longread/2dcbaac",
+]
+prunes = []

@@ -1,0 +1,272 @@
+{
+  "benchmark_git_rev": "f72dcc32061aab250139dea34f6a1b6370192468",
+  "bundle_id": "ricetelib_lr/relocate3-longread/2dcbaac",
+  "caller": "relocate3-longread",
+  "caller_git_rev": "2dcbaacc3fc7a770569d07d872b2f5e375fa8d00",
+  "calls_sha256": {
+    "hifi_cov15x_rep1": "4b88b188bae8b05d05c0112bc1f19dc6348de8c4f492fec9443899e5a3820f49",
+    "hifi_cov15x_rep2": "68d6d1cb1c1f68336fdde304f9fd910f6f80b53c0b26888a4bea08e5e0debe4b",
+    "hifi_cov15x_rep3": "f8f53eb4293ae66d55513644f3a3c500d17fd905f746cd61ae8383d496fa71fe",
+    "hifi_cov30x_rep1": "b98f62865e1a5b3cfb24283f9e5d6239fef510a6945177329bf0d67173c01352",
+    "hifi_cov30x_rep2": "46a3ed69d72e2b31a9ee3583740efc2e540b1a11ee9952dee52ca440f0add29f",
+    "hifi_cov30x_rep3": "284c233fc85f1fe28e891d8088b61d5ce30d9f963fcb76eb89d6926f98462cb2",
+    "hifi_cov5x_rep1": "5a3093e29d4f6c0aa5359a9bcae9b4827eac036040240ec3e29573886020bf1c",
+    "hifi_cov5x_rep2": "6c631ca1fa2adfeb7aaac91b85254633ddc2721904b386f74400809c5c618c9e",
+    "hifi_cov5x_rep3": "d2eb9b36c9d14c63034df2c46d43c08b7b4b92dc3a55c8552585192bec4500b8",
+    "ont-hq_cov15x_rep1": "9d3b4c2cb3dd247f009791870809fb319031234692ac55f372b500b880e611fe",
+    "ont-hq_cov15x_rep2": "48fa65e5b78695fa961a82abb9f3d3a8df2b2ecaa035525253f35c741b5595d2",
+    "ont-hq_cov15x_rep3": "a1ffa259a4eb1fdfd9cda88e9be7f5f52819556b27402298795fd91d6327e38b",
+    "ont-hq_cov30x_rep1": "b7db4ea7a240f9d7dd31e4cd95484bdbb30d535bb8023f6aa0a8361cbda6937f",
+    "ont-hq_cov30x_rep2": "6c767124f3f6ca511bb3b2e6a8e9d240609c29186b0cfd3170587d1a012e2817",
+    "ont-hq_cov30x_rep3": "21d088155bdd59726ef8c4b669c3015408697b10e41c99c3f7b75cb95e870b03",
+    "ont-hq_cov5x_rep1": "3838863259815684881a2aa47e5fc3e11ff89b998593c079cbfe2ed5bf3b7b3f",
+    "ont-hq_cov5x_rep2": "4c30f0fc3e4bd6f87e80195685594b31420df4e1d2c215c9c1c519d43e9d10fd",
+    "ont-hq_cov5x_rep3": "30d74f313fe190f9dfe3f8f9c467b15c3bf75adb268c3defd25a80e2ba3c26e4"
+  },
+  "created": "2026-12-19T20:04:23+00:00",
+  "dataset": "ricetelib_lr",
+  "dirty": false,
+  "notes": "Pre-L8 baseline: RelocaTE3 2dcbaac (0.3.0rc1.post138+g2dcbaac), relocaTE3 run-all --consensus-engine abpoa, run by r3-longread on 2026-12-05 before the caller-version hook. Tier legacy (user decision 2026-12-19): clean state at submit unknown, SLURM job ids unknown. provenance.caller_config.repo shows the RelocaTE3-bench-fad14a5 checkout because config/benchmark.longread.toml was switched to fad14a5 on 2026-12-11 (61f13fb), after this run; native/<sample>/provenance.txt records the commit actually run (2dcbaac).",
+  "provenance": {
+    "benchmark_dirty": false,
+    "caller_config": {
+      "adapter": "callers/relocate3-longread",
+      "consensus_engine": "abpoa",
+      "enabled": true,
+      "label": "RelocaTE3 long-read",
+      "repo": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/RelocaTE3_jason/RelocaTE3-bench-fad14a5"
+    },
+    "native_keep": {
+      "globs": [
+        "raw/results/ALL.*.all_nonref_insert.characTErized.*",
+        "provenance.txt",
+        "?raw/results/timing.tsv",
+        "?raw/results/ALL.*.ref_absence.txt"
+      ],
+      "keep_list": "callers/relocate3-longread/keep.txt",
+      "sha256": "eb5bfe601349243fc92fa315cc8a16ad2a7fc60424131aab978a340c925cdd69",
+      "unmatched": {
+        "hifi_cov15x_rep1": [],
+        "hifi_cov15x_rep2": [],
+        "hifi_cov15x_rep3": [],
+        "hifi_cov30x_rep1": [],
+        "hifi_cov30x_rep2": [],
+        "hifi_cov30x_rep3": [],
+        "hifi_cov5x_rep1": [],
+        "hifi_cov5x_rep2": [],
+        "hifi_cov5x_rep3": [],
+        "ont-hq_cov15x_rep1": [],
+        "ont-hq_cov15x_rep2": [],
+        "ont-hq_cov15x_rep3": [],
+        "ont-hq_cov30x_rep1": [],
+        "ont-hq_cov30x_rep2": [],
+        "ont-hq_cov30x_rep3": [],
+        "ont-hq_cov5x_rep1": [],
+        "ont-hq_cov5x_rep2": [],
+        "ont-hq_cov5x_rep3": []
+      }
+    },
+    "native_sha256": {
+      "hifi_cov15x_rep1": {
+        "provenance.txt": "9252ccce7db984737d59c385c062dad9a1713f5c1e162941b9556ee5f9687b28",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "c9f8f047ec160d15f92fdfa46b0bc855aafd1ec316ee107b88a6b1c5924baab4",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "56b1be89af9b93e1d22f957753bb265f4eaa69d797f09ebcc51cb7f1a8538948",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "897bafacb25b77a1d20ec086fd2ffde2149702d0156bb185c617278665279c14",
+        "raw/results/timing.tsv": "2497bd6a5387ee5f2dc0838ea938cff96a306179914bccc59abc3069f6c7c94e"
+      },
+      "hifi_cov15x_rep2": {
+        "provenance.txt": "dc6eff4ad763d6f264080304c600c08a81b8513a09135c75a2cfe908736ebc78",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "9ba1834082f85f1d7001de70aeb937d2a92d2c1bfad4609418441c2817babc81",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "0ad4d660af286ef7c29ab75df6567e0d778538a1ac4e10b05d4257ff7aec9515",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "6e3860566901931c61e569ac13db06374418cd1b9d3fc4a6a036675618386e97",
+        "raw/results/timing.tsv": "2ee65844af68d3b090896c6a4e4ebdcbe741d4e1d0ae00dab64e6a786b984bd9"
+      },
+      "hifi_cov15x_rep3": {
+        "provenance.txt": "2bf89ed266cdf19312c535e1172bc7976f8ab99934ecd8400020737b60f3fb3f",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "f732c995cc13c66565703a0377f71229f5d0746cf505f2338516868bd8b43391",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "e23431630132e28a04a8b272af8c89602344f8bf9a785cfc6e1f22ebde884f6f",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "bfc3e51b0a460020834857130e15b891278a05534b3f79cb7b153a7ad3de46ba",
+        "raw/results/timing.tsv": "3f8cec46501ae7515a04aba0a4fc35c526841342de6357fd55b8b1bf0564f415"
+      },
+      "hifi_cov30x_rep1": {
+        "provenance.txt": "1259e978e51b8391208b77c4e2b5fbe2209d1ce41f828cab0a8ec677258aacab",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "998eb168f0d3caa4ab8c1bed3cc1662bdd0c26f78078f1b8568351ed833a496d",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "6291fa1ba9a8d70c0068b8e0977e47cc5d5e91b24095b8a3ca23f4572acceedf",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "d1dfa4507bc678d7e0be608211caac6c81ae18df357f32ccaf0258d73d345859",
+        "raw/results/timing.tsv": "8bb52492f71fcec9c64248ae618b2ccbd6e14cddcb1e4b988dd7087845fa27b8"
+      },
+      "hifi_cov30x_rep2": {
+        "provenance.txt": "85006af0a7e5fb92328828b915b24410efdeed6985dfca809c1c0bd5f2f91855",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "0cc36d3069a9e0459fd5624830b71c16b0a3be9bf9db8f6396b66ed2ae98369c",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "dd92fd28db29e1f258c39333e941d176e7acf4417461d7e9b2f22dc33f4a581b",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "967545f84d39ac23283402bf800490e8c016f3addd65669335f74df762e9606f",
+        "raw/results/timing.tsv": "a436b76f65dba540f4fa314944b081f92dcef049025f5ad51370f08d0f5dd7e1"
+      },
+      "hifi_cov30x_rep3": {
+        "provenance.txt": "55e1870ac0011988753563f7255a8f0ed47ee0d8b730f3bcaacdc3bb1cef1c1e",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "b418a52da208d317015bdf2cf2a8543043f8138b2767c8d963df6a3d5f3bdf44",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "969619aca870bc98ba24dfad841ba7bdc93bce38964a71edd1f8f6d57793a6b2",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "6d9d517b8694c21d3e4d3af2c6cec0766cc6275443afd4d7ea0eec11dd99f924",
+        "raw/results/timing.tsv": "53a28f86d3f9dbe0bd54e45a8fa6eb1e126eb5e2889032e4fb0f081f4ba21810"
+      },
+      "hifi_cov5x_rep1": {
+        "provenance.txt": "8a1bff4dba494025118c7551dcd07ddbe011876561004622047062188b8fabef",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "924e3d2154b15de6e23aa467768d032ae5a068c1f3c4e9068bc69d89cfc8e350",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "e7593a87a0299a458c2fa5e36fe5578780f2af65ab83e24b6e7f9ee77ee7a105",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "4949589705eaeabbf197fd4125dbd08ea995306046a54c4ce9601e59e65102f8",
+        "raw/results/timing.tsv": "7e99b5009479c01c12d6873274b7db2afaa564d38669bbcc92f36f6277f65535"
+      },
+      "hifi_cov5x_rep2": {
+        "provenance.txt": "74d2281fe2debdbf2c392f572bdf887071829470a0e2e2b81a26a556f2b69a16",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "c9a26ad0ac52e7037ab2f7b0c45a6853a36e9527eb6c0a2cacd922aabe207e33",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "c0871241db64c791196d1c337b4a94cc748dec380da85947c15effc6afca0b63",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "ae9f4d00bcdecb38913c0ab56b99d22a25168caac7d774f0a7f5974097ae0e57",
+        "raw/results/timing.tsv": "cbf88a579dade1ba116afe34fa6642cac41898c9d3a6658e80a2da4803f537d7"
+      },
+      "hifi_cov5x_rep3": {
+        "provenance.txt": "853abbcce1578b65743277148467fcfcb71f2860539b726d6efcb9b3a94404c0",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "3220d2ab6712503dc592e89bc2f7eb7238c00e5ae80359cfb0b3b87608b671ed",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "52cb836e6ffec26b40dff541512a1f33469ed27e611a7c879e0d416abf19fb3f",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "7d886abb81cc157ae5f3d828f50d8b4039645854ec06c84a84cc8801e3bf480a",
+        "raw/results/timing.tsv": "2e9165ee81b492f6d9a12e8a457643c3bd7463c1f15811c36a78b138563422fc"
+      },
+      "ont-hq_cov15x_rep1": {
+        "provenance.txt": "e8a29ad1b8aee294dd84fbeed305a6aef5d8dca8068a43f68a4bf69d6d0be3ef",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "e73f8e32c6043f5fc86e8a32a144d04b863b7c58f0a7d8153bc899b5d789ac78",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "5762ef66c007ae26bd2a59f1e9605b0d010312cae46fe23646b5d7d01cd009a9",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "aba1026e6415d08aa355db3ca3fe8043f41a0333909f2964095403b9fd721419",
+        "raw/results/timing.tsv": "a1eadf7531f6c7f55087d7edcb6e94daec35298f09ce4d1bcac699f66610abee"
+      },
+      "ont-hq_cov15x_rep2": {
+        "provenance.txt": "39591f4350b01a196f2bd587c278b7585200cd0ffbae48f9de0512cb88aef9e9",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "7a42a2647fc5117dc604c8efb10e7a064a047dd742aaa18b0f97dfae10aa393b",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "8d8fbc53ffe3d034eed1715da04220dbfaf3d99421aafeaceae5726688de31cd",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "6acbc2f26e559f03dc922b232652474941ae801c94cabeb823c8600fd251ce50",
+        "raw/results/timing.tsv": "5a0aec20a579b0295e5b9a6da3fc47a0aec62a6dd178cb6188ce48146d61dca7"
+      },
+      "ont-hq_cov15x_rep3": {
+        "provenance.txt": "752e1d48a97d6a1247e9d80450627f48d92a46c3934e633494090a752f51a8ba",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "1dd34898534d2958bdd48ef8cf9af2c821fc2aa644e685f55fb3ecd39b8b134d",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "a4a8b6f87728145ca7b989689c1aaffab2e53ce0c95cc2c325cdc8e2bef7888d",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "f9be994bf948d03789d0c783a264617c4962b550a0cea433a50e6dd0f4b71dbc",
+        "raw/results/timing.tsv": "ae93406541c0faa49cb6d13b71f5d1c16c846e0d7d6ecf6a51c3a0cdb33bcb7f"
+      },
+      "ont-hq_cov30x_rep1": {
+        "provenance.txt": "f56301c5dc22cedf6f0af043273c6ef4a614ecf1c61d3d9145fce6fd7264ff03",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "2bc256d902d72b91edca483c435e85d2301a4e0d3c21a0b35bb2f97af62acc63",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "b61e0812ab23efbf9f1ffc4b54b5eb20c132c23d7296a20b47609c21f2709f7a",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "cda7a18bb832fd3b3afe5dceb46d6c235e670903457b4367a26ba665c86e72ca",
+        "raw/results/timing.tsv": "eb720f2cd8cae921b68c89e0bd76d2ab15f8280c19341d18dac6452d76ae3264"
+      },
+      "ont-hq_cov30x_rep2": {
+        "provenance.txt": "f2720d7a1ada0a45a79043120e78ceba5391a7a0f4ae48acb82bfac3a5949c76",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "fad29dfd4c53616fdf1ca9e0b6d1cff672f6e256c25f532640959c6685e3da65",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "280d0e32ee094b66b2451ac51e257bb97d6598c7bc4cd2d947aa27da71aa4c0b",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "622b30724abcb421f0b299d36744ec81c98cf59ef2e9e0f961cb362003994e1d",
+        "raw/results/timing.tsv": "e15bdab8d92b7f7446c2f4fe31560b4fcbaa7eec242d0cafa5c363a91ce455e8"
+      },
+      "ont-hq_cov30x_rep3": {
+        "provenance.txt": "222fa35be8f78ef3c724a78a7cff6c926a05d0c82eeb9dea3380d94a898bb0fa",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "555a433d2820b0657a31e4b9cf22292457c3ba1698408526f866464449064d91",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "61b0e1747d7d2438928270ae74b97d47143b9118949b8e71e7cd42705c8346a5",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "7873385dfe3618ac96faf4a38dec838ee91b65483755d2702bf12ee1168f7cff",
+        "raw/results/timing.tsv": "fd29ff54abed0d41761b4f21686977e0393f3653177300ee8c479a3828799e3a"
+      },
+      "ont-hq_cov5x_rep1": {
+        "provenance.txt": "c4c88f5235ff2c50d92ffa195e804bb42bece547b011761de5623c1dd3bf4da7",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "01139e9f5449ad318176739453f374dad17fc2df4499594d1ecf2a1c85433b74",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "8e3081e10ddcd5e8377eb4d376c4b23f0221c8957e0e039c1ad3d34168c3556e",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "5db637490b2eeea18f26d93ca1a9cbd2f04819b5d1e53c55e3b93638368b97f6",
+        "raw/results/timing.tsv": "04181b02d3b06700e41344962ed7d8bf46aa085ac5599f940284a29e4896f976"
+      },
+      "ont-hq_cov5x_rep2": {
+        "provenance.txt": "e86fd47fe4b5afece8ac6431821475054b07ed443b84346fcc084d89663783bb",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "ac7477dd5e4ab33dfba1dca5a5674fbfd87f050d66a9e1d1ed0ad0a95858c678",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "42e2ee60f4d3de46135427bf0409af720ceb451e46d03e94de7ba0aa79f24e32",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "d53a3ac57abaf5d10baa76fa1201355de1fa729f1a3e67b305c73092d46880b7",
+        "raw/results/timing.tsv": "62f9d8e915a7ad902754e645b863c73a559f1684254100b540676fda46e78934"
+      },
+      "ont-hq_cov5x_rep3": {
+        "provenance.txt": "a990d8a9529f632fa78baffa7b78d6e5a796ff235325cbcc0033c7347e1f7f8f",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.gff": "3eab06781992b6cd44efc29f04d64cb8860647d3779816342cb5b159e1c7bb30",
+        "raw/results/ALL.riceTElib.all_nonref_insert.characTErized.txt": "4fa07e214af78779f11d08beb24b98f63ff0df344782f8b18c9a7909ab6e62bf",
+        "raw/results/ALL.riceTElib.ref_absence.txt": "dae4355195650293435c240f0d5b4587f2968c683c15ed89ff21c1ead15ed32a",
+        "raw/results/timing.tsv": "bb867226f7e73d8287623f386a3b2d39d123bd7326e8431b2159cc0e26e82753"
+      }
+    },
+    "params_sha256": "3825e7a5aa3f6707316ff0d5c14bfbc433ae5e910e8fc71a18486c55176ce5f5",
+    "recorded_caller_version": null,
+    "run_scoring": {
+      "coordinate_policy": "tsd-interval",
+      "match_window": 10
+    },
+    "source_config": "config/benchmark.longread.toml",
+    "source_root": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark",
+    "time_v_sha256": {
+      "hifi_cov15x_rep1": "6e7291ebbd30ce2130006386783cbd407f87e32f96a0d83427b0c2ec88ec8a6c",
+      "hifi_cov15x_rep2": "40c7a7c7720dff677c96187fb5840bec4819c39f446a8b3e694e4d97cda70354",
+      "hifi_cov15x_rep3": "a2e4ff9db510fdfe937767a6fec1000476cae4ffb2db1e19e6e00cc55456285d",
+      "hifi_cov30x_rep1": "0d04671ef3eb1ab8991402d47cc2a0ffcee8181f7a85e9750ea0b5c4e29ac877",
+      "hifi_cov30x_rep2": "07cd572581c350913fcd290cc164780b3fa3097d9853a24591ca69b53e10d7f1",
+      "hifi_cov30x_rep3": "c35a47c489b713f690b53fed1aeb54290a4217dbc7a50de8a6f79cb6eb814ec3",
+      "hifi_cov5x_rep1": "3fe496c9dace3237244159e01e50b023dceb660f5db1987c9870efbd08a6c507",
+      "hifi_cov5x_rep2": "c6dea47112578a9fa188ab4daf413385ca65795d97843cebb61f109f6be03b74",
+      "hifi_cov5x_rep3": "03d6a81999b10b52fd07e2983af077bfd1fff72feedb25a474f530492fe1e160",
+      "ont-hq_cov15x_rep1": "da8047edadc202b449058d43a13e9cca58f9ad0c3ffe4e0d5eab51a604c933df",
+      "ont-hq_cov15x_rep2": "85ba0b6fe8a9a0d76494df78f6fa5d3cf4eeaee3ba803a7e560f58c0c0191a45",
+      "ont-hq_cov15x_rep3": "ecb03c46698d47cbb0570ee06c79c8b1435c1a798a28561de24867df1efe8a71",
+      "ont-hq_cov30x_rep1": "48dfd92bbc7a85936f5101e3d79272aca497385d0cd7b8cf8adaff7b7e6a4e18",
+      "ont-hq_cov30x_rep2": "7a3962fae7a5efdc9359e00d10c17b31f4bedbc91c6eb6a1f52b873e9ac4f0dd",
+      "ont-hq_cov30x_rep3": "94275dbcd390d284b8df5a29f86e13a8703d9eced0b540e8f519c2c5cb2880aa",
+      "ont-hq_cov5x_rep1": "0fbcad2f3269a0dc3498d54837657c8893f32da2a8286e7ccb8af9b1797c46cf",
+      "ont-hq_cov5x_rep2": "8d20b7db44a98b6fea363a0f0a1b7588a1149eb33502afe82f61d75891b6d3b2",
+      "ont-hq_cov5x_rep3": "fed6297cc93e9480553ae9f53f13d0d52d77a8495a07375f1c3ce2a8170d58f5"
+    },
+    "work_dir": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark/runs/longread/ricetelib_lr/relocate3-longread"
+  },
+  "run_date": "2026-12-05",
+  "run_id": "2026-12-05-longread-ricetelib-lr-2dcbaac",
+  "samples": [
+    "hifi_cov15x_rep1",
+    "hifi_cov15x_rep2",
+    "hifi_cov15x_rep3",
+    "hifi_cov30x_rep1",
+    "hifi_cov30x_rep2",
+    "hifi_cov30x_rep3",
+    "hifi_cov5x_rep1",
+    "hifi_cov5x_rep2",
+    "hifi_cov5x_rep3",
+    "ont-hq_cov15x_rep1",
+    "ont-hq_cov15x_rep2",
+    "ont-hq_cov15x_rep3",
+    "ont-hq_cov30x_rep1",
+    "ont-hq_cov30x_rep2",
+    "ont-hq_cov30x_rep3",
+    "ont-hq_cov5x_rep1",
+    "ont-hq_cov5x_rep2",
+    "ont-hq_cov5x_rep3"
+  ],
+  "schema_version": 1,
+  "tier": "legacy",
+  "truth_sha256": {
+    "hifi_cov15x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov15x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov15x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov30x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov30x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov30x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov5x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov5x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov5x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov15x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov15x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov15x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov30x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov30x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov30x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov5x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov5x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov5x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1"
+  },
+  "version": "2dcbaac"
+}
