@@ -8,4 +8,6 @@ slurm_jobs = []
 bundles = [
   "ricetelib_lr/relocate3-longread/2dcbaac",
 ]
-prunes = []
+prunes = [
+  {date = "2026-12-19T22:30:04+00:00", samples = ["ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov15x_rep1", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov15x_rep2", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov15x_rep3", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov30x_rep1", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov30x_rep2", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov30x_rep3", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov5x_rep1", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov5x_rep2", "ricetelib_lr/relocate3-longread/2dcbaac/hifi_cov5x_rep3", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov15x_rep1", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov15x_rep2", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov15x_rep3", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov30x_rep1", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov30x_rep2", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov30x_rep3", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov5x_rep1", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov5x_rep2", "ricetelib_lr/relocate3-longread/2dcbaac/ont-hq_cov5x_rep3"], bytes_freed = 78464755379, files_removed = 432},
+]

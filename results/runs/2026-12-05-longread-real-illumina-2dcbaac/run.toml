@@ -8,4 +8,6 @@ slurm_jobs = []
 bundles = [
   "real_illumina/relocate3-blat-bwaaln/2dcbaac",
 ]
-prunes = []
+prunes = [
+  {date = "2026-12-19T22:29:38+00:00", samples = ["real_illumina/relocate3-blat-bwaaln/2dcbaac/A119_0", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A119_1", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A119_1.2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A119_1.3", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A119_2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A119_2.2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A123_0", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A123_1", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A123_1.2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/A123_2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/EG4_1", "real_illumina/relocate3-blat-bwaaln/2dcbaac/EG4_2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/EG4_3", "real_illumina/relocate3-blat-bwaaln/2dcbaac/EG4_4", "real_illumina/relocate3-blat-bwaaln/2dcbaac/HEG4_1", "real_illumina/relocate3-blat-bwaaln/2dcbaac/HEG4_2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/HEG4_3", "real_illumina/relocate3-blat-bwaaln/2dcbaac/HEG4_4", "real_illumina/relocate3-blat-bwaaln/2dcbaac/NB_1", "real_illumina/relocate3-blat-bwaaln/2dcbaac/NB_2", "real_illumina/relocate3-blat-bwaaln/2dcbaac/NB_3", "real_illumina/relocate3-blat-bwaaln/2dcbaac/NB_4"], bytes_freed = 206645686696, files_removed = 660},
+]
