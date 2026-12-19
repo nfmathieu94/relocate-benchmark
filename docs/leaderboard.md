@@ -297,6 +297,16 @@ bench prune --run <id> --source-root ../relocate-benchmark --yes    # delete
 Output: one line per sample (`would prune ... would free 31.2 GiB (412 files)`,
 `skip ...: <reason>`, `already pruned ...`) and a total.
 
+**One dataset of a run** (`--dataset`, repeatable): only that dataset's bundles are
+checked and pruned; the others are not looked at, and a line lists them as not selected.
+A dataset with no bundle in the run refuses. Example: the L8 run's simulated samples
+only, keeping its real ONT run dirs:
+
+```bash
+bench prune --run 2026-12-17-longread-l8 --dataset ricetelib_lr            # dry run
+bench prune --run 2026-12-17-longread-l8 --dataset ricetelib_lr --yes      # delete
+```
+
 Options: `--allow-calls-only` (also prune samples whose bundle has no native outputs),
 `--allow-incomplete-keep` (also prune samples where a required keep glob matched nothing),
 `--no-slurm-check` (needed only when `squeue` is not available).

@@ -164,6 +164,56 @@ class PruneTest(unittest.TestCase):
             pruned = json.loads((sdir / "PRUNED.json").read_text())
             self.assertEqual(pruned["bundle"], "toyreal/toycaller/1.0")
 
+    # --dataset filter
+    def _two_datasets(self):
+        cfg = load_config(add_truthless_dataset(self.src))
+        for s in ("LINE_A", "LINE_B"):
+            for rel, text in (("raw/results/ALL.mPing.characTErized.txt", f"table {s}\n"),
+                              ("aln.bam", "B" * 1000), (".run_complete", "")):
+                path = self.src / "runs/toyreal/toycaller" / s / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+        register_dataset(cfg, "toyreal", self.results, self.src)
+        self.save()
+        self.save(cfg=cfg, dataset="toyreal")
+        self.setup_lines()
+
+    def test_dataset_filter_prunes_only_that_dataset(self):
+        self._two_datasets()
+        results = self.prune(datasets=["toy"])
+        self.assertEqual(prune.exit_code(results), 0)
+        self.assertEqual({r.bundle for r in results}, {BID})
+        for s in SAMPLES:
+            self.assertEqual(set(tree(self.sdir(s))), KEPT_TOP, s)
+        for s in ("LINE_A", "LINE_B"):
+            sdir = self.src / "runs/toyreal/toycaller" / s
+            self.assertTrue((sdir / "aln.bam").exists(), s)
+            self.assertFalse((sdir / "PRUNED.json").exists(), s)
+        self.assertEqual(self.run_toml()["prunes"][0]["samples"],
+                         [f"{BID}/{s}" for s in SAMPLES])
+        self.assertIn("1 bundle(s) of other datasets not selected (--dataset toy): "
+                      "toyreal/toycaller/1.0", self.lines)
+
+    def test_dataset_filter_dry_run_lists_only_that_dataset(self):
+        self._two_datasets()
+        self.prune(yes=False, datasets=["toyreal"])
+        text = "\n".join(self.lines)
+        self.assertIn("LINE_A", text)
+        for s in SAMPLES:
+            self.assertNotIn(s, text.replace("toyreal", ""))
+        self.assertTrue((self.sdir(SAMPLES[0]) / "aln.bam").exists())
+
+    def test_dataset_filter_without_bundles_refuses(self):
+        self._two_datasets()
+        with self.assertRaisesRegex(BenchError, "run .* has no bundle of dataset 'nope'"):
+            self.prune(yes=False, datasets=["toy", "nope"])
+        self.assertTrue((self.sdir(SAMPLES[0]) / "aln.bam").exists())
+
+    def test_no_dataset_filter_prunes_every_dataset(self):
+        self._two_datasets()
+        results = self.prune()
+        self.assertEqual({r.bundle for r in results}, {BID, "toyreal/toycaller/1.0"})
+
     def test_bundle_unchanged_by_prune(self):
         self.save()
         before = tree(self.results / "bundles" / BID)
@@ -749,6 +799,13 @@ class PruneCliOnlyTest(unittest.TestCase):
         code, out, err = self.run_cli("--yes")
         self.assertEqual(code, 0, err)
         self.assertEqual(set(tree(h.sdir("cov5x_rep1"))), KEPT_TOP)
+
+    def test_dataset_option_is_logged_and_applied(self):
+        code, out, err = self.run_cli("--dataset", "toy")
+        self.assertEqual(code, 0, err)
+        self.assertIn("datasets=['toy']", out)
+        code, out, err = self.run_cli("--dataset", "nope")
+        self.assertNotEqual(code, 0)
 
     def test_skipped_sample_gives_exit_code_2(self):
         h = self.helper

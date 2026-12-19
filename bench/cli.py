@@ -118,12 +118,13 @@ def cmd_prune(a) -> int:
     _log(f"prune run={a.run} source_root={a.source_root} results_root={a.results_root} "
          f"yes={a.yes} allow_calls_only={a.allow_calls_only} "
          f"no_slurm_check={a.no_slurm_check} allow_incomplete_keep={a.allow_incomplete_keep} "
-         f"protected_config={protected}")
+         f"datasets={a.dataset} protected_config={protected}")
     results = prune.prune_run(a.results_root, a.run, source_root=a.source_root,
                               protected_config=protected, yes=a.yes,
                               allow_calls_only=a.allow_calls_only,
                               no_slurm_check=a.no_slurm_check,
-                              allow_incomplete_keep=a.allow_incomplete_keep, out=print)
+                              allow_incomplete_keep=a.allow_incomplete_keep,
+                              datasets=a.dataset, out=print)
     code = prune.exit_code(results)
     _log("prune finished" + ("" if a.yes else " (dry run: nothing changed)")
          + (" with skipped or failed samples (exit 2)" if code else ""))
@@ -256,6 +257,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-slurm-check", action="store_true",
                     help="allow pruning where squeue is not available (when squeue exists "
                          "the run's SLURM jobs are always checked)")
+    sp.add_argument("--dataset", action="append", default=None, metavar="DATASET",
+                    help="only bundles of this dataset (repeatable; default: every bundle "
+                         "of the run); a dataset with no bundle in the run refuses")
     sp.set_defaults(func=cmd_prune)
 
     sp = sub.add_parser("rescore", help="recompute scores for every bundle")
