@@ -133,3 +133,21 @@ control_lines   = ["NB"]
 [dashboard]
 short_baseline        = "reports/checkpoint-213a0df/datasets/ricetelib"
 short_baseline_caller = "relocate3-blat-bwaaln"
+
+# Competitor callers, batch 1 (docs/plans/2026-12-19-competitor-batch1.md). Disabled until
+# a run is approved. Pinned pixi environments in env/callers/<tool>/; documented defaults.
+# TELR v1.1 (bergmanlab/TELR 406a704, bioconda telr 1.1): defaults + platform preset.
+[callers.telr]
+enabled = false
+adapter = "callers/telr"
+version = "1.1"
+label   = "TELR"
+
+# TLDR at adamewing/tldr 46d9718 (last tag 1.2.2 is 32 commits older): minimap2 by
+# platform, then tldr defaults. min_te_len / max_te_len are left at TLDR's defaults
+# (200 / 10000) unless the user decides otherwise before any run.
+[callers.tldr]
+enabled = false
+adapter = "callers/tldr"
+version = "46d9718"
+label   = "TLDR"

@@ -13,7 +13,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.calls import NORMALIZED_HEADER
 from lib.competitor_calls import (
-    BenchInputError, parse_telr_json, parse_tldr_table, safe_te_name, tldr_library,
+    BenchInputError, parse_telr_json, parse_tldr_table, rmout_to_bed6, safe_te_name,
+    tldr_library,
     parse_temp2_insertion_bed, read_name_map, sanitize_te_fasta, write_name_map,
 )
 
@@ -186,6 +187,32 @@ class TldrTest(unittest.TestCase):
             path = _write(tmp, "S1.table.txt", "UUID\tChrom\n")
             with self.assertRaisesRegex(BenchInputError, "Subfamily"):
                 list(parse_tldr_table(path, "tldr", "S1", {}))
+
+
+RMOUT = """   SW   perc perc perc  query      position in query        matching   repeat   position in repeat
+score   div. del. ins.  sequence   begin  end      (left)   repeat     class/family begin end (left) ID
+
+  239   18.9  3.8  0.0  Chr1         2244   2296 (197704) + Os0791     Unspecified  4780  4834   (0)   1
+  383   26.5  0.0  0.7  Chr1         2303   2439 (197561) C Os0672     Unspecified  (127)  962   827   2 *
+  300   10.0  0.0  0.0  Chr2           10     99 (100)    + mPing      Unspecified     1    90   (340) 3
+"""
+
+
+class RmOutBed6Test(unittest.TestCase):
+    def test_converts_to_zero_based_bed6(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write(tmp, "ref.fa.out", RMOUT)
+            self.assertEqual(rmout_to_bed6(path), [
+                "Chr1\t2243\t2296\tOs0791\t239\t+",
+                "Chr1\t2302\t2439\tOs0672\t383\t-",
+                "Chr2\t9\t99\tmPing\t300\t+",
+            ])
+
+    def test_malformed_row_refuses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write(tmp, "ref.fa.out", RMOUT + "  12 bad row\n")
+            with self.assertRaisesRegex(BenchInputError, "RepeatMasker"):
+                rmout_to_bed6(path)
 
 
 if __name__ == "__main__":

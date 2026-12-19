@@ -173,6 +173,25 @@ def parse_tldr_table(path, caller: str, sample: str,
                        "unknown", caller, sample)
 
 
+def rmout_to_bed6(path) -> list[str]:
+    """RepeatMasker .out -> bed6 lines (chrom, 0-based start, end, repeat, SW score, strand).
+
+    The TE copies TEMP2 takes with -t ("Transposon copies annotated in genome in bed6
+    format"); the name is the repeat (the safe library name), "C" strand becomes "-".
+    """
+    lines = []
+    with open(path) as fh:
+        for n, line in enumerate(fh, 1):
+            f = line.split()
+            if not f or not f[0].isdigit():
+                continue   # header lines and blanks
+            if len(f) < 14 or not f[5].isdigit() or not f[6].isdigit() or f[8] not in "+C":
+                raise BenchInputError(f"{path}:{n}: not a RepeatMasker .out row")
+            strand = "-" if f[8] == "C" else "+"
+            lines.append("\t".join([f[4], str(int(f[5]) - 1), f[6], f[9], f[0], strand]))
+    return lines
+
+
 def main(argv=None) -> int:
     """`python -m lib.competitor_calls sanitize --fasta TE.fa --outdir DIR`.
 
@@ -189,7 +208,15 @@ def main(argv=None) -> int:
     tp = sub.add_parser("tldr-library", help="write DIR/tldr_library.fa from the safe "
                         "library and name map already in DIR")
     tp.add_argument("--outdir", required=True, type=Path)
+    bp = sub.add_parser("rmout-bed6", help="RepeatMasker .out -> bed6 (TEMP2 -t)")
+    bp.add_argument("--rmout", required=True, type=Path)
+    bp.add_argument("--out", required=True, type=Path)
     args = ap.parse_args(argv)
+    if args.cmd == "rmout-bed6":
+        lines = rmout_to_bed6(args.rmout)
+        args.out.write_text("".join(f"{line}\n" for line in lines))
+        print(f"{len(lines)} TE copies -> {args.out}")
+        return 0
     if args.cmd == "tldr-library":
         text = tldr_library((args.outdir / "te_library.safe.fa").read_text(),
                             read_name_map(args.outdir / "te_name_map.tsv"))

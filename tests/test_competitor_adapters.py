@@ -173,6 +173,26 @@ class Temp2AdapterTest(AdapterCase):
                                  "strand": "+", "status": "unknown", "caller": "temp2",
                                  "sample": "S1"}])
 
+    def test_annotation_found_by_reference_and_library_hash(self):
+        import hashlib
+        safe = b">mPing\nACGT\n>Os0004_Gaijin\nGGCC\n"
+        key = "ref.fa." + hashlib.sha256(safe).hexdigest()[:16]
+        root = self.root / "ann"
+        bed = root / key / "ref.fa.te.bed6"
+        bed.parent.mkdir(parents=True)
+        bed.write_text("Chr1\t0\t10\tmPing\t300\t+\n")
+        result = self.run_adapter(TEMP2_TE_BED=None, COMPETITOR_ANNOTATION_ROOT=str(root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        argv = self.calls("TEMP2")[0]
+        self.assertEqual(argv[argv.index("-t") + 1], str(bed))
+
+    def test_missing_annotation_refuses_with_its_path(self):
+        result = self.run_adapter(TEMP2_TE_BED=None,
+                                  COMPETITOR_ANNOTATION_ROOT=str(self.root / "none"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ref.fa.te.bed6", result.stderr)
+        self.assertEqual(self.calls("TEMP2"), [])
+
     def test_unindexed_reference_refuses(self):
         (self.inputs / "ref.fa.bwt").unlink()
         result = self.run_adapter()

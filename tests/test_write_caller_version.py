@@ -62,6 +62,23 @@ class DescribeTest(unittest.TestCase):
         self.assertEqual(d["version_source"], "config")
         self.assertNotIn("dirty", d)  # nothing checked the source tree
 
+    def test_competitor_env_lock_is_recorded(self):
+        # competitor callers: adapter <repo>/callers/<name>, lock <repo>/env/callers/<name>/
+        repo = Path(self.tmp.name) / "bench"
+        adapter = repo / "callers" / "temp2"
+        adapter.mkdir(parents=True)
+        lock = repo / "env" / "callers" / "temp2" / "pixi.lock"
+        lock.parent.mkdir(parents=True)
+        lock.write_text("competitor lock\n")
+        d = describe(self.cfg, "rt2", "", adapter)
+        import hashlib
+        self.assertEqual(d["lock_sha256"], {"env/callers/temp2/pixi.lock":
+                                            hashlib.sha256(b"competitor lock\n").hexdigest()})
+
+    def test_no_env_lock_records_nothing_extra(self):
+        d = describe(self.cfg, "rt2", "", self.adapter)
+        self.assertEqual(sorted(d["lock_sha256"]), ["pixi.lock"])
+
     def test_no_version_source_gives_null(self):
         d = describe(self.cfg, "other", "", self.adapter)
         self.assertIsNone(d["version"])
