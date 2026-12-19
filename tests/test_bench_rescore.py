@@ -60,7 +60,9 @@ class ComputeScoresTest(unittest.TestCase):
 
     def test_scores_match_expected_metrics(self):
         out = compute_scores(self.results, self.bdir)
-        self.assertEqual(sorted(out), ["correctness.tsv", "precision.tsv", "scoring.json"])
+        self.assertEqual(sorted(out), ["correctness.tsv", "locus/correctness.tsv",
+                                       "locus/precision.tsv", "locus/scoring.json",
+                                       "precision.tsv", "scoring.json"])
         _, prec = parse_tsv(out["precision.tsv"])
         self.assertEqual([(r["sample"], r["coverage"], r["overall_precision"]) for r in prec],
                          [("cov5x_rep1", "5", "0.5"), ("cov5x_rep2", "5", "0.5")])
@@ -180,15 +182,17 @@ class RescoreAllTest(unittest.TestCase):
         self.assertFalse((self.results / "bundles/toy/toycaller/.1.0.tmp-x/scores").exists())
 
     def test_rescore_replaces_each_file_atomically(self):
-        for name in ("correctness.tsv", "precision.tsv", "scoring.json"):
+        for name in bench.rescore.SCORE_FILES:
             (self.scores / name).write_text("stale\n")
         with mock.patch.object(bench.rescore.os, "replace",
                                wraps=bench.rescore.os.replace) as replace:
             self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
-        self.assertEqual(sorted(Path(c.args[1]).name for c in replace.call_args_list),
-                         ["correctness.tsv", "precision.tsv", "scoring.json"])
-        self.assertEqual(sorted(p.name for p in self.scores.iterdir()),
-                         ["correctness.tsv", "precision.tsv", "scoring.json"])
+        self.assertEqual(sorted(Path(c.args[1]).relative_to(self.scores).as_posix()
+                                for c in replace.call_args_list),
+                         sorted(bench.rescore.SCORE_FILES))
+        self.assertEqual(sorted(p.relative_to(self.scores).as_posix()
+                                for p in self.scores.rglob("*") if p.is_file()),
+                         sorted(bench.rescore.SCORE_FILES))
         self.assertEqual(rescore(self.results, check=True), [])
 
     def test_errors_name_the_bundle(self):
@@ -207,6 +211,88 @@ class RescoreAllTest(unittest.TestCase):
         with self.assertRaisesRegex(BenchError, "toy/toycaller/2.0"):
             rescore(self.results)
         self.assertEqual((self.scores / "precision.tsv").read_text(), "stale\n")
+
+
+class LocusWindowTest(unittest.TestCase):
+    """Second, looser window (LOCUS_WINDOW_BP), reported beside the dataset's primary window."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "src"
+        self.results = Path(self.tmp.name) / "results"
+        register_dataset(load_config(make_source(self.src)), "toy", self.results, self.src)
+        # E2 (heterozygous, TSD interval 4998-5000) gets a call 50 bp off: a locus-level
+        # hit, a miss at the primary 10 bp window.
+        for s in ("cov5x_rep1", "cov5x_rep2"):
+            path = self.src / f"runs/toy/toycaller/{s}/calls.normalized.tsv"
+            path.write_text(path.read_text() + "\t".join(
+                ["Chr1", "5050", "mPing", "TAA", "+", "heterozygous", "toycaller", s]) + "\n")
+        self.bdir = hand_bundle(self.results, self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_window_is_100bp(self):
+        self.assertEqual(bench.rescore.LOCUS_WINDOW_BP, 100)
+
+    def test_call_50bp_off_counts_at_locus_window_only(self):
+        out = compute_scores(self.results, self.bdir)
+        _, corr = parse_tsv(out["correctness.tsv"])
+        _, locus = parse_tsv(out["locus/correctness.tsv"])
+        het = lambda rows: [r["detection_recall"] for r in rows
+                            if r["biological_class"] == "heterozygous"]
+        self.assertEqual(het(corr), ["0.0", "0.0"])
+        self.assertEqual(het(locus), ["1.0", "1.0"])
+        _, prec = parse_tsv(out["precision.tsv"])
+        _, lprec = parse_tsv(out["locus/precision.tsv"])
+        self.assertEqual([r["matched_calls"] for r in prec], ["1", "1"])
+        self.assertEqual([r["matched_calls"] for r in lprec], ["2", "2"])
+
+    def test_locus_scoring_json(self):
+        out = compute_scores(self.results, self.bdir)
+        meta = json.loads(out["locus/scoring.json"])
+        self.assertEqual(meta, {"coordinate_policy": "tsd-interval", "match_window": 100,
+                                "primary_match_window": 10, "role": "locus",
+                                "scoring_version": scoring_version()})
+
+    def test_primary_scores_unchanged(self):
+        """The primary files are exactly what scoring at the dataset's window gives."""
+        out = compute_scores(self.results, self.bdir)
+        with mock.patch.object(bench.rescore, "LOCUS_WINDOW_BP", 10):
+            same = compute_scores(self.results, self.bdir)
+        for name in ("correctness.tsv", "precision.tsv"):
+            self.assertEqual(out[name], same[name])
+            self.assertEqual(same[f"locus/{name}"], same[name])
+        self.assertEqual(json.loads(out["scoring.json"]),
+                         {"coordinate_policy": "tsd-interval", "match_window": 10,
+                          "scoring_version": scoring_version()})
+
+    def test_save_writes_locus_scores(self):
+        results = Path(self.tmp.name) / "results2"
+        cfg = load_config(self.src / "benchmark.toml")
+        register_dataset(cfg, "toy", results, self.src)
+        save_bundle(cfg=cfg, dataset="toy", caller="toycaller", results_root=results,
+                    source_root=self.src, version="1.0", dirty=False,
+                    benchmark_git_rev="f" * 40, created="t", repo_root=self.src)
+        scores = results / "bundles/toy/toycaller/1.0/scores"
+        for name in bench.rescore.SCORE_FILES:
+            self.assertTrue((scores / name).is_file(), name)
+        self.assertEqual(rescore(results, check=True), [])
+
+    def test_bundle_without_locus_scores_is_stale_and_rescore_adds_them(self):
+        scores = self.bdir / "scores"
+        out = compute_scores(self.results, self.bdir)
+        for name in ("correctness.tsv", "precision.tsv", "scoring.json"):
+            (scores / name).parent.mkdir(parents=True, exist_ok=True)
+            (scores / name).write_bytes(out[name])
+        primary = {n: (scores / n).read_bytes() for n in ("correctness.tsv",
+                                                          "precision.tsv", "scoring.json")}
+        self.assertEqual(rescore(self.results, check=True), ["toy/toycaller/1.0"])
+        self.assertFalse((scores / "locus").exists())
+        self.assertEqual(rescore(self.results), ["toy/toycaller/1.0"])
+        self.assertEqual({n: (scores / n).read_bytes() for n in primary}, primary)
+        self.assertTrue((scores / "locus/precision.tsv").is_file())
+        self.assertEqual(rescore(self.results, check=True), [])
 
 
 class TruthlessRescoreTest(unittest.TestCase):
