@@ -39,8 +39,8 @@ additive change, on a local branch, built test-first, before any new caller runs
 - On this branch the committed bundles are stale (no `scores/locus/` yet). Merging needs
   the one additive rescore, which needs its own user approval.
 
-## Next
+## Done (2026-12-19)
 
-After approval, from the main checkout, on the merged code:
-`bench rescore --check` (19 stale expected), `bench rescore`, then
-`git diff --stat` (only additions under `scores/locus/`), `bench check`, and commit.
+Merged to main (779c196) and rescored with user approval. `bench rescore` added the 57
+`scores/locus/` files to the 19 truth bundles (commit c0c9df2): no other file changed,
+and `bench check` is consistent with 0 stale bundles.
