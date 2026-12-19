@@ -7,14 +7,17 @@ Conventions, fixed 2026-12-19 before any competitor caller ran (docs/plans/
   (BED/JSON start + 1). RelocaTE2/3 report chrom:start..end and are normalized to
   start the same way. Scoring then applies the dataset's tsd-interval policy.
 - te_family: the tool's family name, mapped back to the benchmark library's header
-  name when the adapter had to rename TEs (McClintock forbids '#', '/', '-', ...).
+  name. Every adapter gives the tool the same renamed library (safe_te_name): the
+  benchmark names are "Name#Class/Family", and tools treat '#' (RepeatMasker class),
+  ':' (TEMP2 column 4) and '|' (TELR nested families) as separators.
   TELR nested insertions ("a|b") use the first listed family.
 - tsd: the tool's TSD sequence when it reports one, else "UNK".
 - status: "homozygous"/"heterozygous" only when the tool reports a diploid genotype
   (TELR's Sniffles 1/1, 0/1); otherwise "unknown". Status accuracy is therefore not
   comparable for tools without genotypes; detection metrics (F1) are.
-- TEMP2 filter: McClintock 2's published post-processing defaults
-  (config/temp2/temp2_post.py at 1e1d993: support class "1p1" and frequency >= 0.1).
+- TEMP2 filter: support class "1p1" and frequency >= 0.1, the published default of
+  the McClintock 2 benchmark (bergmanlab/mcclintock config/temp2/temp2_post.py at
+  1e1d993); TEMP2's README asks users to filter low-support calls but gives no rule.
 """
 from __future__ import annotations
 
@@ -23,8 +26,9 @@ import re
 from pathlib import Path
 from typing import Iterator
 
-# McClintock README "McClintock Input Files": invalid symbols in feature names.
-_MCC_INVALID = re.compile(r"""[;&()|*?\[\]~{}<!^",\\$/+\-#\s]""")
+# Characters replaced in TE names: shell/meta symbols, separators the tools use
+# (# RepeatMasker class, : TEMP2 fields, | TELR nested families) and whitespace.
+_UNSAFE = re.compile(r"""[;&()|*?\[\]~{}<!^",\\$/+\-#:\s]""")
 
 TEMP2_CLASSES = ("1p1",)
 TEMP2_MIN_FREQUENCY = 0.1
@@ -35,13 +39,13 @@ class BenchInputError(ValueError):
     """A caller output or input file does not have the documented format."""
 
 
-def mcclintock_safe_name(name: str) -> str:
-    """Library header name -> a McClintock-safe family name.
+def safe_te_name(name: str) -> str:
+    """Library header name -> a tool-safe family name.
 
     Drops the RepeatMasker "#class/family" suffix, then replaces each invalid symbol
     with "_".
     """
-    return _MCC_INVALID.sub("_", name.split("#", 1)[0])
+    return _UNSAFE.sub("_", name.split("#", 1)[0])
 
 
 def sanitize_te_fasta(text: str) -> tuple[str, dict[str, str]]:
@@ -50,7 +54,7 @@ def sanitize_te_fasta(text: str) -> tuple[str, dict[str, str]]:
     for line in text.splitlines():
         if line.startswith(">"):
             original = line[1:].split()[0] if line[1:].split() else ""
-            safe = mcclintock_safe_name(original)
+            safe = safe_te_name(original)
             if not safe or safe == "_" * len(safe):
                 raise BenchInputError(f"TE name {original!r} has no usable characters")
             if safe in mapping:
@@ -81,32 +85,11 @@ def _row(chrom, position, family, tsd, strand, status, caller, sample) -> dict:
             "caller": caller, "sample": sample}
 
 
-def parse_mcclintock_bed(path, caller: str, sample: str,
-                         name_map: dict[str, str]) -> Iterator[dict]:
-    """Non-reference rows of a McClintock <sample>_<method>_nonredundant.bed."""
-    with open(path) as fh:
-        for n, line in enumerate(fh, 1):
-            line = line.rstrip("\n")
-            if not line or line.startswith(("track", "#")):
-                continue
-            f = line.split("\t")
-            if len(f) < 6:
-                raise BenchInputError(f"{path}:{n}: expected 6 BED columns")
-            parts = f[3].split("|")
-            if len(parts) < 5:
-                raise BenchInputError(f"{path}:{n}: BED name {f[3]!r} is not "
-                                      "family|type|...|sample|method")
-            if parts[1] != "non-reference":
-                continue
-            yield _row(f[0], int(f[1]) + 1, name_map.get(parts[0], parts[0]), "UNK",
-                       f[5], "unknown", caller, sample)
-
-
 def parse_temp2_insertion_bed(path, caller: str, sample: str,
                               name_map: dict[str, str] | None = None,
                               classes=TEMP2_CLASSES,
                               min_frequency: float = TEMP2_MIN_FREQUENCY) -> Iterator[dict]:
-    """TEMP2 <prefix>.insertion.bed (15 columns), McClintock 2's post filter applied."""
+    """TEMP2 <prefix>.insertion.bed (15 columns), the published post filter applied."""
     name_map = name_map or {}
     with open(path) as fh:
         for n, line in enumerate(fh, 1):

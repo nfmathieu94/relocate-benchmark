@@ -1,8 +1,6 @@
 """lib/competitor_calls.py: parse competitor caller outputs into the normalized schema.
 
 Fixtures are tiny synthetic files written in each tool's documented format:
-- McClintock 2 <sample>_<method>_nonredundant.bed (README "McClintock Output";
-  name built in scripts/<method>/<method>_post.py, e.g. temp2_post.py at 1e1d993)
 - TEMP2 <prefix>.insertion.bed (README "Outputs", 6+8 = 15 columns, 0-based BED)
 - TELR <sample>.telr.json (docs/03_Output_Files.md; list written by TELR_output.py)
 """
@@ -15,17 +13,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.calls import NORMALIZED_HEADER
 from lib.competitor_calls import (
-    BenchInputError, mcclintock_safe_name, parse_mcclintock_bed, parse_telr_json,
+    BenchInputError, parse_telr_json, safe_te_name,
     parse_temp2_insertion_bed, read_name_map, sanitize_te_fasta, write_name_map,
 )
 
 
 class SanitizeTest(unittest.TestCase):
     def test_safe_name_strips_class_suffix_and_invalid_symbols(self):
-        self.assertEqual(mcclintock_safe_name("Os0004_Gaijin#MITE/Tourist"), "Os0004_Gaijin")
-        self.assertEqual(mcclintock_safe_name("mPing#DNA/Harbinger"), "mPing")
-        self.assertEqual(mcclintock_safe_name("Ty1-copia+x(1)"), "Ty1_copia_x_1_")
-        self.assertEqual(mcclintock_safe_name("plain"), "plain")
+        self.assertEqual(safe_te_name("Os0004_Gaijin#MITE/Tourist"), "Os0004_Gaijin")
+        self.assertEqual(safe_te_name("mPing#DNA/Harbinger"), "mPing")
+        self.assertEqual(safe_te_name("Ty1-copia+x(1)"), "Ty1_copia_x_1_")
+        self.assertEqual(safe_te_name("plain"), "plain")
+
+    def test_safe_name_replaces_tool_field_separators(self):
+        # TEMP2 joins name:start:end:strand; TELR joins nested families with "|"
+        self.assertEqual(safe_te_name("a:b|c"), "a_b_c")
 
     def test_sanitize_fasta_renames_headers_and_maps_back(self):
         fa = ">Os0004_Gaijin#MITE/Tourist desc\nACGT\nAC\n>mPing#DNA/Harbinger\nGG\n"
@@ -58,41 +60,6 @@ def _write(tmp, name, text):
     return path
 
 
-class McClintockBedTest(unittest.TestCase):
-    BED = (
-        'track name="S1_temp2" description="S1_temp2"\n'
-        "Chr1\t999\t1002\tmPing|non-reference|0.5|S1|temp2|sr|\t0\t+\n"
-        "Chr1\t4999\t5000\tOs0004_Gaijin|non-reference|1.0|S1|temp2|rp|\t0\t.\n"
-        "Chr2\t100\t530\tmPing|reference|NA|S1|temp2|nonab|\t0\t-\n"
-    )
-
-    def test_non_reference_rows_only_one_based_start(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            bed = _write(tmp, "S1_temp2_nonredundant.bed", self.BED)
-            rows = list(parse_mcclintock_bed(bed, caller="mcc-temp2", sample="S1",
-                                             name_map={"Os0004_Gaijin": "Os0004_Gaijin#MITE/Tourist"}))
-        self.assertEqual(rows, [
-            {"chrom": "Chr1", "position": 1000, "te_family": "mPing", "tsd": "UNK",
-             "strand": "+", "status": "unknown", "caller": "mcc-temp2", "sample": "S1"},
-            {"chrom": "Chr1", "position": 5000, "te_family": "Os0004_Gaijin#MITE/Tourist",
-             "tsd": "UNK", "strand": ".", "status": "unknown", "caller": "mcc-temp2",
-             "sample": "S1"},
-        ])
-        self.assertEqual(sorted(rows[0]), sorted(NORMALIZED_HEADER))
-
-    def test_empty_file_gives_no_rows(self):
-        # McClintock touches an empty nonredundant BED when a method finds nothing
-        with tempfile.TemporaryDirectory() as tmp:
-            bed = _write(tmp, "x.bed", "")
-            self.assertEqual(list(parse_mcclintock_bed(bed, "c", "S1", {})), [])
-
-    def test_malformed_name_refuses(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            bed = _write(tmp, "x.bed", "Chr1\t1\t2\tnopipes\t0\t+\n")
-            with self.assertRaisesRegex(BenchInputError, "name"):
-                list(parse_mcclintock_bed(bed, "c", "S1", {}))
-
-
 TEMP2_HEADER = ("#Chr\tStart\tEnd\tTransposonName\tTransposonFrequency\tStrand\tClass\t"
                 "SupportReads\tReferenceReads\t5primeSupport\t3primeSupport\tTSD\t"
                 "Reliability\t5primeJunctionSupport\t3primeJunctionSupport\n")
@@ -109,7 +76,7 @@ class Temp2BedTest(unittest.TestCase):
             bed = _write(tmp, "S1.insertion.bed", text)
             return list(parse_temp2_insertion_bed(bed, caller="temp2", sample="S1", **kw))
 
-    def test_mcclintock_post_filter_1p1_and_frequency(self):
+    def test_published_post_filter_1p1_and_frequency(self):
         rows = self._parse(TEMP2_HEADER
                            + temp2_row("Chr1", 999, 1002, "mPing", 0.5, "+", "1p1")
                            + temp2_row("Chr1", 2000, 2003, "mPing", 0.5, "-", "2p")

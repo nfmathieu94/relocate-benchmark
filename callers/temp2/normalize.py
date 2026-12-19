@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Normalize TEMP2 <sample>.insertion.bed -> calls.normalized.tsv.
 
-Applies McClintock 2's published TEMP2 post filter (support class 1p1, frequency
->= 0.1) and restores the benchmark library's TE names.
+Applies the published TEMP2 post filter of the McClintock 2 benchmark (support class
+1p1, frequency >= 0.1; lib/competitor_calls.py) and restores the library's TE names.
 """
 import argparse
 import sys

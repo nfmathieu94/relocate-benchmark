@@ -1,4 +1,4 @@
-"""callers/{mcclintock,temp2,telr}: run.sh with stub tools, normalize.py, keep lists.
+"""callers/{temp2,telr}: run.sh with stub tools, normalize.py, keep lists.
 
 No real tool is installed or run: each stub records its argv and writes a tiny output
 in the tool's documented format, so the exact command and the normalized calls are
@@ -28,16 +28,7 @@ with open(os.environ["STUB_LOG"], "a") as log:
     log.write(json.dumps({"tool": name, "argv": args}) + "\n")
 def opt(flag):
     return args[args.index(flag) + 1]
-if name == "mcclintock.py":
-    out = Path(opt("-o")) / opt("-s") / "results"
-    for method in opt("-m").split(","):
-        d = out / method
-        d.mkdir(parents=True, exist_ok=True)
-        (d / f"{opt('-s')}_{method}_nonredundant.bed").write_text(
-            'track name="x" description="x"\n'
-            f"Chr1\t999\t1002\tmPing|non-reference|1.0|{opt('-s')}|{method}|sr|\t0\t+\n"
-            f"Chr1\t4999\t5002\tOs0004_Gaijin|reference|NA|{opt('-s')}|{method}|nonab|\t0\t-\n")
-elif name == "TEMP2":
+if name == "TEMP2":
     out = Path(opt("-o"))
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{opt('-p')}.insertion.bed").write_text(
@@ -72,7 +63,7 @@ class AdapterCase(unittest.TestCase):
         self.inputs = root / "in"
         self.inputs.mkdir()
         for name in ("R1.fq.gz", "R2.fq.gz", "reads.fastq.gz", "ref.fa", "ref.fa.bwt",
-                     "te_bed6.bed", "inrefTEs.gff", "taxonomy.tsv"):
+                     "te_bed6.bed"):
             (self.inputs / name).write_text("x\n")
         (self.inputs / "te.fa").write_text(TE_FASTA)
         self.outdir = root / "work" / "S1"
@@ -139,60 +130,6 @@ class AdapterCase(unittest.TestCase):
         self.assertIn("refusing", result.stderr)
 
 
-class McClintockAdapterTest(AdapterCase):
-    adapter = "mcclintock"
-    tools = ("mcclintock.py",)
-
-    def setUp(self):
-        super().setUp()
-        self.env.update(R1=str(self.inputs / "R1.fq.gz"), R2=str(self.inputs / "R2.fq.gz"),
-                        MCC_METHODS="relocate2,temp2", MCC_HOME=str(self.stub),
-                        MCC_GFF=str(self.inputs / "inrefTEs.gff"),
-                        MCC_TAXONOMY=str(self.inputs / "taxonomy.tsv"))
-
-    def test_command_is_exact(self):
-        result = self.run_adapter()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        e, safe = self.env, str(self.outdir / "inputs" / "te_library.safe.fa")
-        self.assertEqual(self.calls("mcclintock.py"), [[
-            "-r", e["REFERENCE"], "-c", safe, "-g", e["MCC_GFF"], "-t", e["MCC_TAXONOMY"],
-            "-1", e["R1"], "-2", e["R2"], "-p", "4", "-m", "relocate2,temp2",
-            "-s", "S1", "-k", "minimal", "-o", str(self.outdir / "raw")]])
-        self.assert_safe_library()
-        self.assertTrue((self.outdir / ".run_complete").is_file())
-        self.assert_rerun_safe()
-
-    def test_normalize_per_method_files(self):
-        self.assertEqual(self.run_adapter().returncode, 0)
-        self.normalize(read=False)
-        # several methods: no single calls.normalized.tsv (the pipeline scores one caller)
-        self.assertFalse((self.outdir / "calls.normalized.tsv").exists())
-        for method in ("relocate2", "temp2"):
-            with open(self.outdir / f"calls.mcc-{method}.normalized.tsv") as fh:
-                rows = list(csv.DictReader(fh, delimiter="\t"))
-            self.assertEqual([(r["position"], r["te_family"], r["caller"]) for r in rows],
-                             [("1000", "mPing#DNA/Harbinger", f"mcc-{method}")])
-
-    def test_single_method_writes_calls_normalized(self):
-        self.assertEqual(self.run_adapter(MCC_METHODS="temp2").returncode, 0)
-        rows = self.normalize()
-        self.assertEqual([(r["chrom"], r["position"], r["caller"]) for r in rows],
-                         [("Chr1", "1000", "mcc-temp2")])
-
-    def test_unknown_method_refuses(self):
-        result = self.run_adapter(MCC_METHODS="temp2,bogus")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("bogus", result.stderr)
-
-    def test_missing_annotation_refuses(self):
-        result = self.run_adapter(MCC_GFF=str(self.inputs / "missing.gff"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.calls("mcclintock.py"), [])
-
-    def test_refuses_partial_dir(self):
-        self.assert_refuses_partial_dir()
-
-
 class Temp2AdapterTest(AdapterCase):
     adapter = "temp2"
     tools = ("TEMP2",)
@@ -213,7 +150,7 @@ class Temp2AdapterTest(AdapterCase):
         self.assert_safe_library()
         self.assert_rerun_safe()
 
-    def test_normalize_applies_mcclintock_filter_and_names(self):
+    def test_normalize_applies_published_filter_and_names(self):
         self.assertEqual(self.run_adapter().returncode, 0)
         rows = self.normalize()
         self.assertEqual(rows, [{"chrom": "Chr1", "position": "1000",
@@ -272,8 +209,7 @@ class TelrAdapterTest(AdapterCase):
 
 class KeepListTest(unittest.TestCase):
     def test_keep_lists_exist_and_name_final_tables(self):
-        expected = {"mcclintock": "raw/*/results/*/*_nonredundant.bed",
-                    "temp2": "raw/*.insertion.bed", "telr": "raw/*.telr.json"}
+        expected = {"temp2": "raw/*.insertion.bed", "telr": "raw/*.telr.json"}
         for adapter, glob in expected.items():
             text = (REPO_ROOT / "callers" / adapter / "keep.txt").read_text()
             self.assertIn(glob, text.splitlines(), adapter)

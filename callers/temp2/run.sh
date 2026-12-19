@@ -4,15 +4,17 @@
 #
 # Contract (env vars):
 #   Required: SAMPLE R1 R2 REFERENCE TE_LIBRARY OUTDIR THREADS
-#             TEMP2_TE_BED  reference TE copies (bed6), from the same RepeatMasker run
-#                           with the benchmark library that McClintock's annotation uses
-#   Optional: TEMP2_HOME (dir holding the TEMP2 script; env.sh sets the pinned clone)
+#             TEMP2_TE_BED  reference TE copies (bed6): RepeatMasker run once on the
+#                           reference with the safe benchmark library (docs/plans/
+#                           2026-12-19-competitor-batch1.md)
+#   Optional: TEMP2_HOME (dir holding the TEMP2 script; default: the pinned clone in env/callers/temp2/src)
 #
 # Fixed parameters (TEMP2 README, before any run): all `insertion` defaults
 # (-M 2 -m 5 -U 0.8 -N 300, fragment length estimated); TEMP2 maps the reads itself
 # with bwa (-I = the reference's bwa index, the one RelocaTE2 also uses). The call
-# filter (support class 1p1, frequency >= 0.1, McClintock 2's published default) is
-# applied in normalize.py, so the native output stays unfiltered.
+# filter (support class 1p1, frequency >= 0.1: the published McClintock 2 benchmark
+# default, since TEMP2 gives no rule) is applied in normalize.py, so the native
+# output stays unfiltered.
 #
 # Output: $OUTDIR/raw/$SAMPLE.insertion.bed
 set -euo pipefail

@@ -1,162 +1,199 @@
-# Competitor batch 1: McClintock 2 harness, TEMP2, TELR (plan)
+# Competitor callers: selection, pixi layout, batch 1 (revised plan)
 
-Date: 2026-12-19. Branch `feat/competitors-batch1`.
+Date: 2026-12-19 (revised the same day). Branch `feat/competitors-batch1`.
 
-- **Scope.** The user approved, relayed by the relocate-dev orchestrator, planning and
-  preparing exactly these three tools. That covers reading the documentation, adapters
-  with tests, fixed parameters and this plan.
-- **Not approved yet:** installing anything, running any caller, and any Slurm job.
-- **Fairness.** Every caller gets the same reads, reference and benchmark TE library.
-  Parameters are fixed here, before any result exists.
+**What the user decided (relayed by the relocate-dev orchestrator):**
+- Use standalone TEMP2 v1.0.3.
+- Drop McClintock. The goal is a modern benchmark: current, popular TE callers, each
+  run from its own current release.
+- Keep the callers in pixi, with pinned versions and committed lockfiles.
 
-Documentation read (official only): the README of McClintock (bergmanlab/mcclintock at
-1e1d993, plus its `config/temp2/*`, `internal/install.py` and `scripts/temp2/*`); the
-TEMP2 README (weng-lab/TEMP2); TELR's README and `docs/01–03` (bergmanlab/TELR v1.1),
-plus `src/telr/TELR_output.py` and `telr.py` for the output format and sample naming.
+**Not approved yet:** creating environments, installing tools, running callers, Slurm
+jobs, the annotation job, editing the pinned array script.
 
-## Conventions for all three (fixed now, `lib/competitor_calls.py`)
+**Fairness rules stay:** every caller gets the same reads, reference and TE library.
+Parameters are fixed from each tool's documentation before any result exists.
 
-- **Position.** The 1-based first base of the insertion interval the tool reports
-  (BED/JSON start + 1). This is the same rule as RelocaTE2/3 (`chrom:start..end` →
-  start). Scoring then applies the dataset's tsd-interval policy.
-- **TE names.** McClintock forbids `# / - +` and similar characters. All benchmark
-  names are `Name#Class/Family`. Every adapter writes the same safe library
-  (`inputs/te_library.safe.fa`: the `#...` suffix dropped, other invalid characters
-  replaced by `_`, collisions refused) and `inputs/te_name_map.tsv`. normalize.py maps
-  names back, and scoring compares families as before.
-- **TSD.** The tool's TSD when it reports one, else `UNK`.
-- **Status.**
-  - Only TELR reports a diploid genotype (Sniffles 1/1 → homozygous, 0/1 →
-    heterozygous); everything else is `unknown`.
-  - So status accuracy is not comparable across tools; detection metrics are.
-- **TELR nested families** (`a|b`): the first listed family.
+## 1. Selection criteria (all checked from each tool's official repository)
 
-## Per tool
+| # | Criterion | Why |
+|---|---|---|
+| C1 | **In scope.** Individual resequencing reads vs a reference, a **user-supplied TE library**, non-reference insertion positions **with a TE family** | Scoring matches the family. Same inputs for every caller (RelocaTE3's task). |
+| C2 | **Not organism-locked.** No human-only models, priors or bundled libraries | The benchmark is rice. |
+| C3 | **Current.** A release or code commit in the last 3 years (since 2023-12), and it runs on current Python 3 (no py2.7-only) | "Up to date" |
+| C4 | **Used.** About 25+ citations (Europe PMC count) or use in an independent published benchmark | "Popular" |
+| C5 | **Reproducible.** Installable from conda-forge/bioconda or as a pinned source commit inside pixi; a container only if nothing else works | The user's pixi rule |
 
-### 1. McClintock 2 (harness), tested first on ONE sample
+**Version rule.** Use the latest tagged release. When development has continued more
+than 2 years past the last tag, pin the latest commit on the default branch instead,
+and record both.
 
-- **Install.** `module avail` shows `mcclintock/2.0.0`. Its 12 component methods and
-  their conda envs are pre-installed (read-only, `$MCCLINTOCKHOME`), so this needs
-  no install if it runs. If its envs fail on the read-only prefix, the fallback is our
-  own clone at 1e1d993 with `--install -m relocate2,temp2`. That fallback is an
-  install and would need approval.
-- **Version.** McClintock 2.0.0 (release 2021-09).
-  - Caveat: its TEMP2 is pinned to 4d25d05 (2021-01-26), 30 commits before TEMP2's
-    current v1.0.3. That leaves out the strand-assignment fixes (2021-10, 2025-04) and
-    the `-U` fix (2026-06).
-- **License.** A BSD-style license in the README; no download gate.
-- **Fixed parameters.**
-  - Untrimmed reads, no trimgalore, like every other caller.
-  - `-k minimal`; McClintock's default post-processing filters.
-  - Methods for the test: `relocate2,temp2`.
-- **Reference TE annotation.** The benchmark library's names do not match our
-  RepeatMasker `.out` (0 of 500 families shared). So run McClintock once with
-  `--make_annotations` on the safe benchmark library, which is the documented default:
-  RepeatMasker with the consensus library. The same annotation, converted to bed6,
-  feeds TEMP2's `-t`.
-- **Sample.** `ricetelib` `cov15x_rep1`. Reasons:
-  - It is the main short-read leaderboard dataset.
-  - Its 500-family library exercises the name mapping.
-  - It is at middle coverage.
-  - RelocaTE2 and RelocaTE3 (blat/bwa aln) results already exist for exactly this
-    sample, so McClintock's `relocate2` output can be checked against our own
-    RelocaTE2 adapter.
-  - This one run is a feasibility and harness check. It is not a leaderboard bundle.
-- **Expected cost (estimates).**
-  - Annotation step: about 16 CPU, 16 GB, 4–12 h (RepeatMasker on 373 Mb).
-  - Sample: about 8 CPU, 32 GB, 12–24 h. Our own RelocaTE2 took 6 h and 6.8 GB at
-    15x, and McClintock adds its own bwa mapping.
-  - Disk: 30–60 GB transient (BAM, McClintock's copies of the reads). Prune after saving.
-- **Adapter.** `callers/mcclintock/{run.sh, env.sh, normalize.py, keep.txt}`.
-  - It writes `calls.mcc-<method>.normalized.tsv` per method.
-  - With one method it also writes `calls.normalized.tsv` (caller `mcc-<method>`).
-- **Risks.**
-  - Built for yeast, so scaling to rice is untested (RepeatMasker time, disk, snakemake
-    5.32).
-  - The module is a 2021 snapshot.
-  - The temp2 component is an old TEMP2.
+## 2. Candidates checked (2026-12-19)
 
-### 2. TEMP2 (short read), standalone
+Data come from the GitHub API (last push, latest release, stars, license), the
+anaconda.org API (bioconda) and Europe PMC (citations).
 
-- **Install.** No module. Plan: a clone of weng-lab/TEMP2 at tag v1.0.3 (01c126c)
-  into a tools dir. TEMP2 ships precompiled helpers, plus a small pixi env with its
-  documented dependencies: python 3, samtools ≥ 1.9, bedtools, gawk. Needs approval.
-- **Version.** v1.0.3 (2026-06-26).
-- **License.** GPL-3.0; no gate.
-- **Fixed parameters.** `TEMP2 insertion` with all defaults: `-M 2 -m 5 -U 0.8 -N 300`,
-  fragment length estimated, no `-A/-T/-L/-S`. `-I` is the reference's bwa index, the
-  one RelocaTE2 also uses. TEMP2 maps the reads itself.
-- **Call filter.** McClintock 2's published default: support class `1p1` and
-  frequency ≥ 0.1. It is applied in normalize.py; the native output stays unfiltered.
-  - Why: the TEMP2 README asks users to filter low-support calls but gives no rule,
-    and singletons are its de-novo/somatic class.
-  - Consequence: low-frequency somatic truth events will mostly be missed by design.
-    This will be reported per biological class.
-- **Recommendation: standalone v1.0.3 rather than TEMP2 via McClintock**, because the
-  McClintock pin is a 2021 pre-release with known strand bugs. Running the old one
-  would be unfair to TEMP2. The McClintock test still runs its temp2 component on the
-  one sample, for information only.
-- **Dataset.** After a 1-sample check: `ricetelib` (9 samples), then `mping` (9). Both
-  are short-read truth datasets, the same ones RelocaTE2/3 ran on.
-- **Expected cost.** About 8 CPU and 16–32 GB. 2–6 h at 5x, 6–12 h at 15x, 12–24 h at
-  30x (bwa mapping dominates). 10–40 GB transient per sample.
-- **Adapter.** `callers/temp2/{run.sh, env.sh, normalize.py, keep.txt}`.
-- **Risks.**
-  - The Python 2 → 3 change in 2024.
-  - The `-S` length-check default is described inconsistently (the TEMP2 help text
-    differs from McClintock's comment); we use the default either way.
-  - MITE families (short elements) are untested in TEMP2's paper.
+| Tool | Reads | Last code / release | Cites | bioconda | C1 | C2 | C3 | C4 | C5 | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **TEMP2** | short PE | 2026-08 / v1.0.3 (2026-06) | 53 | no | ✓ | ✓ | ✓ | ✓ (McClintock 2, TEforest benchmarks) | source + pixi deps | **Batch 1** |
+| **TLDR** | long (ONT, PacBio) | 2025-07 code, 2026-03 data / 1.2.2 (2021) | 183 | no | ✓ (`-e` user TE fasta) | ✓ (human libs bundled, any lib accepted) | ✓ | ✓ | pip-from-git + bioconda deps | **Batch 1** |
+| **TELR** | long | 2023-07 / v1.1 (2023-04) | 24 | 1.1 | ✓ | ✓ (Drosophila) | ✗ (just over 3 y) | ~ | bioconda | **Batch 1**, kept as instructed: the closest non-human long-read competitor; flagged as unmaintained since 2023 |
+| Sniffles2 + TE annotation | long | 2026-10 / v2.8.1 | 574 | 2.8.1 | needs our annotation step | ✓ | ✓ | ✓ | bioconda | Batch 2: general-SV baseline (not a TE caller) |
+| GraffiTE | long reads or assemblies | 2026-11 / v1.1.0.0 | 39 | no | ✓ | ✓ (maize, Drosophila) | ✓ | ✓ | Nextflow + official container only | Batch 2 (needs a container; pangenome-relevant) |
+| INSurVeyor + TE annotation | short | 2025-08 / 1.1.3 | 36 | 1.1.3 | needs our annotation | ✓ (plants) | ✓ | ✓ | bioconda | Batch 2: short-read SV baseline |
+| TrEMOLO | long + assembly | 2026-12 / v3.0.0-beta.1 | 23 | no | ✓ | ✓ | ✓ | ~ | unclear | Later (v3 is in beta) |
+| RetroSeq | short | 2022-11 / v1.5 (2016) | 178 | no | ✓ | ✓ | ✗ | ✓ | source (Perl) | Optional "legacy" track |
+| TEFLoN | short | 2021-03 / none | 79 | no | ✓ | ✓ | ✗ (py2.7) | ✓ | py2.7 only | Out (C3) |
+| Jitterbug | short | 2017 / none | 30 | no | ✓ | ✓ | ✗ (py2.7) | ✓ | py2.7 | Out (C3) |
+| ngs_te_mapper2 | short | 2023-02 / 1.0.2 (2021) | 26 | 1.0.2 | ✓ | ✓ | ✗ (just over 3 y) | ~ | bioconda | Optional legacy track |
+| TEBreak | short | 2023-05 / 1.1 (2020) | 87 | no | ✓ | human-oriented | ✗ | ✓ | source | Out |
+| TEPID | short | 2020 / 0.10 | 182 | 0.10 | ✓ | ✓ (Arabidopsis) | ✗ | ✓ | bioconda | Optional legacy track |
+| ITIS | short | 2017 / none | 42 | no | ✓ | ✓ | ✗ | ✓ | source | Out (C3) |
+| TEF | short | 2026-04 / v1.4 | 3 | no | ✗ (no TE library: library-free, reports TE ends, not families) | ✓ | ✓ | ✗ | source | Out (C1); fits a future library-free track |
+| TEforest | short | 2026-03 / v0.1.0-rc.6 | n/a | no | needs per-organism training | ~ | ✓ | ✗ | source | Deferred (training on our truth would leak) |
+| sTELLeR | long | 2024-11 / none | 10 | no | ✓ | human-validated | ✓ | ✗ | source | Watch |
+| xTea, MELT, MEGAnE, DeepMEI, MEHunter, PALMER | — | — | — | — | — | ✗ human | — | — | (MELT: license gate) | Out (C2) |
 
-### 3. TELR (long read)
+**Finding.** Among short-read, library-based TE callers, **TEMP2 is the only one that
+is both maintained and popular**. The other well-cited short-read tools (RetroSeq,
+TEFLoN, TEPID, Jitterbug) are from 2016–2021, and two need Python 2.7. A modern
+short-read comparison therefore needs the general insertion caller (INSurVeyor) as
+a second, modern baseline.
 
-- **Install.**
-  - No module for telr or sniffles; ngmlr 0.2.7 and wtdbg2 2.5 modules exist.
-  - Plan: the BioContainer for bioconda `telr` 1.1, pulled as a pinned apptainer image
-    to `callers/telr/images/telr.sif`. This is the same pattern as the RelocaTE2
-    containers, and it fixes the 2021 py3.6 dependency set (Sniffles 1.0.12,
-    RepeatMasker, wtdbg2, flye).
-  - The pull needs approval.
-- **Version.** v1.1 (406a704, 2023-04).
-- **License.** BSD-2-Clause; no gate.
-- **Fixed parameters.**
-  - All documented defaults: `--aligner ngmlr`, wtdbg2 assembly and polishing,
-    `-p 1`, RepeatMasker family annotation.
-  - The documented platform preset: `-x ont` for ONT/ONT-HQ, `-x pacbio` for HiFi and
-    CLR.
-  - minimap2 is offered but is not the default. I keep the default so nothing is tuned.
-- **Dataset.** After a 1-sample check (`ricetelib_lr` `ont-hq_cov15x_rep1`):
-  - `ricetelib_lr`: all 18 samples, the same as RelocaTE3 long-read L8;
-  - `real_ont`: 5 lines, truthless, for concordance with short-read callers.
-- **Expected cost.** About 16 CPU and 32–64 GB. 12–48 h at 15x; 30x is longer.
-  NGMLR on a 373 Mb genome is the main cost. 20–50 GB transient. For comparison,
-  RelocaTE3 L8 took a median of 21 min per sample.
-- **Adapter.** `callers/telr/{run.sh, env.sh, normalize.py, keep.txt}`. Reads are
-  staged as `inputs/<sample>.<ext>`, because TELR names its outputs after the reads
-  file.
-- **Risks.**
-  - NGMLR runtime at rice scale.
-  - The `pacbio` preset was designed for CLR, so HiFi may behave differently.
-  - The 2021 container.
-  - TELR was validated in Drosophila only.
+## 3. Proposed batches
 
-## Reporting (10 bp and 100 bp)
+- **Batch 1:**
+  - TEMP2 v1.0.3 (short read);
+  - TLDR at commit 46d9718 (long read). Its last tag, 1.2.2, is from 2021 and 32
+    commits behind; per the version rule, the latest commit is pinned and both are
+    recorded;
+  - TELR v1.1 (long read).
+- **Batch 2, baselines (needs a decision):**
+  - Sniffles2 + TE annotation (long read);
+  - INSurVeyor + TE annotation (short read).
+  - Both need one fixed annotation rule written before any run: RepeatMasker with the
+    same safe library on the inserted sequence. The family is the one covering the most
+    bases, and the insertion is kept if at least half of it is masked.
+- **Batch 2/3:** GraffiTE, which needs its official container.
+- **Optional legacy track:** RetroSeq, TEPID, ngs_te_mapper2, labelled as
+  unmaintained. Only if the user wants historical baselines.
 
-- Each bundle gets both windows automatically:
-  - `scores/` holds the primary 10 bp tsd-interval window, the headline and ranking;
-  - `scores/locus/` holds the 100 bp locus window, shown beside it.
-- The leaderboard ranks by 10 bp F1 per dataset; locus F1 is a second column.
-- Status accuracy is shown only for tools that genotype; TSD-exact only for tools that
-  report TSDs.
-- Each run gets its own run record (`results/runs/<date>-<slug>/run.md`) with the
-  version, install pin, parameters and the reason for the run.
+## 4. Pixi layout
 
-## Not done yet (next, after approval)
+```
+env/callers/
+  README.md              how to rebuild; version rule; update policy
+  temp2/pixi.toml        deps from conda-forge/bioconda + task `fetch` (pinned clone)
+  temp2/pixi.lock        committed
+  temp2/src/             gitignored: TEMP2 at 01c126c (v1.0.3), checked by `fetch`
+  tldr/pixi.toml         bioconda deps + pypi git dependency tldr @ 46d9718
+  tldr/pixi.lock         committed
+  telr/pixi.toml         bioconda telr ==1.1 (its recipe pins the 2021 dependency set)
+  telr/pixi.lock         committed
+```
 
-- **Pipeline wiring.** Add `MCC_METHODS MCC_GFF MCC_TAXONOMY TEMP2_TE_BED` to
-  `pipeline/config_env.py` ADAPTER_ENV_MAP and to `CALLER_VARIABLES`. The latter lives
-  in `pipeline/run_benchmark_array.sh`, which is hash-pinned in
-  `config/checkpoint-213a0df.source.json`, so the pin must be updated too. Also add
-  disabled caller blocks to the configs.
-- **A GFF→bed6 converter** for TEMP2's `-t`, written test-first.
-- **Install** (module check, TEMP2 clone + pixi env, TELR image pull), the
-  annotation job, then the 1-sample runs. Each needs its own approval.
+- **One manifest and lockfile per tool, not one manifest with many environments:**
+  - **Independent solves.** TELR pins a py3.6-era stack; TLDR needs py ≥ 3.8.
+  - **Isolated provenance.** A tool's lock hash changes only when that tool changes.
+    The bench records `lock_sha256` in each caller-version record (the hook already
+    does this for RelocaTE3), so updating TLDR never changes TEMP2's provenance.
+  - **Clean updates.** Updating one tool cannot quietly re-solve another.
+- **Channels:** conda-forge, then bioconda. Platform: linux-64. Exact versions use
+  `==`; the lockfile pins builds and hashes.
+- **Source tools** (TEMP2: bash/Perl/R/Python scripts, not packaged):
+  - The pixi task `fetch` clones at the pinned commit into `src/` and refuses
+    if `git rev-parse HEAD` differs.
+  - TEMP2's bundled binaries (bwa, bedtools, ...) are what its README says it uses;
+    the pixi env supplies python3, R (r-base), perl, gawk and samtools ≥ 1.9.
+- **Python tools from git** (TLDR): `[pypi-dependencies] tldr = { git = "...", rev =
+  "46d9718..." }`. Locked to that commit. Other dependencies follow its `tldr.yml`
+  (exonerate, mafft, minimap2, samtools/tabix, pysam, scikit-learn, bx-python).
+- **Rebuilding from the repo:**
+  - `pixi install --frozen --manifest-path env/callers/<tool>/pixi.toml`, plus
+    `pixi run --manifest-path ... fetch` for source tools.
+  - `--frozen` installs exactly the lock, never re-solving.
+  - Each adapter's env.sh activates its environment with
+    `pixi shell-hook --frozen`; no module or container is needed.
+- **Updates:** only by an explicit `pixi update` (or a new pinned rev) on a branch.
+  The new lock is committed, and the next run gets a new run record. That is a new
+  caller version.
+- **Where things live:** environments go under `env/callers/*/.pixi` on /bigdata
+  (gitignored); the package cache goes on /scratch (pixi already redirects it).
+
+## 5. Per-tool fixed parameters (from documentation, before any run)
+
+- **TEMP2 v1.0.3, `TEMP2 insertion`.**
+  - All defaults: `-M 2 -m 5 -U 0.8 -N 300`, fragment length estimated, no
+    `-A/-T/-L/-S`.
+  - `-I` is the reference's bwa index (the same one RelocaTE2 uses).
+  - `-t` is a bed6 of reference TE copies, from one RepeatMasker run of the safe
+    benchmark library on the reference. That run needs approval.
+  - Call filter: support class `1p1` and frequency ≥ 0.1. This is the published default
+    of the McClintock 2 benchmark; TEMP2's README asks for filtering without a rule. It
+    is applied in normalize, so the raw output is kept.
+- **TELR v1.1.**
+  - All defaults (NGMLR, wtdbg2 assembly and polishing, 1 polishing round).
+  - The documented presets: `-x ont` for ONT/ONT-HQ, `-x pacbio` for HiFi/CLR.
+- **TLDR @ 46d9718.**
+  - Reads are mapped with minimap2 (the TLDR README requires a minimap2-indexed
+    reference and a BAM).
+  - The minimap2 preset follows the platform: `map-ont` for ONT, `map-hifi` for HiFi.
+  - `-e` is the safe benchmark library; all other options are defaults.
+  - The exact command and the BAM step will be written into its adapter, test-first,
+    once batch 1 is approved.
+- **All tools.**
+  - Every tool gets the same renamed TE library (`#`, `:`, `|` and similar → `_`) and a
+    name map.
+  - Position is the 1-based start of the reported interval.
+  - `UNK` where a tool reports no TSD; `unknown` where it reports no genotype.
+
+## 6. Install steps (each needs approval) and estimated cost
+
+| Step | What | CPU / RAM / time | Disk |
+|---|---|---|---|
+| 1 | Write the 3 manifests; `pixi lock` (a solve only, nothing installed) | 1 / 2 GB / ~5 min each | KBs (lockfiles) |
+| 2 | `pixi install --frozen` for temp2 (python, r-base, perl, gawk, samtools) + `fetch` (TEMP2 @ 01c126c) | 2 / 4 GB / 10–20 min | ~1.5 GB |
+| 3 | `pixi install --frozen` for tldr (bioconda deps + pip build of tldr and bx-python) | 2 / 4 GB / 10–20 min | ~1.5 GB |
+| 4 | `pixi install --frozen` for telr (bioconda telr 1.1: sniffles 1, ngmlr, wtdbg2, flye, RepeatMasker) | 2 / 4 GB / 15–40 min | ~3–4 GB |
+| 5 | Smoke test each tool on its own bundled test data (TEMP2 `test/`, TELR `test/`) | 4 / 8 GB / < 30 min | < 1 GB |
+| 6 | One RepeatMasker run of the safe library on MSU7 → bed6 for TEMP2 (Slurm) | 16 / 16 GB / 4–12 h | < 1 GB |
+| 7 | One-sample runs: TEMP2 `ricetelib` cov15x_rep1; TELR and TLDR `ricetelib_lr` ont-hq_cov15x_rep1 (Slurm) | see below | see below |
+
+**Cost per sample:**
+- TEMP2: about 8 CPU, 16–32 GB, 6–12 h at 15x.
+- TELR: about 16 CPU, 32–64 GB, 12–48 h at 15x (NGMLR dominates).
+- TLDR: about 8–16 CPU, 16–32 GB, 2–8 h including minimap2 mapping.
+- Temporary disk: 10–50 GB each, pruned after saving.
+
+Total environment build is about 7 GB and under 1.5 h. Note that /bigdata is about 97%
+full.
+
+**Risks:**
+- TELR's 2021 dependency stack may not solve on current channels. Fallback: the
+  BioContainer, which needs approval.
+- TEMP2's Python 3 port dates from 2024.
+- TLDR has no recent tag.
+- NGMLR runtime at rice scale.
+
+## 7. Reporting
+
+- Each bundle gets primary 10 bp scores (the headline and the ranking) and 100 bp locus
+  scores beside them.
+- Status accuracy is shown only for tools that genotype (TELR); TSD-exact only for
+  tools that report TSDs (TEMP2, TELR, TLDR).
+- One run record per run, with the tool version, lock hash, parameters and reason.
+
+## 8. Done on this branch / not done
+
+**Done:**
+- The TEMP2 and TELR adapters, test-first.
+- Shared parsers and TE renaming (`lib/competitor_calls.py`).
+- McClintock removed.
+
+**Not done (needs approval):**
+- The TLDR adapter.
+- The pixi manifests and lockfiles.
+- The GFF/RepeatMasker → bed6 converter for TEMP2.
+- Pipeline wiring: ADAPTER_ENV_MAP, plus `CALLER_VARIABLES` in the hash-pinned
+  `pipeline/run_benchmark_array.sh` and its pin.
+- Any install or run.

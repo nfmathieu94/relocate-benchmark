@@ -3,7 +3,7 @@
 #
 # Contract (env vars):
 #   Required: SAMPLE READS READ_TYPE REFERENCE TE_LIBRARY OUTDIR THREADS
-#   Optional: telr on PATH (env.sh sets up the pinned BioContainer otherwise)
+#   Optional: telr on PATH (env.sh otherwise activates the pixi env env/callers/telr)
 #
 # Fixed parameters (TELR docs/02_Usage.md, before any run): all defaults (NGMLR
 # alignment, wtdbg2 assembly and polishing, 1 polishing round, RepeatMasker family

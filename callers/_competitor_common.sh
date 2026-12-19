@@ -27,7 +27,7 @@ competitor_start_run_dir() {
   mkdir -p "$OUTDIR/inputs" "$OUTDIR/raw"
 }
 
-# The benchmark TE library with McClintock-safe names, plus the name map that
+# The benchmark TE library with tool-safe names, plus the name map that
 # normalize.py uses to restore library names (lib/competitor_calls.py).
 competitor_safe_library() {
   "$PY" -m lib.competitor_calls sanitize --fasta "$TE_LIBRARY" --outdir "$OUTDIR/inputs"
