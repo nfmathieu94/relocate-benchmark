@@ -1,0 +1,7 @@
+{
+  "coordinate_policy": "tsd-interval",
+  "match_window": 100,
+  "primary_match_window": 10,
+  "role": "locus",
+  "scoring_version": "e3f7df7d2e4572cc"
+}
