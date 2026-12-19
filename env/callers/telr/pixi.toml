@@ -1,0 +1,10 @@
+# TELR v1.1 (bergmanlab/TELR 406a704), from bioconda (telr ==1.1). Its recipe brings
+# the documented stack (NGMLR, Sniffles 1, wtdbg2, flye, minimap2, RepeatMasker, ...).
+# Rebuild: pixi install --frozen
+[workspace]
+name = "caller-telr"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+telr = "==1.1"

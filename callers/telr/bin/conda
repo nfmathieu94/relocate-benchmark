@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# conda shim for TELR under pixi. TELR's last step (telr.py -> TELR_utility.export_env)
+# runs `conda env export --name TELR --file <F>` to record its environment, after all
+# results are written; without conda it exits 1. This answers only that call, writing
+# the active pixi environment's packages (from $CONDA_PREFIX/conda-meta). Any other
+# conda command refuses.
+set -euo pipefail
+if [[ "${1:-} ${2:-}" != "env export" ]]; then
+  echo "conda shim (callers/telr/bin): only 'conda env export --file F' is supported" >&2
+  exit 1
+fi
+shift 2
+FILE=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --file|-f) FILE="$2"; shift 2 ;;
+    --name|-n) shift 2 ;;
+    *) shift ;;
+  esac
+done
+: "${FILE:?conda shim: --file is required}"
+: "${CONDA_PREFIX:?conda shim: CONDA_PREFIX is not set (pixi environment not active)}"
+{
+  echo "name: TELR"
+  echo "# pixi environment $CONDA_PREFIX"
+  echo "dependencies:"
+  for f in "$CONDA_PREFIX"/conda-meta/*.json; do
+    [[ -e "$f" ]] || continue
+    printf '  - %s\n' "$(basename "$f" .json)"
+  done | LC_ALL=C sort
+} > "$FILE"

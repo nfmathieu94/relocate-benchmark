@@ -197,3 +197,36 @@ full.
 - Pipeline wiring: ADAPTER_ENV_MAP, plus `CALLER_VARIABLES` in the hash-pinned
   `pipeline/run_benchmark_array.sh` and its pin.
 - Any install or run.
+
+## 9. Environments built (2026-12-19, install steps 1–5, user approval relayed)
+
+The environments were built locally inside the existing Slurm allocation; no new jobs.
+Disk before the build: /bigdata had 11 TB free (97% used).
+
+| Tool | Lock sha256 | Env size | Key versions resolved | Smoke test (its own bundled data) |
+|---|---|---|---|---|
+| TEMP2 | 2c88753f…ab8d5 | 11 GB (+323 MB src) | python 3.12.3, r-base 4.4.0, perl 5.32.1, BioPerl 1.7.8, gawk 5.4.2, bwa 0.7.18, samtools 1.21, bedtools 2.31.1 | pass: `test/` chr2L, 75 insertions, 73 s |
+| TLDR | 2c028cbc… | 3.3 GB | python 3.11.18, minimap2 2.31, samtools 1.21, pysam 0.24.1, numpy 2.4.6, scikit-learn 1.9.1, exonerate 2.4.0, mafft 7.526, tqdm 4.70.2 | pass: `test/run_test.sh`, 1 L1 insertion with TSD, 80 s |
+| TELR | 3530a8fd…30d6 | 8.1 GB | telr 1.1, python 3.6.10, sniffles 1.0.12, ngmlr 0.2.7, wtdbg 2.5, flye 2.9.2, minimap2 2.28, RepeatMasker 4.0.7, samtools 1.9, bcftools 1.9 | pass: `test/`, 1 jockey insertion (TSD GTATGG, 0/1), 52 s |
+
+The environments are about 22 GB in total, against the plan's estimate of about 7 GB
+(r-base, BioPerl and RepeatMasker's libraries are large).
+
+**Surprises and fixes:**
+- **TELR exits 1 after writing its results.** Its last step runs `conda env export --name
+  TELR`, and pixi has no conda. Fix, without changing TELR: a `conda` shim
+  (`callers/telr/bin/conda`, tested) that answers only that call, with the pixi env's
+  package list. With it, TELR exits 0.
+- **TELR's recipe resolves old tools:** RepeatMasker 4.0.7 (2017), samtools 1.9 and
+  Python 3.6. That is the dependency set bioconda's telr 1.1 allows, and it is
+  recorded in the lock.
+- **TLDR at 46d9718 imports `tqdm`,** which its `tldr.yml` and `setup.py` omit. It was
+  added to the manifest.
+- **TLDR requires library headers `>Superfamily:Subfamily`** (README `-e`; the code
+  splits on `:` into exactly two parts). The TLDR adapter must write
+  `>{superfamily}:{safe_name}` (e.g. `Tourist:Os0004_Gaijin`) and score on the
+  Subfamily column. The adapter is not built yet.
+- **TEMP2 puts its bundled `bin/` last on PATH,** so the env's bwa, samtools and bedtools
+  are the ones it runs. The real `insertion.bed` header has 15 columns (names differ
+  from the README), which the parser handles. Column 4 can list several
+  `name:start:end:strand` entries separated by commas; the first family is taken.

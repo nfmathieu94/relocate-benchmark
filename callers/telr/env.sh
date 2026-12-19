@@ -10,3 +10,5 @@ if ! command -v telr >/dev/null 2>&1; then
   fi
   eval "$(pixi shell-hook --frozen --manifest-path "$_manifest")"
 fi
+# TELR's final export_env step calls `conda env export`; answer it from the pixi env.
+export PATH="$(readlink -f "${ADAPTER_DIR:-callers/telr}/bin"):$PATH"

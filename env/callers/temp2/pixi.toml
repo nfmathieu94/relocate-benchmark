@@ -1,0 +1,23 @@
+# TEMP2 v1.0.3 (weng-lab/TEMP2 01c126c35dabbaa48610c78d53510f57a9b0777f), standalone.
+# TEMP2 is scripts (bash/gawk/Perl/R/Python) and is not packaged: this env supplies
+# the tools its README lists, and `pixi run fetch` clones the pinned commit into src/.
+# TEMP2 appends its bundled bin/ to PATH, so the bwa/samtools/bedtools pinned here are
+# the ones it runs. Rebuild: pixi install --frozen && pixi run --frozen fetch
+[workspace]
+name = "caller-temp2"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+r-base = "4.4.*"
+perl = "5.32.*"
+perl-bioperl = "1.7.*"
+gawk = "5.*"
+bwa = "0.7.*"
+samtools = "1.21.*"
+bedtools = "2.31.*"
+git = "*"
+
+[tasks]
+fetch = { cmd = "bash fetch_temp2.sh", description = "clone TEMP2 at the pinned commit into src/" }

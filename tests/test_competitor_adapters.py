@@ -218,3 +218,41 @@ class KeepListTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TelrCondaShimTest(unittest.TestCase):
+    """TELR's export_env runs `conda env export --name TELR --file F` after writing its
+    results; under pixi there is no conda, so callers/telr/bin/conda answers that one call
+    with the environment's package list (from $CONDA_PREFIX/conda-meta)."""
+    SHIM = REPO_ROOT / "callers" / "telr" / "bin" / "conda"
+
+    def run_shim(self, *args, prefix=None):
+        env = {"PATH": "/usr/bin:/bin"}
+        if prefix:
+            env["CONDA_PREFIX"] = str(prefix)
+        return subprocess.run(["bash", str(self.SHIM), *args], env=env,
+                              capture_output=True, text=True)
+
+    def test_env_export_writes_package_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp) / "env"
+            (prefix / "conda-meta").mkdir(parents=True)
+            for name in ("telr-1.1-pyhdfd78af_0", "sniffles-1.0.12-h8b12597_1"):
+                (prefix / "conda-meta" / f"{name}.json").write_text("{}")
+            (prefix / "conda-meta" / "history").write_text("")
+            out = Path(tmp) / "conda_env.yml.tmp"
+            result = self.run_shim("env", "export", "--name", "TELR", "--file", str(out),
+                                   prefix=prefix)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(out.read_text(),
+                             "name: TELR\n# pixi environment " + str(prefix) + "\n"
+                             "dependencies:\n  - sniffles-1.0.12-h8b12597_1\n"
+                             "  - telr-1.1-pyhdfd78af_0\n")
+
+    def test_anything_else_refuses(self):
+        result = self.run_shim("install", "x")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("only", result.stderr)
+
+    def test_env_sh_puts_shim_on_path(self):
+        self.assertIn('readlink -f "${ADAPTER_DIR:-callers/telr}/bin"):$PATH', (REPO_ROOT / "callers/telr/env.sh").read_text())
