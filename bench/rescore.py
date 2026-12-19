@@ -18,7 +18,16 @@ from scoring import combine_reports, score_calls
 # The hash covers the files actually imported, labelled by their repo path.
 SCORING_MODULES = (("scoring/score_calls.py", score_calls),
                    ("scoring/combine_reports.py", combine_reports))
-SCORE_FILES = ("correctness.tsv", "precision.tsv", "scoring.json")
+# Second, looser matching window, reported beside the dataset's primary window
+# (scores/locus/): a locus-level view for callers with coarse breakpoints. Same coordinate
+# policy, one-to-one matching and TE-family rule; only the distance differs. Fixed
+# 2026-12-19 before any new caller ran (user approval relayed by the orchestrator): adjacent
+# truth insertions are >= 676 bp apart in every registered truth dataset, so one call is never
+# within 100 bp of two true insertions; 100 bp is also under one short-read length and is
+# the wide window bench concordance uses. Changing it changes every bundle's locus scores.
+LOCUS_WINDOW_BP = 100
+PRIMARY_FILES = ("correctness.tsv", "precision.tsv", "scoring.json")
+SCORE_FILES = PRIMARY_FILES + tuple(f"locus/{name}" for name in PRIMARY_FILES)
 
 
 def scoring_version() -> str:
@@ -38,24 +47,39 @@ def compute_scores(results_root, bundle_dir) -> dict[str, bytes]:
         raise BenchError(f"{m['bundle_id']} is a truthless bundle: it has no scores")
     ds = load_dataset(results_root, m["dataset"])
     scoring = ds["meta"]["scoring"]
+    calls = {}
+    for sample in m["samples"]:
+        if ds["truth"].get(sample) != m["truth_sha256"][sample]:
+            raise BenchError(f"{m['bundle_id']}: truth for {sample} differs "
+                             "from the registered dataset")
+        calls[sample] = read_content(bundle_dir / "calls" / f"{sample}.tsv.gz")
+        if sha256_bytes(calls[sample]) != m["calls_sha256"][sample]:
+            raise BenchError(f"{m['bundle_id']}: calls for {sample} fail their checksum")
+    primary = int(scoring["match_window"])
+    files = _score_at(ds, m, calls, primary, scoring["coordinate_policy"])
+    files["scoring.json"] = json_bytes({**scoring, "scoring_version": scoring_version()})
+    locus = _score_at(ds, m, calls, LOCUS_WINDOW_BP, scoring["coordinate_policy"])
+    locus["scoring.json"] = json_bytes({
+        "coordinate_policy": scoring["coordinate_policy"], "match_window": LOCUS_WINDOW_BP,
+        "primary_match_window": primary, "role": "locus",
+        "scoring_version": scoring_version()})
+    files.update({f"locus/{name}": data for name, data in locus.items()})
+    return files
+
+
+def _score_at(ds, m, calls, window: int, policy: str) -> dict[str, bytes]:
+    """correctness.tsv and precision.tsv for a checked bundle at one matching window."""
     caller = m["caller"]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         report_root = tmp / "report"
         for sample in m["samples"]:
-            if ds["truth"].get(sample) != m["truth_sha256"][sample]:
-                raise BenchError(f"{m['bundle_id']}: truth for {sample} differs "
-                                 "from the registered dataset")
-            calls = read_content(bundle_dir / "calls" / f"{sample}.tsv.gz")
-            if sha256_bytes(calls) != m["calls_sha256"][sample]:
-                raise BenchError(f"{m['bundle_id']}: calls for {sample} fail their checksum")
             truth_path = tmp / "truth" / f"{sample}.tsv"
             calls_path = tmp / "calls" / f"{sample}.tsv"
             write_files(tmp, {f"truth/{sample}.tsv": truth_bytes(ds, sample),
-                              f"calls/{sample}.tsv": calls})
+                              f"calls/{sample}.tsv": calls[sample]})
             summary, _matches, _fps, precision_row = score_calls.score(
-                truth_path, calls_path, sample, caller,
-                int(scoring["match_window"]), scoring["coordinate_policy"])
+                truth_path, calls_path, sample, caller, window, policy)
             out = report_root / "per_sample" / caller / sample
             out.mkdir(parents=True)
             score_calls._write(out / "correctness.tsv", summary)
@@ -67,11 +91,8 @@ def compute_scores(results_root, bundle_dir) -> dict[str, bytes]:
         if len(precision_rows) != len(m["samples"]):
             raise BenchError(f"{m['bundle_id']}: precision.tsv has {len(precision_rows)} "
                              f"rows for {len(m['samples'])} samples")
-        return {
-            "correctness.tsv": (tmp / "correctness.tsv").read_bytes(),
-            "precision.tsv": (tmp / "precision.tsv").read_bytes(),
-            "scoring.json": json_bytes({**scoring, "scoring_version": scoring_version()}),
-        }
+        return {"correctness.tsv": (tmp / "correctness.tsv").read_bytes(),
+                "precision.tsv": (tmp / "precision.tsv").read_bytes()}
 
 
 def iter_bundles(results_root) -> list[Path]:

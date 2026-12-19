@@ -38,8 +38,21 @@ results/
     ├── resources/time-v/<sample>.txt.gz   raw `time -v` output (when available)
     ├── native/<sample>/<path>.gz  caller's native final tables + logs (keep list)
     └── scores/                    derived: correctness.tsv, precision.tsv, scoring.json
-                                   (none for truthless bundles)
+        └── locus/                 same three files at the 100 bp locus window
+                                   (no scores/ at all for truthless bundles)
 ```
+
+**Two matching windows.** `scores/` holds the **primary** scores, at the dataset's
+registered `match_window` (10 bp): the headline metric, used for ranking. `scores/locus/`
+holds the same files at `LOCUS_WINDOW_BP = 100` (`bench/rescore.py`): a locus-level view
+for callers whose breakpoints are coarse. Only the distance differs; the coordinate
+policy, one-to-one matching and TE-family rule are the same. `locus/scoring.json` records
+`match_window: 100`, `primary_match_window` and `role: "locus"`. The value was fixed on
+2026-12-19, before any new competitor caller ran. Adjacent true insertions are at least
+676 bp apart in every registered truth dataset, so one call is never within 100 bp of two
+true insertions. 100 bp is also under one short-read length, and `bench concordance` uses
+the same wide window. Changing `LOCUS_WINDOW_BP` changes every bundle's locus scores (a
+`bench rescore`); the primary scores are unaffected.
 
 A **truthless** dataset (`truth = false` in the config: real reads, nothing to score
 against) has `"truth": false`, `"scoring": null`, `samples.tsv` and no truth files; its
@@ -351,6 +364,11 @@ files). `PRUNED.json` marks a pruned dir. To rerun, move the dir aside and start
 bench rescore --check   # exit 1 and list STALE bundles if stored scores differ; writes nothing
 bench rescore           # rewrite scores/ for every bundle (after a scoring code change)
 ```
+
+Both windows count: a bundle whose `scores/locus/` is missing or different is
+listed as stale too. Bundles saved before the locus window existed (2026-12-19) are
+stale until one `bench rescore` adds their `scores/locus/`. That rescore only adds
+files: the primary `scores/*` come out byte-identical.
 
 Run `--check` in CI and after any change to `scoring/`. Truthless bundles are skipped:
 the `no scores (truthless dataset) <bundle>` lines are informational (not stale, exit
