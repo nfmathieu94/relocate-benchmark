@@ -47,3 +47,26 @@ competitor_finish() {
   date > "$OUTDIR/.run_complete"
   echo "[$(date)] $label run complete for '$SAMPLE'"
 }
+
+# Activate a competitor's pixi environment from ${COMPETITOR_ENV_ROOT:-env/callers}/<tool>/
+# (user decision 2026-12-19: runs from the main checkout may use the environments built in
+# another checkout, e.g. COMPETITOR_ENV_ROOT=../relocate-benchmark-competitors/env/callers,
+# instead of building copies). Refuses when that root's pixi.lock differs from this repo's
+# committed env/callers/<tool>/pixi.lock, so the recorded lock hash stays true.
+competitor_activate_env() {
+  local tool="$1"
+  local root="${COMPETITOR_ENV_ROOT:-env/callers}"
+  local manifest="$root/$tool/pixi.toml"
+  if [[ ! -f "$manifest" ]] || ! command -v pixi >/dev/null 2>&1; then
+    echo "ERROR: no pixi environment manifest at $manifest (or pixi not on PATH)" >&2
+    exit 127
+  fi
+  if [[ "$root" != "env/callers" ]] && \
+     ! cmp -s "$root/$tool/pixi.lock" "env/callers/$tool/pixi.lock"; then
+    echo "ERROR: $root/$tool/pixi.lock differs from env/callers/$tool/pixi.lock" >&2
+    echo "       (that environment is not the version this repo pins)" >&2
+    exit 1
+  fi
+  echo "  environment : $manifest"
+  eval "$(pixi shell-hook --frozen --manifest-path "$manifest")"
+}

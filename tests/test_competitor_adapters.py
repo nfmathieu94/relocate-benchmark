@@ -347,3 +347,75 @@ class TelrCondaShimTest(unittest.TestCase):
 
     def test_env_sh_puts_shim_on_path(self):
         self.assertIn('readlink -f "${ADAPTER_DIR:-callers/telr}/bin"):$PATH', (REPO_ROOT / "callers/telr/env.sh").read_text())
+
+
+class CompetitorEnvRootTest(unittest.TestCase):
+    """env.sh activates ${COMPETITOR_ENV_ROOT:-env/callers}/<tool>/pixi.toml (user decision
+    2026-12-19: runs from main use the competitors worktree's environments, no copies),
+    refusing when that root's pixi.lock differs from the repo's committed lock."""
+
+    PIXI = ('#!/usr/bin/bash\nprintf "%s\\n" "$*" >> "$STUB_LOG"\n'
+            'echo "export STUB_ACTIVATED=1"\n')
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.stub = self.root / "stub"
+        self.stub.mkdir()
+        (self.stub / "pixi").write_text(self.PIXI)
+        (self.stub / "pixi").chmod(0o755)
+        self.log = self.root / "pixi.log"
+        self.envroot = self.root / "envs"
+        for tool in ("temp2", "tldr", "telr"):
+            d = self.envroot / tool
+            d.mkdir(parents=True)
+            (d / "pixi.toml").write_text("[workspace]\n")
+            (d / "pixi.lock").write_bytes(
+                (REPO_ROOT / "env" / "callers" / tool / "pixi.lock").read_bytes())
+        (self.envroot / "temp2" / "src").mkdir()
+        (self.envroot / "temp2" / "src" / "TEMP2").write_text("#!/bin/sh\n")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def source(self, tool, **env):
+        script = (f"source callers/_competitor_common.sh; source callers/{tool}/env.sh; "
+                  'echo "ACTIVATED=${STUB_ACTIVATED:-0} TEMP2_HOME=${TEMP2_HOME:-}"')
+        full = {"PATH": f"{self.stub}:/usr/bin:/bin", "HOME": str(self.root),
+                "STUB_LOG": str(self.log), "ADAPTER_DIR": f"callers/{tool}", **env}
+        return subprocess.run(["bash", "-c", script], cwd=REPO_ROOT, env=full,
+                              capture_output=True, text=True)
+
+    def pixi_calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_env_root_variable_selects_the_manifest(self):
+        for tool in ("temp2", "tldr", "telr"):
+            with self.subTest(tool=tool):
+                self.log.unlink(missing_ok=True)
+                r = self.source(tool, COMPETITOR_ENV_ROOT=str(self.envroot))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("ACTIVATED=1", r.stdout)
+                self.assertEqual(self.pixi_calls(), [
+                    f"shell-hook --frozen --manifest-path {self.envroot}/{tool}/pixi.toml"])
+
+    def test_temp2_home_follows_the_env_root(self):
+        r = self.source("temp2", COMPETITOR_ENV_ROOT=str(self.envroot))
+        self.assertIn(f"TEMP2_HOME={self.envroot}/temp2/src", r.stdout)
+
+    def test_default_root_is_the_repo_env_callers(self):
+        r = self.source("tldr")
+        self.assertEqual(self.pixi_calls(),
+                         ["shell-hook --frozen --manifest-path env/callers/tldr/pixi.toml"])
+
+    def test_different_lock_refuses(self):
+        (self.envroot / "tldr" / "pixi.lock").write_text("other lock\n")
+        r = self.source("tldr", COMPETITOR_ENV_ROOT=str(self.envroot))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("pixi.lock", r.stderr)
+        self.assertEqual(self.pixi_calls(), [])
+
+    def test_missing_manifest_refuses(self):
+        r = self.source("telr", COMPETITOR_ENV_ROOT=str(self.root / "nowhere"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.pixi_calls(), [])
