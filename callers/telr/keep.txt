@@ -1,0 +1,8 @@
+# Keep list for `bench save` (globs relative to OUTDIR; see docs/leaderboard.md).
+# Native final tables (normalize.py reads the JSON).
+raw/*.telr.json
+?raw/*.telr.vcf
+?raw/*.telr.bed
+?raw/*.log
+inputs/te_name_map.tsv
+?telr.driver.log

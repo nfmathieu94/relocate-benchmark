@@ -1,0 +1,9 @@
+# Keep list for `bench save` (globs relative to OUTDIR; see docs/leaderboard.md).
+# Native final tables, one per method (normalize.py reads these).
+raw/*/results/*/*_nonredundant.bed
+# McClintock run summary (mapping stats, command, per-method counts).
+?raw/*/results/summary/data/run/summary_report.txt
+# TE renaming used for McClintock-safe names, and the method list.
+inputs/te_name_map.tsv
+mcc_methods.txt
+?mcclintock.driver.log
