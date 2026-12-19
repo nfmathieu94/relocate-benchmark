@@ -1,0 +1,6 @@
+# Keep list for `bench save` (globs relative to OUTDIR; see docs/leaderboard.md).
+# Native final table (normalize.py reads it; PASS rows are scored).
+raw/*.table.txt
+inputs/te_name_map.tsv
+inputs/tldr_library.fa
+?tldr.driver.log

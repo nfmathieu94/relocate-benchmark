@@ -1,0 +1,33 @@
+# TLDR at commit 46d9718591505f66dad4a76c8419549c9b054fed (adamewing/tldr). The last
+# tag, 1.2.2 (2021), is 32 commits behind, so the latest commit is pinned (version rule
+# in docs/plans/2026-12-19-competitor-batch1.md). Dependencies follow the repo's
+# tldr.yml (exonerate, mafft, minimap2, samtools/tabix; bx-python, pysam, scikit-learn,
+# scipy, numpy, joblib; plus tqdm, which the code imports but tldr.yml omits), from
+# conda-forge/bioconda; tldr itself is a pinned git
+# dependency. Rebuild: pixi install --frozen
+[workspace]
+name = "caller-tldr"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.11.*"
+exonerate = "2.4.*"
+mafft = "*"
+minimap2 = "2.*"
+samtools = "1.21.*"
+htslib = "1.21.*"
+pysam = "*"
+bx-python = "*"
+scikit-learn = "*"
+scipy = "*"
+numpy = "*"
+joblib = "*"
+# imported by tldr/tldr at 46d9718 but missing from its tldr.yml and setup.py
+tqdm = "*"
+cython = "*"
+setuptools = "*"
+pip = "*"
+
+[pypi-dependencies]
+tldr = { git = "https://github.com/adamewing/tldr.git", rev = "46d9718591505f66dad4a76c8419549c9b054fed" }

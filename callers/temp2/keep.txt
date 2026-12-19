@@ -1,0 +1,6 @@
+# Keep list for `bench save` (globs relative to OUTDIR; see docs/leaderboard.md).
+# Native final table, unfiltered (normalize.py applies the filter).
+raw/*.insertion.bed
+?raw/*.soma.summary.txt
+inputs/te_name_map.tsv
+?temp2.driver.log

@@ -46,6 +46,14 @@ def describe(cfg: dict, caller: str, repo: str, adapter_dir) -> dict:
         path = Path(adapter_dir) / name
         if path.is_file():
             out["lock_sha256"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    # Competitor callers keep their pixi environment in <repo>/env/callers/<adapter name>/
+    # (docs/plans/2026-12-19-competitor-batch1.md); record its lock too.
+    adapter_path = Path(adapter_dir).resolve()
+    env_rel = Path("env") / "callers" / adapter_path.name / "pixi.lock"
+    env_lock = adapter_path.parent.parent / env_rel
+    if env_lock.is_file():
+        out["lock_sha256"][env_rel.as_posix()] = hashlib.sha256(
+            env_lock.read_bytes()).hexdigest()
     if repo:
         rev = _git(repo, "rev-parse", "HEAD")
         if rev is None:

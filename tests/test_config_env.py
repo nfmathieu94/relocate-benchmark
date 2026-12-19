@@ -115,6 +115,32 @@ class TestConfigEnv(unittest.TestCase):
             self.assertIn("RT2_SIZE='250'", out)
             self.assertIn("RT2_MISMATCH='2'", out)
 
+    def test_caller_env_competitor_adapters(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg, _ = _make_config(Path(td))
+            cfg.write_text(cfg.read_text() + """
+[callers.temp2]
+enabled = false
+adapter = "callers/temp2"
+version = "1.0.3"
+te_bed  = "/ann/MSU_r7.te.bed6"
+
+[callers.tldr]
+enabled    = false
+adapter    = "callers/tldr"
+min_te_len = 80
+max_te_len = 16547
+
+[callers.telr]
+enabled = false
+adapter = "callers/telr"
+version = "1.1"
+""")
+            run = lambda c: config_env.run(["--config", str(cfg), "caller-env", c])
+            self.assertEqual(run("temp2"), "TEMP2_TE_BED='/ann/MSU_r7.te.bed6'\n")
+            self.assertEqual(run("tldr"), "TLDR_MIN_TE_LEN='80'\nTLDR_MAX_TE_LEN='16547'\n")
+            self.assertEqual(run("telr").strip(), "")
+
     def test_caller_env_unknown(self):
         with tempfile.TemporaryDirectory() as td:
             cfg, _ = _make_config(Path(td))

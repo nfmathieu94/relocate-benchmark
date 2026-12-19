@@ -144,3 +144,16 @@ te_aligner     = "blat"
 genome_aligner = "bwaaln"
 require_both_junctions = 1
 label          = "RelocaTE3-blat/bwa-aln"
+
+# Competitor callers, batch 1 (docs/plans/2026-12-19-competitor-batch1.md). Disabled until
+# a run is approved. Each runs its own current release from a pinned pixi environment
+# (env/callers/<tool>/pixi.lock); parameters are the tools' documented defaults, fixed
+# before any result.
+# TEMP2 v1.0.3 (weng-lab/TEMP2 01c126c): `TEMP2 insertion` defaults; call filter 1p1 and
+# frequency >= 0.1 (McClintock 2's published default) in normalize.py. Reference TE copies
+# (-t) are derived from the reference + safe library (see callers/temp2/run.sh).
+[callers.temp2]
+enabled = false
+adapter = "callers/temp2"
+version = "1.0.3"
+label   = "TEMP2"

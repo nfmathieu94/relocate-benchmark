@@ -60,7 +60,17 @@ class TestLongreadProfile(unittest.TestCase):
         self.assertEqual(config_env._default_dataset(self.cfg), "ricetelib_lr")
 
     def test_three_callers_all_pinned(self):
-        callers = self.cfg["callers"]
+        # RelocaTE3 callers: exactly the pinned three, enabled. Competitor callers (batch 1,
+        # docs/plans/2026-12-19-competitor-batch1.md) are listed but disabled until a run
+        # is approved, with a version and their own adapter.
+        competitors = {"telr": "1.1", "tldr": "46d9718"}
+        callers = {n: t for n, t in self.cfg["callers"].items() if n not in competitors}
+        for name, version in competitors.items():
+            with self.subTest(caller=name):
+                table = self.cfg["callers"][name]
+                self.assertIs(table["enabled"], False)
+                self.assertEqual(table["version"], version)
+                self.assertEqual(table["adapter"], f"callers/{name}")
         self.assertEqual(set(callers), set(PINNED))
         for name, table in callers.items():
             with self.subTest(caller=name):
@@ -77,6 +87,23 @@ class TestLongreadProfile(unittest.TestCase):
         ]
         for key in ("adapter", "tsd", "te_aligner", "genome_aligner", "require_both_junctions"):
             self.assertEqual(short[key], main[key], key)
+
+    def test_tldr_size_limits_are_the_library_length_range(self):
+        # User decision 2026-12-19 (TLDR Option A), before any TLDR run: TLDR's defaults
+        # (200 / 10000 bp) would drop 54 of riceTElib's 500 families, so min_te_len /
+        # max_te_len are the library's shortest and longest element.
+        tldr = self.cfg["callers"]["tldr"]
+        self.assertEqual((tldr["min_te_len"], tldr["max_te_len"]), (80, 16547))
+        lib = Path(self.cfg["datasets"]["ricetelib_lr"]["te_library"])
+        if not lib.is_file():
+            self.skipTest(f"library not on this machine: {lib}")
+        lengths, n = [], None
+        for line in lib.read_text().splitlines():
+            if line.startswith(">"):
+                lengths.append(0)
+            else:
+                lengths[-1] += len(line.strip())
+        self.assertEqual((min(lengths), max(lengths)), (80, 16547))
 
     def test_short_and_long_sim_inputs_match(self):
         ds = self.cfg["datasets"]

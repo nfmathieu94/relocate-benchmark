@@ -41,6 +41,14 @@ ADAPTER_ENV_MAP: dict[str, dict[str, str]] = {
         "source_root": "FROZEN_SOURCE_ROOT",
         "source_caller": "FROZEN_SOURCE_CALLER",
     },
+    # Competitor callers (docs/plans/2026-12-19-competitor-batch1.md); telr has no knobs.
+    "temp2": {
+        "te_bed": "TEMP2_TE_BED",
+    },
+    "tldr": {
+        "min_te_len": "TLDR_MIN_TE_LEN",
+        "max_te_len": "TLDR_MAX_TE_LEN",
+    },
 }
 
 
