@@ -11,7 +11,8 @@ Conventions, fixed 2026-12-19 before any competitor caller ran (docs/plans/
   benchmark names are "Name#Class/Family", and tools treat '#' (RepeatMasker class),
   ':' (TEMP2 column 4) and '|' (TELR nested families) as separators.
   TELR nested insertions ("a|b") use the first listed family.
-- tsd: the tool's TSD sequence when it reports one, else "UNK".
+- tsd: the tool's TSD when it is a DNA sequence ([ACGTN]+), else "UNK"; never derived
+  from coordinates.
 - status: "homozygous"/"heterozygous" only when the tool reports a diploid genotype
   (TELR's Sniffles 1/1, 0/1); otherwise "unknown". Status accuracy is therefore not
   comparable for tools without genotypes; detection metrics (F1) are.
@@ -29,6 +30,8 @@ from typing import Iterator
 # Characters replaced in TE names: shell/meta symbols, separators the tools use
 # (# RepeatMasker class, : TEMP2 fields, | TELR nested families) and whitespace.
 _UNSAFE = re.compile(r"""[;&()|*?\[\]~{}<!^",\\$/+\-#:\s]""")
+
+_DNA = re.compile(r"[ACGTN]+")
 
 TEMP2_CLASSES = ("1p1",)
 TEMP2_MIN_FREQUENCY = 0.1
@@ -104,7 +107,9 @@ def parse_temp2_insertion_bed(path, caller: str, sample: str,
             if f[6] not in classes or float(f[4]) < min_frequency:
                 continue
             family = f[3].split(":")[0]
-            tsd = "" if f[11].lower() == "unknown" else f[11].upper()
+            # TEMP2 v1.0.3 writes coordinates here ("Chr1:83543-83551"), not the sequence
+            # its README describes: keep only a DNA sequence, else UNK (never derived).
+            tsd = f[11].upper() if _DNA.fullmatch(f[11].upper()) else ""
             yield _row(f[0], int(f[1]) + 1, name_map.get(family, family), tsd, f[5],
                        "unknown", caller, sample)
 

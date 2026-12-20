@@ -90,6 +90,15 @@ class Temp2BedTest(unittest.TestCase):
                                    "tsd": "TTA", "strand": "+", "status": "unknown",
                                    "caller": "temp2", "sample": "S1"})
 
+    def test_tsd_kept_only_when_dna_sequence(self):
+        # TEMP2 v1.0.3 writes column 12 as coordinates ("Chr1:83543-83551"), not the
+        # sequence its README describes: anything that is not [ACGTN]+ becomes UNK.
+        rows = self._parse(temp2_row("Chr1", 9, 12, "mPing", 1.0, "+", "1p1",
+                                     tsd="Chr1:83543-83551")
+                           + temp2_row("Chr1", 99, 102, "mPing", 1.0, "+", "1p1", tsd="ttaa")
+                           + temp2_row("Chr1", 199, 202, "mPing", 1.0, "+", "1p1", tsd="unknown"))
+        self.assertEqual([r["tsd"] for r in rows], ["UNK", "TTAA", "UNK"])
+
     def test_name_map_restores_library_names(self):
         rows = self._parse(temp2_row("Chr1", 9, 12, "Os0004_Gaijin", 1.0, "+", "1p1"),
                            name_map={"Os0004_Gaijin": "Os0004_Gaijin#MITE/Tourist"})
