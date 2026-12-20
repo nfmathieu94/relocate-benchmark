@@ -1,0 +1,14 @@
+id = "2026-12-19-temp2-ricetelib"
+title = "TEMP2 v1.0.3 on ricetelib (competitor batch 1)"
+created = "2026-12-19T23:34:50+00:00"
+configs = [
+  "config/benchmark.toml",
+]
+slurm_jobs = [
+  {id = "33347785", note = "temp2 cov15x_rep1 (task 21), highclock 8 CPU 32 GB 16 h"},
+  {id = "33355822", note = "temp2 8 samples (tasks 18-20,22-26, %4), highclock 8 CPU 32 GB 16 h"},
+]
+bundles = [
+  "ricetelib/temp2/1.0.3",
+]
+prunes = []
