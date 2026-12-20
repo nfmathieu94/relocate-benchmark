@@ -419,3 +419,31 @@ class CompetitorEnvRootTest(unittest.TestCase):
         r = self.source("telr", COMPETITOR_ENV_ROOT=str(self.root / "nowhere"))
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(self.pixi_calls(), [])
+
+
+class CompetitorPythonPinnedTest(unittest.TestCase):
+    """The helper's Python is fixed when callers/_competitor_common.sh is sourced, before
+    env.sh activates a tool environment (TELR's env ships Python 3.6, which cannot import
+    lib/competitor_calls.py; job 33355502 failed that way)."""
+
+    def test_safe_library_ignores_python_from_an_activated_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            good = tmp / "good"
+            good.mkdir()
+            (good / "python3.12").symlink_to(sys.executable)
+            bad = tmp / "toolenv"
+            bad.mkdir()
+            for name in ("python3", "python3.12"):
+                (bad / name).write_text("#!/bin/sh\necho 'old python from tool env' >&2\nexit 1\n")
+                (bad / name).chmod(0o755)
+            (tmp / "te.fa").write_text(">mPing#DNA/Harbinger\nACGT\n")
+            script = ("source callers/_competitor_common.sh; "
+                      f"export PATH={bad}:$PATH; "   # what env.sh activation does
+                      f"OUTDIR={tmp}/out TE_LIBRARY={tmp}/te.fa competitor_safe_library")
+            r = subprocess.run(["bash", "-c", script], cwd=REPO_ROOT, capture_output=True,
+                               text=True, env={"PATH": f"{good}:/usr/bin:/bin",
+                                               "HOME": str(tmp)})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((tmp / "out" / "inputs" / "te_library.safe.fa").read_text(),
+                             ">mPing\nACGT\n")
