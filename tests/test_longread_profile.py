@@ -46,7 +46,8 @@ class TestLongreadProfile(unittest.TestCase):
 
     def test_dataset_caller_pairing(self):
         expected = {
-            "ricetelib_lr": ("long", True, LONG_CALLERS),
+            # competitor batch 1 (TLDR, TELR) runs on the simulated panel only, for now
+            "ricetelib_lr": ("long", True, LONG_CALLERS + ["telr", "tldr"]),
             "real_ont": ("ont-hq", False, LONG_CALLERS),
             "real_illumina": ("short", False, ["relocate3-blat-bwaaln"]),
         }
