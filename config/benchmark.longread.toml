@@ -138,7 +138,7 @@ short_baseline_caller = "relocate3-blat-bwaaln"
 # a run is approved. Pinned pixi environments in env/callers/<tool>/; documented defaults.
 # TELR v1.1 (bergmanlab/TELR 406a704, bioconda telr 1.1): defaults + platform preset.
 [callers.telr]
-enabled = false
+enabled = true   # 2026-12-19: enabled for the approved one-sample run (ricetelib_lr ont-hq_cov15x_rep1)
 adapter = "callers/telr"
 version = "1.1"
 label   = "TELR"
@@ -150,7 +150,7 @@ label   = "TELR"
 # the 500 riceTElib families by size (38 shorter than 200 bp, 16 longer than 10 kb), so the
 # window is the library's shortest and longest element (80 and 16547 bp).
 [callers.tldr]
-enabled    = false
+enabled    = true   # 2026-12-19: enabled for the approved one-sample run (ricetelib_lr ont-hq_cov15x_rep1)
 adapter    = "callers/tldr"
 version    = "46d9718"
 label      = "TLDR"

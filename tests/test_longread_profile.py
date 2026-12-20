@@ -61,14 +61,13 @@ class TestLongreadProfile(unittest.TestCase):
 
     def test_three_callers_all_pinned(self):
         # RelocaTE3 callers: exactly the pinned three, enabled. Competitor callers (batch 1,
-        # docs/plans/2026-12-19-competitor-batch1.md) are listed but disabled until a run
-        # is approved, with a version and their own adapter.
+        # docs/plans/2026-12-19-competitor-batch1.md) carry a version and their own adapter;
+        # they are enabled only for approved runs.
         competitors = {"telr": "1.1", "tldr": "46d9718"}
         callers = {n: t for n, t in self.cfg["callers"].items() if n not in competitors}
         for name, version in competitors.items():
             with self.subTest(caller=name):
                 table = self.cfg["callers"][name]
-                self.assertIs(table["enabled"], False)
                 self.assertEqual(table["version"], version)
                 self.assertEqual(table["adapter"], f"callers/{name}")
         self.assertEqual(set(callers), set(PINNED))
