@@ -1,6 +1,12 @@
 # Shared steps for competitor caller adapters (sourced by callers/*/run.sh).
-# Contract: SAMPLE OUTDIR THREADS REFERENCE TE_LIBRARY set; PY (default python3).
-PY="${PY:-python3}"
+# Contract: SAMPLE OUTDIR THREADS REFERENCE TE_LIBRARY set; PY (default python3.12).
+# The benchmark's Python, resolved to an absolute path NOW, before env.sh activates a tool
+# environment that may ship an old python (TELR: 3.6) earlier on PATH. python3.12 is what
+# pipeline/run_benchmark_array.sh uses.
+PY="${PY:-python3.12}"
+if _competitor_py="$(command -v "$PY")"; then
+  PY="$_competitor_py"
+fi
 
 competitor_require_files() {
   local f
