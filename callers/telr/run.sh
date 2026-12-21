@@ -11,7 +11,8 @@
 # for PacBio HiFi/CLR.
 #
 # Output: $OUTDIR/raw/$SAMPLE.telr.json (TELR names outputs after the reads file, so
-# the reads are staged as inputs/$SAMPLE.<ext>).
+# the reads are staged as <sample>.<ext>: decompressed to node-local scratch when gzipped,
+# else linked under inputs/).
 set -euo pipefail
 : "${SAMPLE:?}" "${READS:?}" "${READ_TYPE:?}" "${REFERENCE:?}" "${TE_LIBRARY:?}"
 : "${OUTDIR:?}" "${THREADS:?}"
@@ -28,13 +29,29 @@ competitor_start_run_dir "TELR"
 source "$ADAPTER_DIR/env.sh"
 competitor_safe_library
 
+# TELR accepts only uncompressed .fasta/.fastq/.fa/.fq or .bam (TELR_input.py checks the
+# extension; job 33426165 failed on reads.fastq.gz). Gzipped reads are decompressed once to
+# node-local scratch (not /bigdata) for this run and removed afterwards; uncompressed reads
+# are linked. TELR names its outputs after the reads file, so the staged name is
+# <sample>.<ext>.
 case "$READS" in
-  *.fastq.gz) EXT=fastq.gz ;; *.fq.gz) EXT=fq.gz ;; *.fasta.gz) EXT=fasta.gz ;;
-  *.fastq) EXT=fastq ;; *.fq) EXT=fq ;; *.fasta|*.fa) EXT=fasta ;;
+  *.fastq.gz) EXT=fastq; GZ=1 ;; *.fq.gz) EXT=fq; GZ=1 ;; *.fasta.gz|*.fa.gz) EXT=fasta; GZ=1 ;;
+  *.fastq) EXT=fastq; GZ=0 ;; *.fq) EXT=fq; GZ=0 ;; *.fasta|*.fa) EXT=fasta; GZ=0 ;;
   *) echo "ERROR: unrecognized reads suffix: $READS" >&2; exit 1 ;;
 esac
-STAGED="$OUTDIR/inputs/$SAMPLE.$EXT"
-ln -s "$(readlink -f "$READS")" "$STAGED"
+if (( GZ )); then
+  SCRATCH_ROOT="${COMPETITOR_SCRATCH:-${TMPDIR:-/scratch/$USER/${SLURM_JOB_ID:-local}}}"
+  mkdir -p "$SCRATCH_ROOT"
+  STAGE_DIR="$(mktemp -d "$SCRATCH_ROOT/telr.$SAMPLE.XXXXXX")"
+  trap 'rm -rf "$STAGE_DIR"' EXIT
+  STAGED="$STAGE_DIR/$SAMPLE.$EXT"
+  echo "[$(date)] decompressing reads to node-local scratch: $STAGED"
+  gzip -dc "$READS" > "$STAGED.tmp"
+  mv "$STAGED.tmp" "$STAGED"
+else
+  STAGED="$OUTDIR/inputs/$SAMPLE.$EXT"
+  ln -s "$(readlink -f "$READS")" "$STAGED"
+fi
 
 echo "[$(date)] TELR adapter: sample=$SAMPLE read_type=$READ_TYPE preset=$PRESET threads=$THREADS"
 telr -i "$STAGED" -r "$REFERENCE" -l "$SAFE_TE_LIBRARY" -x "$PRESET" -t "$THREADS" \

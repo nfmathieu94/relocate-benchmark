@@ -6,6 +6,7 @@ checked. Fixed parameters are those in docs/plans/2026-12-19-competitor-batch1.m
 """
 import csv
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -53,6 +54,7 @@ elif name == "tldr":
         "u1\tChr3\t99\t101\t+\tTourist\tOs0004_Gaijin\tTTA\tPASS\n"
         "u2\tChr3\t500\t502\t+\tHarbinger\tmPing\tTAA\tShortIns\n")
 elif name == "telr":
+    Path(os.environ["STUB_LOG"] + ".telr_input").write_text(Path(opt("-i")).read_text())
     out = Path(opt("-o"))
     out.mkdir(parents=True, exist_ok=True)
     sample = Path(opt("-i")).name.split(".")[0]
@@ -207,9 +209,34 @@ class TelrAdapterTest(AdapterCase):
     adapter = "telr"
     tools = ("telr",)
 
+    FASTQ = "@r1\nACGT\n+\nIIII\n"
+
     def setUp(self):
         super().setUp()
-        self.env.update(READS=str(self.inputs / "reads.fastq.gz"), READ_TYPE="ont-hq")
+        import gzip
+        (self.inputs / "reads.fastq.gz").write_bytes(gzip.compress(self.FASTQ.encode()))
+        self.scratch = self.root / "scratch"
+        self.env.update(READS=str(self.inputs / "reads.fastq.gz"), READ_TYPE="ont-hq",
+                        COMPETITOR_SCRATCH=str(self.scratch))
+
+    def test_gzipped_reads_are_decompressed_to_scratch_and_cleaned_up(self):
+        # TELR accepts only .fasta/.fastq/.fa/.fq or .bam (TELR_input.py); job 33426165
+        # failed on reads.fastq.gz ("Input reads/alignments format not recognized").
+        result = self.run_adapter()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reads = self.calls("telr")[0][1]
+        self.assertRegex(reads, rf"^{re.escape(str(self.scratch))}/telr\.S1\.[^/]+/S1\.fastq$")
+        self.assertEqual(Path(str(self.log) + ".telr_input").read_text(), self.FASTQ)
+        self.assertEqual(list(self.scratch.iterdir()), [])   # staging dir removed
+
+    def test_uncompressed_reads_are_linked_not_copied(self):
+        plain = self.inputs / "reads.fastq"
+        plain.write_text(self.FASTQ)
+        result = self.run_adapter(READS=str(plain))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        staged = self.outdir / "inputs" / "S1.fastq"
+        self.assertEqual(self.calls("telr")[0][1], str(staged))
+        self.assertTrue(staged.is_symlink())
 
     def test_command_is_exact_with_platform_preset(self):
         for read_type, preset in (("ont-hq", "ont"), ("ont", "ont"), ("hifi", "pacbio"),
@@ -219,10 +246,12 @@ class TelrAdapterTest(AdapterCase):
                 outdir = self.root / "work" / read_type
                 result = self.run_adapter(READ_TYPE=read_type, OUTDIR=str(outdir))
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.calls("telr"), [[
-                    "-i", str(outdir / "inputs" / "S1.fastq.gz"), "-r", self.env["REFERENCE"],
+                argv = self.calls("telr")[0]
+                self.assertEqual(argv[0], "-i")
+                self.assertEqual(argv[2:], [
+                    "-r", self.env["REFERENCE"],
                     "-l", str(outdir / "inputs" / "te_library.safe.fa"), "-x", preset,
-                    "-t", "4", "-o", str(outdir / "raw")]])
+                    "-t", "4", "-o", str(outdir / "raw")])
 
     def test_normalize(self):
         self.assertEqual(self.run_adapter().returncode, 0)
