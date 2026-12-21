@@ -1,0 +1,14 @@
+id = "2026-12-21-tldr-ricetelib-lr"
+title = "TLDR @46d9718 on ricetelib_lr (competitor batch 1)"
+created = "2026-12-21T22:56:00+00:00"
+configs = [
+  "config/benchmark.longread.toml",
+]
+slurm_jobs = [
+  {id = "33355500", note = "tldr ont-hq_cov15x_rep1 (task 57), highclock 8 CPU 32 GB 12 h"},
+  {id = "33427198", note = "tldr 17 samples (tasks 54-56,58-71, %4), highclock 8 CPU 32 GB 12 h"},
+]
+bundles = [
+  "ricetelib_lr/tldr/46d9718",
+]
+prunes = []
