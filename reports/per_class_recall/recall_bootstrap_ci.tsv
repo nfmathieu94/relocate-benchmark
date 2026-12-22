@@ -1,0 +1,41 @@
+tool	level	class	recall_10bp	ci95_lo	ci95_hi
+RelocaTE3 L8	class	heterozygous	0.911	0.857	0.958
+RelocaTE3 L8	class	homozygous	0.992	0.983	0.998
+RelocaTE3 L8	class	somatic_cf0.1	0.248	0.154	0.346
+RelocaTE3 L8	class	somatic_cf0.2	0.482	0.348	0.616
+RelocaTE3 L8	class	somatic_cf0.4	0.718	0.582	0.845
+RelocaTE3 L8	group	germline	0.951	0.922	0.977
+RelocaTE3 L8	group	somatic	0.483	0.365	0.598
+RelocaTE3 L8	all	all	0.670	0.590	0.749
+RelocaTE3 pre-L8	class	heterozygous	0.911	0.858	0.958
+RelocaTE3 pre-L8	class	homozygous	0.992	0.983	0.998
+RelocaTE3 pre-L8	class	somatic_cf0.1	0.251	0.157	0.348
+RelocaTE3 pre-L8	class	somatic_cf0.2	0.483	0.348	0.616
+RelocaTE3 pre-L8	class	somatic_cf0.4	0.720	0.584	0.846
+RelocaTE3 pre-L8	group	germline	0.951	0.923	0.977
+RelocaTE3 pre-L8	group	somatic	0.484	0.366	0.599
+RelocaTE3 pre-L8	all	all	0.671	0.591	0.750
+TLDR	class	heterozygous	0.477	0.398	0.547
+TLDR	class	homozygous	0.675	0.650	0.699
+TLDR	class	somatic_cf0.1	0.059	0.033	0.086
+TLDR	class	somatic_cf0.2	0.163	0.094	0.237
+TLDR	class	somatic_cf0.4	0.351	0.240	0.460
+TLDR	group	germline	0.576	0.527	0.622
+TLDR	group	somatic	0.191	0.123	0.262
+TLDR	all	all	0.345	0.287	0.403
+TELR	class	heterozygous	0.109	0.054	0.171
+TELR	class	homozygous	0.205	0.133	0.272
+TELR	class	somatic_cf0.1	0.000	0.000	0.000
+TELR	class	somatic_cf0.2	0.000	0.000	0.000
+TELR	class	somatic_cf0.4	0.005	0.001	0.009
+TELR	group	germline	0.157	0.097	0.219
+TELR	group	somatic	0.002	0.000	0.003
+TELR	all	all	0.064	0.039	0.089
+TELR (completed 15)	class	heterozygous	0.131	0.069	0.193
+TELR (completed 15)	class	homozygous	0.246	0.179	0.313
+TELR (completed 15)	class	somatic_cf0.1	0.000	0.000	0.000
+TELR (completed 15)	class	somatic_cf0.2	0.000	0.000	0.000
+TELR (completed 15)	class	somatic_cf0.4	0.006	0.002	0.011
+TELR (completed 15)	group	germline	0.188	0.128	0.250
+TELR (completed 15)	group	somatic	0.002	0.001	0.004
+TELR (completed 15)	all	all	0.077	0.052	0.102

@@ -1,0 +1,21 @@
+tool	class	truth	tp_10bp	recall_10bp
+RelocaTE3 L8	homozygous	1500	1493	0.995
+RelocaTE3 L8	heterozygous	1500	1413	0.942
+RelocaTE3 L8	somatic_cf0.4	1500	1194	0.796
+RelocaTE3 L8	somatic_cf0.2	1500	834	0.556
+RelocaTE3 L8	somatic_cf0.1	1500	438	0.292
+RelocaTE3 pre-L8	homozygous	1500	1493	0.995
+RelocaTE3 pre-L8	heterozygous	1500	1413	0.942
+RelocaTE3 pre-L8	somatic_cf0.4	1500	1196	0.797
+RelocaTE3 pre-L8	somatic_cf0.2	1500	834	0.556
+RelocaTE3 pre-L8	somatic_cf0.1	1500	442	0.295
+TLDR	homozygous	1500	1027	0.685
+TLDR	heterozygous	1500	785	0.523
+TLDR	somatic_cf0.4	1500	620	0.413
+TLDR	somatic_cf0.2	1500	293	0.195
+TLDR	somatic_cf0.1	1500	106	0.071
+TELR (completed 15)	homozygous	1500	369	0.246
+TELR (completed 15)	heterozygous	1500	196	0.131
+TELR (completed 15)	somatic_cf0.4	1500	9	0.006
+TELR (completed 15)	somatic_cf0.2	1500	0	0.000
+TELR (completed 15)	somatic_cf0.1	1500	0	0.000
