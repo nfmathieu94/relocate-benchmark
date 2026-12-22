@@ -1,0 +1,34 @@
+# TLDR control environment (user approval 2026-12-21): TLDR at the same pinned commit
+# 46d9718 as env/callers/tldr, but with the dependency versions TLDR's own tldr.yml pins
+# (MAFFT 7.490, minimap2 2.24, numpy 1.22.3, pysam 0.18.0, scikit-learn 1.0.2, ...), to
+# test whether our newer dependency versions affect TLDR's recall (fairness check,
+# docs/2026-12-21-fairness-check-tldr-telr.md). Differences from tldr.yml, stated:
+# python 3.10 (tldr.yml: python>=3.8 with a py310 setuptools build); samtools resolved by
+# the solver (tldr.yml: >=1.2); tqdm added (imported by the code, missing from tldr.yml);
+# cython==3.0.0a10 omitted (no longer on PyPI; a build-time tool, not imported by tldr);
+# the conda builds of exonerate/mafft/minimap2/tabix/setuptools are pinned exactly.
+[workspace]
+name = "caller-tldr-authorpins"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.10.*"
+exonerate = { version = "==2.4.0", build = "h09da616_5" }
+mafft = { version = "==7.490", build = "hec16e2b_1" }
+minimap2 = { version = "==2.24", build = "h7132678_1" }
+pip = { version = "==22.0.4", build = "pyhd8ed1ab_0" }
+samtools = ">=1.2"
+setuptools = { version = "==61.2.0", build = "py310hff52083_1" }
+tabix = { version = "==1.11", build = "hdfd78af_0" }
+
+[pypi-dependencies]
+bx-python = "==0.8.13"
+joblib = "==1.1.0"
+numpy = "==1.22.3"
+pysam = "==0.18.0"
+scikit-learn = "==1.0.2"
+scipy = "==1.8.0"
+threadpoolctl = "==3.1.0"
+tqdm = "==4.64.0"
+tldr = { git = "https://github.com/adamewing/tldr.git", rev = "46d9718591505f66dad4a76c8419549c9b054fed" }
