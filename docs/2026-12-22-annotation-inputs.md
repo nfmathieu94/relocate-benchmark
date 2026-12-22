@@ -91,11 +91,19 @@ rule; that is why it predicted a match.)
 So in every benchmarked L8 run, and here, `ref_te_boundary` was inactive. lr-absence did use
 the annotation (10 matched copies genotyped here), but absences are not scored.
 
-## Next steps
+## Decision (user, via the orchestrator, 2026-12-22): option B, no second job
 
-- Orchestrator/user decision: a second one-sample job with `RT3_FAMILY_MAP` (safe name ->
-  full header, from `cache/competitor_annotations/ricetelib_MSU_r7/te_name_map.tsv`), so the
-  filter actually runs with the library annotation. Not submitted (the approval was one job).
+No family-map run. The benchmark records instead:
+
+- The reference-copy filter (`ref_te_boundary`) was **inactive in all benchmarked L8 runs**:
+  site family = full library header, copy family = first word, and no family map was given.
+- The one-sample ablation with the library-derived annotation is a null result: 0 calls
+  differ (358 = 358; P 0.964, R 0.690, F1 0.804 at 10 and 100 bp).
+- Upper bound: on that sample 358 calls = 341 spanning + 17 clip-only, and the filter acts on
+  clip-only sites only, so at most 17 calls could change.
+- r3-longread advises that any family-map run is a labelled ablation, never the headline.
+
+## Notes
 - r3-longread answered (2026-12-22, code read, nothing changed): not deliberate. Copy family
   = first word split on whitespace and `#` (`refte.py:30-34,158-172`); site family = the
   library header truncated at whitespace only by minimap2 (`annotate.py:12`). The mPing
