@@ -20,7 +20,7 @@ from bench.manifest import (SCHEMA_VERSION, TIERS, bundle_id, caller_params, che
 from bench.rescore import compute_scores, iter_bundles
 from bench.runs import check_linkable, link_bundles, require_ready
 from lib.caller_mode import adapter_dir, caller_mode
-from lib.calls import parse_characterized_txt, write_normalized
+from lib.calls import NORMALIZED_HEADER, parse_characterized_txt, write_normalized
 
 
 class BundleExists(BenchError):
@@ -372,6 +372,58 @@ def check_calls_template(template) -> str:
     return template
 
 
+# Pre-declared failure rule (user decision 2026-12-21, docs/leaderboard.md "Failed
+# samples"): only failures within the tool's documented limits are saved, as zero calls.
+# Failures of our setup (environment, inputs, scratch, adapter) are fixed and rerun.
+FAILURE_CLASSES = ("tool_crash", "time_limit")
+LOG_TAIL_LINES = 200
+FAILED_FIELDS = ("sample", "cause_class", "cause", "log")
+
+
+def read_failed_samples(path) -> dict[str, dict]:
+    """A failed-samples TSV (columns sample, cause_class, cause, log) -> {sample: entry}."""
+    fields, rows = parse_tsv(Path(path).read_bytes())
+    if list(fields) != list(FAILED_FIELDS):
+        raise BenchError(f"{path}: columns must be {', '.join(FAILED_FIELDS)}, "
+                         f"not {', '.join(fields)}")
+    out = {}
+    for r in rows:
+        if r["sample"] in out:
+            raise BenchError(f"{path}: sample {r['sample']!r} listed twice")
+        out[r["sample"]] = {k: r[k] for k in FAILED_FIELDS[1:]}
+    return out
+
+
+def _check_failed_samples(failed, samples: list[str]) -> dict[str, dict]:
+    if not failed:
+        return {}
+    if not isinstance(failed, dict):
+        raise BenchError("failed_samples must map sample -> {cause_class, cause, log}")
+    out = {}
+    for s, entry in sorted(failed.items()):
+        if s not in samples:
+            raise BenchError(f"failed_samples: {s!r} is not a registered sample")
+        cls = entry.get("cause_class")
+        if cls not in FAILURE_CLASSES:
+            raise BenchError(f"failed_samples[{s}]: cause_class must be one of "
+                             f"{FAILURE_CLASSES} (a failure of our setup is fixed and rerun, "
+                             f"not saved), not {cls!r}")
+        cause = entry.get("cause")
+        if not isinstance(cause, str) or not cause.strip():
+            raise BenchError(f"failed_samples[{s}]: cause needs a non-empty description")
+        log = Path(str(entry.get("log", "")))
+        if not log.is_file():
+            raise BenchError(f"failed_samples[{s}]: log file not found: {log}")
+        out[s] = {"cause_class": cls, "cause": cause.strip(), "log": str(log)}
+    return out
+
+
+def _log_tail(path: str) -> bytes:
+    data = _capped_bytes(Path(path).resolve(), "failure logs are read for their tail only")
+    lines = data.decode(errors="replace").splitlines(keepends=True)
+    return "".join(lines[-LOG_TAIL_LINES:]).encode()
+
+
 def warn_stderr(message: str) -> None:
     print(f"WARNING: {message}", file=sys.stderr)
 
@@ -403,7 +455,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                 run_date: str | None = None, benchmark_dirty: bool | None = None,
                 run_id: str | None = None, config_path: str | None = None,
                 repo_root=".", warn: Callable[[str], None] = warn_stderr,
-                calls_source: RunDirCalls | TemplateCalls | None = None) -> str:
+                calls_source: RunDirCalls | TemplateCalls | None = None,
+                failed_samples: dict[str, dict] | None = None) -> str:
     """Validate a finished run and write it as a bundle; return its bundle id.
 
     missing_resources records samples known to have no resource rows (sample -> reason);
@@ -422,6 +475,11 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     calls_source: where the calls come from; None = the run dirs above (RunDirCalls). A
     TemplateCalls source (files outside any run dir) allows tiers legacy and dev only and
     reads no caller_version.json, resource rows or time -v files.
+    failed_samples ({sample: {cause_class, cause, log}}, the pre-declared failure rule):
+    those samples failed within the tool's documented limits (cause_class tool_crash or
+    time_limit). They are saved as ZERO calls and scored, their log tail is kept as
+    failed/<sample>.log.gz, and the manifest is marked incomplete. They must have no calls
+    and no .run_complete. Without it, a missing sample refuses the save as before.
     """
     if tier not in TIERS:
         raise BenchError(f"tier must be one of {TIERS}")
@@ -447,6 +505,8 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     truthless = ds["truthless"]
     samples = ds["samples"]
     missing_resources = _check_missing_resources(missing_resources, samples)
+    failed = _check_failed_samples(failed_samples, samples)
+    completed = [s for s in samples if s not in failed]
     # a truthless dataset is never scored: no scoring to compare, no scores/ written
     scoring_warning = None if truthless else _scoring_warning(cfg, ds["meta"]["scoring"])
     run = cfg["run"]
@@ -457,7 +517,15 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
     keep_rel = f"{adapter_dir(cfg['callers'][caller], caller)}/keep.txt"
     source = calls_source or RunDirCalls(work_dir, res_dir, Path(repo_root) / keep_rel,
                                          keep_rel)
-    source.check(samples)
+    if failed and not isinstance(source, RunDirCalls):
+        raise BenchError("failed_samples applies to benchmark run dirs only")
+    for s in failed:
+        if (work_dir / s / "calls.normalized.tsv").exists():
+            raise BenchError(f"failed sample {s} has calls ({work_dir / s}/calls.normalized."
+                             "tsv): a sample with calls is not a failed sample")
+        if (work_dir / s / ".run_complete").exists():
+            raise BenchError(f"failed sample {s} has .run_complete: it did not fail")
+    source.check(completed)
     for s in [] if truthless else samples:
         path = src / run["truth_root"] / dataset / "per_sample" / f"{s}.tsv"
         if not path.is_file():
@@ -465,7 +533,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         if sha256_bytes(path.read_bytes()) != ds["truth"][s]:
             raise BenchError(f"truth for {s} at {path} differs from registered dataset {dataset!r}")
 
-    recorded, recorded_date = (read_caller_version(source.res_dir, samples)
+    recorded, recorded_date = (read_caller_version(source.res_dir, completed)
                                if source.res_dir is not None else (None, None))
     if recorded_date:
         if run_date and run_date != recorded_date:
@@ -540,7 +608,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
                              "remove it from missing_resources")
         res_fields += [f for f in fields if f not in res_fields]
         res_rows += rows
-    res_missing = [s for s in res_missing if s not in missing_resources]
+    res_missing = [s for s in res_missing if s not in missing_resources and s not in failed]
     if source.res_dir is None and missing_resources:
         raise BenchError("missing_resources does not apply: calls_template sources have "
                          "no resource rows")
@@ -548,10 +616,18 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         raise BenchError("full tier needs resource rows; missing for: " + ", ".join(res_missing))
 
     warnings: list[str] = []
-    files, native_sha, native_keep, time_v = source.native(samples, tier, warnings)
+    files, native_sha, native_keep, time_v = source.native(completed, tier, warnings)
+    if failed and native_sha is not None:
+        # failed samples kept no native outputs (their failure log is kept in failed/)
+        native_sha = dict(sorted({**native_sha, **{s: {} for s in failed}}.items()))
     calls_sha = {}
+    failed_meta = {}
+    for s, entry in failed.items():
+        tail = _log_tail(entry["log"])
+        files[f"failed/{s}.log.gz"] = gz_bytes(tail)
+        failed_meta[s] = {**entry, "log_tail_sha256": sha256_bytes(tail)}
     for s in samples:
-        data = source.calls(s)
+        data = ("\t".join(NORMALIZED_HEADER) + "\n").encode() if s in failed else source.calls(s)
         calls_sha[s] = sha256_bytes(data)
         files[f"calls/{s}.tsv.gz"] = gz_bytes(data)
     if res_rows:
@@ -566,6 +642,7 @@ def save_bundle(*, cfg: dict, dataset: str, caller: str, results_root, source_ro
         "samples": samples, "truth_sha256": dict(ds["truth"]),
         "calls_sha256": calls_sha, "created": created, "notes": notes,
         **({"truthless": True} if truthless else {}),
+        **({"incomplete": True, "failed_samples": failed_meta} if failed else {}),
         **({"run_date": run_date} if run_date else {}),
         **({"run_id": run_id} if run_id else {}),
         "provenance": {"caller_config": cfg["callers"][caller],

@@ -64,6 +64,19 @@ def compute_scores(results_root, bundle_dir) -> dict[str, bytes]:
         "primary_match_window": primary, "role": "locus",
         "scoring_version": scoring_version()})
     files.update({f"locus/{name}": data for name, data in locus.items()})
+    failed = sorted(m.get("failed_samples") or {})
+    if failed:
+        # Incomplete bundle (pre-declared failure rule): the main scores above include the
+        # failed samples as zero calls; completed/ is the completed-samples-only view.
+        done = [s for s in m["samples"] if s not in failed]
+        if done:
+            sub = {**m, "samples": done}
+            view = _score_at(ds, sub, {s: calls[s] for s in done}, primary,
+                             scoring["coordinate_policy"])
+            view["scoring.json"] = json_bytes({
+                **scoring, "scoring_version": scoring_version(), "role": "completed",
+                "samples": done, "excluded_failed_samples": failed})
+            files.update({f"completed/{name}": data for name, data in view.items()})
     return files
 
 
@@ -127,7 +140,8 @@ def rescore(results_root, check: bool = False,
         except BenchError as exc:
             raise BenchError(f"{bid}: {exc}") from exc
         scores = bundle_dir / "scores"
-        old = {n: (scores / n).read_bytes() for n in SCORE_FILES if (scores / n).is_file()}
+        names = set(SCORE_FILES) | set(new) | {f"completed/{n}" for n in PRIMARY_FILES}
+        old = {n: (scores / n).read_bytes() for n in sorted(names) if (scores / n).is_file()}
         if old != new:
             stale.append(bid)
             pending.append((scores, new))

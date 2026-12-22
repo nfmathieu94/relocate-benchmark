@@ -280,6 +280,38 @@ native outputs into the bundle; calls can then be re-normalized without rerunnin
   `resources/time-v/*.gz` and compare with the manifest sha256s. A file with no manifest entry
   is an error. Bundles without these keys (the 18 imported ones, no `native/`) pass.
 
+### Failed samples: the pre-declared rule and incomplete bundles
+
+**Rule (user decision 2026-12-21, fixed before any further results; applies to every
+caller alike, including TELR, TLDR, TEMP2 and later ones):**
+
+1. A failure caused by OUR setup (wrong environment, missing input, scratch full, adapter
+   bug) is fixed and rerun, and is not counted against the tool.
+2. A failure within the tool's documented limits (a crash on valid input, or no result
+   within the stated time limit) counts as a missed sample with ZERO calls. Recall for it
+   is 0, and it is scored, not dropped.
+3. Every failed sample is listed with its log tail and cause; nothing is dropped silently.
+4. Summaries show both the all-sample result and the completed-samples-only result.
+
+Saving a run with failures under rule 2:
+
+```bash
+# failed.tsv: sample<TAB>cause_class<TAB>cause<TAB>log   (cause_class: tool_crash | time_limit)
+bench save --run <id> --dataset <d> --caller <c> --failed-samples failed.tsv
+```
+
+- **Manifest:** gains `"incomplete": true` and `failed_samples` (cause class, cause, log
+  path, sha256 of the kept log tail).
+- **Failed sample:** gets a header-only calls file (zero calls), and the last 200 log lines
+  are kept as `failed/<sample>.log.gz`.
+- **Scores:** `scores/` holds the all-sample result, with the failed samples as zero calls;
+  `scores/completed/` holds the completed-samples-only view and lists the excluded samples
+  in `scoring.json`.
+- **Refusals:** setup failure classes are refused, as are a "failed" sample that has calls
+  or `.run_complete`, and an unregistered sample.
+- **Unchanged:** without `--failed-samples`, a missing sample still refuses the save, and
+  complete bundles are exactly as before. `bench check` verifies the kept log tails.
+
 ### Prune a run's intermediates (`bench prune`)
 
 Once a run's bundles are saved, `bench prune` deletes the sample intermediates. It checks every
