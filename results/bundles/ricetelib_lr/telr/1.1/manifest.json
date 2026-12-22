@@ -1,0 +1,294 @@
+{
+  "benchmark_git_rev": "5e0073dbe12e3ccad9699f502d24a006eae55468",
+  "bundle_id": "ricetelib_lr/telr/1.1",
+  "caller": "telr",
+  "caller_git_rev": null,
+  "calls_sha256": {
+    "hifi_cov15x_rep1": "fa265f2540f6e3020ce7ff8065c9ffa06ef31c1ef771396af97db14814ce9b2d",
+    "hifi_cov15x_rep2": "12155d167acf4aa49edcaa0135da8f645852c5f4aa6c7cfa5cd34437fccddb15",
+    "hifi_cov15x_rep3": "66e076e0ff2067d7c2055d519b119d448412568bbf7af3bf2746f5b3e97f4dda",
+    "hifi_cov30x_rep1": "15449a17d84c1d0d7f301d1793130763e743956314a6da6c003e088fdc0bb5a3",
+    "hifi_cov30x_rep2": "e055116633a79a1f0f442b326c6ae8bfde6d5f77df079539b9009681c5ef708e",
+    "hifi_cov30x_rep3": "3e156eabe6d7e0042bb3222960b18a4c144639c7a012161b602259fe841836fb",
+    "hifi_cov5x_rep1": "e02aa2feadbfe8aaa85a35cdddb0fba35e4cbd1563511cf7390e7966ceec54b2",
+    "hifi_cov5x_rep2": "9d3412179a44e5608d2ec24a2a4e6b8d635fb77b72fe02bc12c3be0ba5acd127",
+    "hifi_cov5x_rep3": "dfd092fac8e7a0c6ccff0caa19d431174579ddecc51536bfcc7784a61958b0e8",
+    "ont-hq_cov15x_rep1": "8cb3e0ea2535ce1288f338c7a3ae78c807d187c3f1dc5d5115a6dc6764e80817",
+    "ont-hq_cov15x_rep2": "97cb20c5418d8c16d85afd70b1e94ea41a1caf1a0e366e754c80107094482c3d",
+    "ont-hq_cov15x_rep3": "d62acabe51161448b21a4910336e6f6872e87aad50ffff52b47b949080cf73d5",
+    "ont-hq_cov30x_rep1": "b58d56d314046c05d01d058fc51d7a5ea4f8ca1c2f33bd97b7fbbaaf9398169b",
+    "ont-hq_cov30x_rep2": "b7a42359e63c1ffaddbbe601bcd45b5f8fecfbf9d0169eff1f48bf27ca6f02bb",
+    "ont-hq_cov30x_rep3": "311531c1a88710957ab13697783579c437cfa8adc916b18a808f2544ecdff664",
+    "ont-hq_cov5x_rep1": "9d3412179a44e5608d2ec24a2a4e6b8d635fb77b72fe02bc12c3be0ba5acd127",
+    "ont-hq_cov5x_rep2": "9d3412179a44e5608d2ec24a2a4e6b8d635fb77b72fe02bc12c3be0ba5acd127",
+    "ont-hq_cov5x_rep3": "d6624e7ceae3e2d39db8896a55ec40ce918ce0b631e949c66bbac9cf2c3b5b6c"
+  },
+  "created": "2026-12-22T16:23:11+00:00",
+  "dataset": "ricetelib_lr",
+  "dirty": false,
+  "failed_samples": {
+    "hifi_cov5x_rep2": {
+      "cause": "TELR exits when Sniffles yields no repeat-containing insertions (RepeatMasker writes no .out.gff for the empty or repeat-free vcf_ins.fasta; TELR raises Errno 2 and exits)",
+      "cause_class": "tool_crash",
+      "log": "logs/benchmark.33443123_46.log",
+      "log_tail_sha256": "98aa85f25a6f1a4812d9137e5d7199b3763651ccc3993710e4b89b3044bbdeed"
+    },
+    "ont-hq_cov5x_rep1": {
+      "cause": "TELR exits when Sniffles yields no repeat-containing insertions (RepeatMasker writes no .out.gff for the empty or repeat-free vcf_ins.fasta; TELR raises Errno 2 and exits)",
+      "cause_class": "tool_crash",
+      "log": "logs/benchmark.33443123_36.log",
+      "log_tail_sha256": "5b94fb29ff74ac6908abc6b8e59f6756c930a7cd09ef024e4f3078a41cb360c8"
+    },
+    "ont-hq_cov5x_rep2": {
+      "cause": "TELR exits when Sniffles yields no repeat-containing insertions (RepeatMasker writes no .out.gff for the empty or repeat-free vcf_ins.fasta; TELR raises Errno 2 and exits)",
+      "cause_class": "tool_crash",
+      "log": "logs/benchmark.33443123_37.log",
+      "log_tail_sha256": "2a08ec49bfcadd02d255a08b70bb25308e4edc3de3b7c771477b86a5b84e89f4"
+    }
+  },
+  "incomplete": true,
+  "notes": "",
+  "provenance": {
+    "benchmark_dirty": false,
+    "caller_config": {
+      "adapter": "callers/telr",
+      "enabled": true,
+      "label": "TELR",
+      "version": "1.1"
+    },
+    "native_keep": {
+      "globs": [
+        "raw/*.telr.json",
+        "?raw/*.telr.vcf",
+        "?raw/*.telr.bed",
+        "?raw/*.log",
+        "inputs/te_name_map.tsv",
+        "?telr.driver.log"
+      ],
+      "keep_list": "callers/telr/keep.txt",
+      "sha256": "cfdc09cb257d137120997a710ddc5e30c60989e176f6dda3742b0eefda078639",
+      "unmatched": {
+        "hifi_cov15x_rep1": [],
+        "hifi_cov15x_rep2": [],
+        "hifi_cov15x_rep3": [],
+        "hifi_cov30x_rep1": [],
+        "hifi_cov30x_rep2": [],
+        "hifi_cov30x_rep3": [],
+        "hifi_cov5x_rep1": [],
+        "hifi_cov5x_rep3": [],
+        "ont-hq_cov15x_rep1": [],
+        "ont-hq_cov15x_rep2": [],
+        "ont-hq_cov15x_rep3": [],
+        "ont-hq_cov30x_rep1": [],
+        "ont-hq_cov30x_rep2": [],
+        "ont-hq_cov30x_rep3": [],
+        "ont-hq_cov5x_rep3": []
+      }
+    },
+    "native_sha256": {
+      "hifi_cov15x_rep1": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "f64ac4ab3980cfc44c1c83cbcb33e646d15669b31775ba92e4b246378cd3ddc1",
+        "raw/hifi_cov15x_rep1.telr.bed": "fa1b16ce05ddcc636b23d26dc2fee908933e89b0b9b35844ec78253d144702c1",
+        "raw/hifi_cov15x_rep1.telr.json": "2fb0e3ebf7111a26f0fa16d2d31e192f7cda5bf29cc629e6f79ddb5924247de2",
+        "raw/hifi_cov15x_rep1.telr.vcf": "c5ff597c285034bb459b332152509de1ae29c4aae2740d48e935bcf07e190fad",
+        "telr.driver.log": "92f77e096d7c950ffa86854ad388c1fb2fea013d30f6ea5891ee7ab2dc46b8b5"
+      },
+      "hifi_cov15x_rep2": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "64d3eed4d0e681f577ec50124fe7e5328e5ed4612c3b957c45939f0136006fe4",
+        "raw/hifi_cov15x_rep2.telr.bed": "b7730e1a351e6577455a04cc801e94a029b617749af2bb764bf5adb19404706c",
+        "raw/hifi_cov15x_rep2.telr.json": "a7051badff550d4df3f691c5e3cdc44e0ea4634329d1af38c5db159e56cd0a1c",
+        "raw/hifi_cov15x_rep2.telr.vcf": "76dff908ce1b539c477829e52361638a81ae01ae128dedd7bedfc66d19285a64",
+        "telr.driver.log": "8bb39c2aee44973e82aef7c0db580678e047172df0d4519ed657aefb209da53e"
+      },
+      "hifi_cov15x_rep3": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "d735e730c9bbb056f78af9d8d4249f77183c52b2879053966707aec019db6c14",
+        "raw/hifi_cov15x_rep3.telr.bed": "b562da8a94cb7b60d3e4815b347fdc5426920ec93b0fb362dff0124c938e38ae",
+        "raw/hifi_cov15x_rep3.telr.json": "8ad4ab806986815998d471302bcce5a5cdf1171369623a3e595ba037c732e297",
+        "raw/hifi_cov15x_rep3.telr.vcf": "4153c63020fe893c81fb98b9bce6c45b1273cb663ddaf1f676e8f081581bd31d",
+        "telr.driver.log": "568dee69c8dc4afb0b9174c402014711061bc9d7676386811fe287ef0a013d18"
+      },
+      "hifi_cov30x_rep1": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "ae2e9e1d781763ccfc7ee4191a29b0e415466cecb8445c6e74ea2fc5fedc7170",
+        "raw/hifi_cov30x_rep1.telr.bed": "1c498d3a647dc624216d63a8fc787c610c1ab48d0b587747e5d4845c47110fdc",
+        "raw/hifi_cov30x_rep1.telr.json": "11cda458b5735f2ac8af1579786189dbaef2a85f91050865b766c696e929f6a9",
+        "raw/hifi_cov30x_rep1.telr.vcf": "81f64335696f221d04b0b33c1b5580d4518e2ff7744e645ec80cf5cc354e296c",
+        "telr.driver.log": "46ecdf5fb29e625764cdda2e74eb4475cf46e940ed0cedd66d92b53e4a42bef6"
+      },
+      "hifi_cov30x_rep2": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "026c26931396ae272315d33f2a48fc72c5296d1e0c3edbbb8267cee1a9e26c80",
+        "raw/hifi_cov30x_rep2.telr.bed": "36c8980bdc1f71b90e5e1d099ddd45a818e6fcddd42af270d7bf833c04612c21",
+        "raw/hifi_cov30x_rep2.telr.json": "9a5ee7c831cbd07e98a10efe72ecc235d1d4b8cee8a919581e191e17d8ad5a84",
+        "raw/hifi_cov30x_rep2.telr.vcf": "33944ef568a13ae48117f4d14d269b751b9c259f44496f579321b791c767a1a9",
+        "telr.driver.log": "573830f6e747c3be1d9ea9356fdf3732b608d3c88b159a34e06c29d92229f9c5"
+      },
+      "hifi_cov30x_rep3": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "7a90c22e6bf86a3c007bf1dab3408f1b96c7b2c4a32db2013901fa5a90af2ecf",
+        "raw/hifi_cov30x_rep3.telr.bed": "530db6bf05d9874239c0e10b8b27ec831e216888d7fd1260e9e1d8ef39115910",
+        "raw/hifi_cov30x_rep3.telr.json": "46b9ad74c37666bed3a943287e507bbb4bca6bf930c0aba22c35eaa07642d146",
+        "raw/hifi_cov30x_rep3.telr.vcf": "c803c4fb70b2fdb453cde7c8ec7c6fcdd40672d0a53342a37b3e56a3c66486fc",
+        "telr.driver.log": "1b7c320f0dd6fdac88a2a76a8aec154396379ebcab8d7424bf52e7036f108e0d"
+      },
+      "hifi_cov5x_rep1": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "2669b4433c5d4d6fce15867df0485c2b65c3b91ba48aca7957484ad64dc56285",
+        "raw/hifi_cov5x_rep1.telr.bed": "4832a1840f843eb3a461adc6145b7b72a4f58d6ce4cf29b0780be304b9edf8f2",
+        "raw/hifi_cov5x_rep1.telr.json": "f5d606a69dc87d94f4659c2603a2ed9400d2810a9596f46f8406d0b7ba72812b",
+        "raw/hifi_cov5x_rep1.telr.vcf": "9d53432e72330e1ae814a6c0fa18df1209bf0a7d7011d434729b22f04c3e99ae",
+        "telr.driver.log": "7d1a666e2494ef2e67da2048c2f163e87595744ac8d536bf3796e95f66fbbb90"
+      },
+      "hifi_cov5x_rep2": {},
+      "hifi_cov5x_rep3": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "4742de69a7ef2cf802e62e3d9c4a2d58d5e3d313eead3c8a1835ad7e2b159000",
+        "raw/hifi_cov5x_rep3.telr.bed": "f70e5d40588734358e3093440ae71629d4898b1893ea100ebb58f70a4e240e15",
+        "raw/hifi_cov5x_rep3.telr.json": "d865cac24f2d72a4bf2c0ad1d9fedde124460e523691109f0f9c53b525d8608e",
+        "raw/hifi_cov5x_rep3.telr.vcf": "c60b5579500b4c4cb2cb70654ab194138098a19f10be2c2ccac89b77e2d3b9c7",
+        "telr.driver.log": "7b4920d29b14e1e763b689ed3a80c3fbc9f4a288e7b9dbcd2bbbfe6c84741d0f"
+      },
+      "ont-hq_cov15x_rep1": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "66519bc351ab23220c808a314e94b63937947a1b2332651791ee39eabfcc5e18",
+        "raw/ont-hq_cov15x_rep1.telr.bed": "0b8adfe9d657086cf0625f52253e2778892a09dcd4e5b75d93879edbabd4de25",
+        "raw/ont-hq_cov15x_rep1.telr.json": "e9977bf3f5421ecf06b0b3ff9b453f76b140136ad6bf3c2d5f7592f5e111c46a",
+        "raw/ont-hq_cov15x_rep1.telr.vcf": "2bfef8802fb15eb76db956e9624453e4cbd756fc80c2478b02005062e0a42bc2",
+        "telr.driver.log": "c3915a21f557c68da1b1c7c7186ebc826ac36c9de8bdd2c2d5745de80a68675d"
+      },
+      "ont-hq_cov15x_rep2": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "40713c651b5c0bec08ef9d1439395083fd4910ca9b5fecdd025d497ae09601df",
+        "raw/ont-hq_cov15x_rep2.telr.bed": "283721ae3e3172f9bc08aeb4a516d0851b9d62ef0c3ea42338ccee74d796fea3",
+        "raw/ont-hq_cov15x_rep2.telr.json": "a55e7587c3dd35f7933391d6eb90f59ea7b2368b6ff8bb5d7dca652eeedfb399",
+        "raw/ont-hq_cov15x_rep2.telr.vcf": "6bed7ee02f629be3b41c60c95bd119fafa8d2adf9a952698ceff73750061ebeb",
+        "telr.driver.log": "64e8aa65ca75b641b9207b4fedf5494d1e4c5ab60e1c4e31a1a20dd82774f35b"
+      },
+      "ont-hq_cov15x_rep3": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "068da7ded4975a1c09b963242d10df51531ec910ddbcb16b41955d97277aa6f6",
+        "raw/ont-hq_cov15x_rep3.telr.bed": "b0cc7fa1a89a9f4874479b359cbe31f7fc67e54146fce764eb78a7aca4d77fae",
+        "raw/ont-hq_cov15x_rep3.telr.json": "8f55964eb1374875d6e6e3bb0d27940f9d591b06cf8cf92d3ad9d21c6958c1c1",
+        "raw/ont-hq_cov15x_rep3.telr.vcf": "d8d571a26b494568cf3f11a2a745d9633f0ca294c9e942c6396fca7bc3783d3e",
+        "telr.driver.log": "58dc9372a54cd66386e6d0e7f1d95f5613aaeabff88f659d7aaac80e2437fd5b"
+      },
+      "ont-hq_cov30x_rep1": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "52e967fa5e94fb9e554db419d67b9b5f90dea4f5e39131f8e559c5de1f86a03a",
+        "raw/ont-hq_cov30x_rep1.telr.bed": "e63c9aab2e8d59d2a3e93af02e7ba8da681989edf1ef94fb31f7375f9e9b07de",
+        "raw/ont-hq_cov30x_rep1.telr.json": "9467e7ae4ed7d22c014ac093aca0cc3c596fc765743ed8d24217b2795e9446d9",
+        "raw/ont-hq_cov30x_rep1.telr.vcf": "47ba6709e50a68a86aa1b3d9776e91310a4fb21e83038f5ddb53f757eca78b91",
+        "telr.driver.log": "1c48cd95d3d863e046f46c1069e24a157a51fa9f8416c601b6114a8101b5178d"
+      },
+      "ont-hq_cov30x_rep2": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "277d23a41de4852c7faa32a9f741093462bceac5a70070aa303325e7cca20e53",
+        "raw/ont-hq_cov30x_rep2.telr.bed": "63e36e276c9155c386da340bc848a21ebbd2fca0f55a87e03dbe1a6af0284de7",
+        "raw/ont-hq_cov30x_rep2.telr.json": "ff15d7c19975b5099a9c1432a6c8747efdb040e2ef1a12e1becc68e5afddc418",
+        "raw/ont-hq_cov30x_rep2.telr.vcf": "8563214e7ae90cb1009b7203b533016813c5f1e0b2c452c2b67a6c14c27b9656",
+        "telr.driver.log": "644c077f4e8a4a064ab3fb90bd064a7a1d1699eb8d03c3ca7f99c5ca7b6df6b6"
+      },
+      "ont-hq_cov30x_rep3": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "74375cf1f0d896edce020d2cf516f76d92742c7b80f31ec197d734392348104e",
+        "raw/ont-hq_cov30x_rep3.telr.bed": "be52d452d48753c4b54a385d57fc29c5fd2a5cbf4889b0bae48324fc9dd6c544",
+        "raw/ont-hq_cov30x_rep3.telr.json": "f7a7f48046a5efbf212ce2adc9ba41c959ee13284c0a79a2df404042549732ef",
+        "raw/ont-hq_cov30x_rep3.telr.vcf": "5203b300adc969bcde3ebf4303dc39984d3f6b79f3a689ffdd95de48e4a3c516",
+        "telr.driver.log": "2f5b4032f675edcc81241b6e8e53587092bc14df2a1cc438eec8def90d00be1c"
+      },
+      "ont-hq_cov5x_rep1": {},
+      "ont-hq_cov5x_rep2": {},
+      "ont-hq_cov5x_rep3": {
+        "inputs/te_name_map.tsv": "935b13b8bbda977502edb9776c68fe9c9b64f51775c17db28ea7082b7c6043b4",
+        "raw/TELR.log": "8b8e918b25c686a8525f967b5365a8fc8455f91672a28bebbfd27119612aafed",
+        "raw/ont-hq_cov5x_rep3.telr.bed": "2329aa7cf21cc5553bb14fa88cf342e44568f45e4189da13c18e203687df2dcd",
+        "raw/ont-hq_cov5x_rep3.telr.json": "74191e7a3942bee3c6104b61aea7511e4240e187982d11ad49012786e0ff612b",
+        "raw/ont-hq_cov5x_rep3.telr.vcf": "148fa5ec214e66674dcea8f8abc0ed04e8413bf41422cd268a989c8881f85753",
+        "telr.driver.log": "3c91e922ed64566d7c6b834f978c5d3dfd3e0d6fd47924f26cbad51e2ae746c3"
+      }
+    },
+    "params_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "recorded_caller_version": {
+      "caller": "telr",
+      "caller_git_rev": null,
+      "lock_sha256": {
+        "env/callers/telr/pixi.lock": "3530a8fd377c1ad6b8c782e4a9403ee72b0a63e208712c192ce98bb3699a30d6"
+      },
+      "mode": "run",
+      "version": "1.1",
+      "version_source": "config"
+    },
+    "run_scoring": {
+      "coordinate_policy": "tsd-interval",
+      "match_window": 10
+    },
+    "source_config": "config/benchmark.longread.toml",
+    "source_root": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark",
+    "time_v_sha256": {
+      "hifi_cov15x_rep1": "ecffad97750170f132e14f6950880eb7273f3d59511101c850517bae531426b8",
+      "hifi_cov15x_rep2": "0cd36205ff698d7c0c90f3eadd9341ac19990cf46e4504cb48245a8c3f37cf20",
+      "hifi_cov15x_rep3": "e2b36d2e9f5522214a793792c3f42198003782a8a44769f04a603854ba08c1a7",
+      "hifi_cov30x_rep1": "2d332a8dc85b1f9f994bf3f846a68aa3b10416aa76794e4af186805203a78087",
+      "hifi_cov30x_rep2": "c9005c98ce792b9f5733bbc4970418bc20603af0b373cd8eb30b6f6d98e6e4bc",
+      "hifi_cov30x_rep3": "2f5147692dc6fb4ab695bcac4c4ee4fce5f0e4cb8076abd97fe7676c14998bd9",
+      "hifi_cov5x_rep1": "f176053caaa70d49d0c3ec0499ca38597947679f6bdec59aba1a375636bcc495",
+      "hifi_cov5x_rep3": "9b0e5bbf435bd63b755e5f4a90c50c55eb3ac30fd8c16dcd648dfc97ed1fac51",
+      "ont-hq_cov15x_rep1": "811778d5e069a02859cb7da2688d89ef9c866a2ebc2fb89e96c56079e8503ae5",
+      "ont-hq_cov15x_rep2": "6586b6efad47599d4182ce7baf094c522c0d69ef702db77cfc12c0d3cddc5662",
+      "ont-hq_cov15x_rep3": "326968f42feec29c035022e479829ea9dd9aa76c3c96e70f6f95cfa25b6a1733",
+      "ont-hq_cov30x_rep1": "ee36467584b5b02f1086579912c4ec872d140e6a3208c160e53302ca506e0b28",
+      "ont-hq_cov30x_rep2": "77eac02ee0945da210b9763a47097e3a00310a0bdc781d986bbc19342535c72f",
+      "ont-hq_cov30x_rep3": "c7a4151878aa41bfd133ac5946dbc23aca56cde28abefd190829b57bafd6976e",
+      "ont-hq_cov5x_rep3": "2cf964eea274a8fe2da42b044b5754a44150774bc47a9333941077c2bfd26f35"
+    },
+    "work_dir": "/bigdata/stajichlab/nmath020/github/github_tools/RelocaTE/relocate_benchmark/relocate-benchmark/runs/longread/ricetelib_lr/telr"
+  },
+  "run_date": "2026-12-21",
+  "run_id": "2026-12-22-telr-ricetelib-lr",
+  "samples": [
+    "hifi_cov15x_rep1",
+    "hifi_cov15x_rep2",
+    "hifi_cov15x_rep3",
+    "hifi_cov30x_rep1",
+    "hifi_cov30x_rep2",
+    "hifi_cov30x_rep3",
+    "hifi_cov5x_rep1",
+    "hifi_cov5x_rep2",
+    "hifi_cov5x_rep3",
+    "ont-hq_cov15x_rep1",
+    "ont-hq_cov15x_rep2",
+    "ont-hq_cov15x_rep3",
+    "ont-hq_cov30x_rep1",
+    "ont-hq_cov30x_rep2",
+    "ont-hq_cov30x_rep3",
+    "ont-hq_cov5x_rep1",
+    "ont-hq_cov5x_rep2",
+    "ont-hq_cov5x_rep3"
+  ],
+  "schema_version": 1,
+  "tier": "full",
+  "truth_sha256": {
+    "hifi_cov15x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov15x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov15x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov30x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov30x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov30x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov5x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov5x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "hifi_cov5x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov15x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov15x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov15x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov30x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov30x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov30x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov5x_rep1": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov5x_rep2": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1",
+    "ont-hq_cov5x_rep3": "fd7b3dba450cbe2e6a3077df7b3fc84426a563c3a0d2a2bc78e2b7e61c4797b1"
+  },
+  "version": "1.1"
+}

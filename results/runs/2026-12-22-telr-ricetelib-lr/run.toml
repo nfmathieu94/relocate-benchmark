@@ -1,0 +1,14 @@
+id = "2026-12-22-telr-ricetelib-lr"
+title = "TELR v1.1 on ricetelib_lr (competitor batch 1)"
+created = "2026-12-22T16:20:59+00:00"
+configs = [
+  "config/benchmark.longread.toml",
+]
+slurm_jobs = [
+  {id = "33427053", note = "telr ont-hq_cov15x_rep1 (task 39), highclock 8 CPU 64 GB 72 h"},
+  {id = "33443123", note = "telr 17 samples (tasks 36-38,40-53, %4), highclock 8 CPU 64 GB 72 h; tasks 36,37,46 FAILED (tool_crash)"},
+]
+bundles = [
+  "ricetelib_lr/telr/1.1",
+]
+prunes = []

@@ -1,0 +1,28 @@
+{
+  "coordinate_policy": "tsd-interval",
+  "excluded_failed_samples": [
+    "hifi_cov5x_rep2",
+    "ont-hq_cov5x_rep1",
+    "ont-hq_cov5x_rep2"
+  ],
+  "match_window": 10,
+  "role": "completed",
+  "samples": [
+    "hifi_cov15x_rep1",
+    "hifi_cov15x_rep2",
+    "hifi_cov15x_rep3",
+    "hifi_cov30x_rep1",
+    "hifi_cov30x_rep2",
+    "hifi_cov30x_rep3",
+    "hifi_cov5x_rep1",
+    "hifi_cov5x_rep3",
+    "ont-hq_cov15x_rep1",
+    "ont-hq_cov15x_rep2",
+    "ont-hq_cov15x_rep3",
+    "ont-hq_cov30x_rep1",
+    "ont-hq_cov30x_rep2",
+    "ont-hq_cov30x_rep3",
+    "ont-hq_cov5x_rep3"
+  ],
+  "scoring_version": "e3f7df7d2e4572cc"
+}

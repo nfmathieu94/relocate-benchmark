@@ -1,0 +1,4 @@
+sample	cause_class	cause	log
+ont-hq_cov5x_rep1	tool_crash	TELR exits when Sniffles yields no repeat-containing insertions (RepeatMasker writes no .out.gff for the empty or repeat-free vcf_ins.fasta; TELR raises Errno 2 and exits)	logs/benchmark.33443123_36.log
+ont-hq_cov5x_rep2	tool_crash	TELR exits when Sniffles yields no repeat-containing insertions (RepeatMasker writes no .out.gff for the empty or repeat-free vcf_ins.fasta; TELR raises Errno 2 and exits)	logs/benchmark.33443123_37.log
+hifi_cov5x_rep2	tool_crash	TELR exits when Sniffles yields no repeat-containing insertions (RepeatMasker writes no .out.gff for the empty or repeat-free vcf_ins.fasta; TELR raises Errno 2 and exits)	logs/benchmark.33443123_46.log
