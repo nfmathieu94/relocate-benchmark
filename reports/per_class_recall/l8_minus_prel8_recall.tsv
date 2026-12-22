@@ -1,0 +1,9 @@
+level	class	tp_diff	recall_diff_10bp	ci95_lo	ci95_hi
+all	all	-9	-0.001	-0.002	-0.000
+group	germline	-1	-0.000	-0.001	0.000
+group	somatic	-8	-0.001	-0.003	-0.000
+class	heterozygous	-1	-0.001	-0.002	0.000
+class	homozygous	0	0.000	0.000	0.000
+class	somatic_cf0.1	-4	-0.002	-0.005	0.000
+class	somatic_cf0.2	-1	-0.001	-0.002	0.000
+class	somatic_cf0.4	-3	-0.002	-0.003	0.000

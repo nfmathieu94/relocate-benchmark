@@ -1,0 +1,470 @@
+<title>Per-Class Recall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+/* Layout: a field notebook. Sticky contents rail on wide screens; one reading column whose
+   figures sit on white plates; each statistics lesson is a tinted panel inside the chapter. */
+:root {
+  --paper: #f5f8f6;
+  --ink: #17211d;
+  --muted: #55625c;
+  --rule: #d3ddd7;
+  --accent: #1d6b57;
+  --accent-soft: #e4efe9;
+  --lesson: #eaf1ed;
+  --code: #e9efec;
+  --caution: #9a4a1f;
+  --plate: #ffffff;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #111815; --ink: #e2eae5; --muted: #9babA3; --rule: #2a3631; --accent: #72c3a7;
+    --accent-soft: #1a2a23; --lesson: #17221d; --code: #1b2621; --caution: #e3956b; --plate: #ffffff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #111815; --ink: #e2eae5; --muted: #9babA3; --rule: #2a3631; --accent: #72c3a7;
+  --accent-soft: #1a2a23; --lesson: #17221d; --code: #1b2621; --caution: #e3956b; --plate: #ffffff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 17px;
+  line-height: 1.62; padding-inline: 16px; padding-block: 0 64px; }
+.page { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr);
+  gap: 48px; }
+@media (max-width: 900px) { .page { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; padding-block: 40px;
+  font-family: var(--display); font-size: 14px; max-height: 100vh; overflow-y: auto; }
+@media (max-width: 900px) { nav.toc { position: static; padding-block: 24px 0; max-height: none; } }
+nav.toc p { margin: 0 0 8px; text-transform: uppercase; letter-spacing: .08em; font-size: 12px;
+  color: var(--muted); }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a { color: var(--ink); text-decoration: none; display: block; padding: 3px 8px; border-radius: 4px; }
+nav.toc a:hover, nav.toc a:focus-visible { background: var(--accent-soft); color: var(--accent); outline: none; }
+nav.toc .sub a { padding-left: 20px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; padding-block: 40px; }
+.measure { max-width: 68ch; }
+header.hero { border-bottom: 1px solid var(--rule); padding-bottom: 28px; margin-bottom: 8px; }
+.eyebrow { font-family: var(--display); text-transform: uppercase; letter-spacing: .1em; font-size: 12.5px;
+  color: var(--accent); margin: 0 0 6px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.15; }
+h1 { font-size: clamp(32px, 5vw, 46px); margin: 0 0 14px; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 28px; margin: 64px 0 12px; font-weight: 700; padding-top: 8px; border-top: 2px solid var(--ink); }
+h3 { font-size: 20px; margin: 0 0 8px; font-weight: 700; }
+p { margin: 0 0 14px; }
+.lede { font-size: 19px; color: var(--muted); }
+a { color: var(--accent); }
+strong { font-weight: 600; }
+.cast { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 20px 0 8px; }
+.cast div { border-top: 3px solid var(--accent); padding-top: 8px; }
+.cast b { font-family: var(--display); display: block; font-size: 16px; }
+.cast span { font-size: 15px; color: var(--muted); }
+.takeaways { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.takeaways li { padding-left: 26px; position: relative; }
+.takeaways li::before { content: counter(t); counter-increment: t; position: absolute; left: 0; top: 2px;
+  font-family: var(--display); font-weight: 700; color: var(--accent); font-size: 15px; }
+.takeaways { counter-reset: t; }
+figure.plot { margin: 26px 0; }
+figure.plot .plate { background: var(--plate); border: 1px solid var(--rule); border-radius: 6px; padding: 10px; }
+figure.plot img { display: block; width: 100%; height: auto; max-width: 100%; }
+figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 72ch; }
+figcaption b { color: var(--ink); font-family: var(--display); font-weight: 700; }
+section.lesson { background: var(--lesson); border-radius: 8px; padding: 22px 24px; margin: 30px 0;
+  border: 1px solid var(--rule); }
+@media (max-width: 520px) { section.lesson { padding: 18px 16px; } }
+section.lesson .eyebrow { color: var(--accent); }
+section.lesson h3 { font-size: 21px; }
+.worked { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 14px 0; font-size: 16px; }
+.worked p:last-child { margin-bottom: 0; }
+.formula { font-family: var(--mono); font-size: 14.5px; background: var(--code); padding: 10px 12px;
+  border-radius: 6px; overflow-x: auto; white-space: pre; margin: 10px 0 14px; }
+.caution { color: var(--caution); font-size: 16px; }
+.caution b { font-family: var(--display); }
+pre.r { font-family: var(--mono); font-size: 13.5px; line-height: 1.5; background: var(--code); padding: 12px 14px;
+  border-radius: 6px; overflow-x: auto; margin: 8px 0 0; }
+.rlabel { font-family: var(--display); font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted); margin: 16px 0 0; }
+.tablewrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; min-width: 100%; }
+th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 700; font-size: 13.5px; color: var(--muted); }
+td.num, th.num { text-align: right; }
+.verdict { font-family: var(--display); font-weight: 700; font-size: 18px; margin: 18px 0 8px; }
+dl.glossary { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: 8px 20px; }
+@media (max-width: 600px) { dl.glossary { grid-template-columns: minmax(0, 1fr); gap: 2px; } dl.glossary dd { margin-bottom: 10px; } }
+dl.glossary dt { font-family: var(--display); font-weight: 700; }
+dl.glossary dd { margin: 0; }
+ul.plain { padding-left: 20px; }
+ul.plain li { margin-bottom: 6px; }
+footer { margin-top: 56px; border-top: 1px solid var(--rule); padding-top: 16px; font-size: 14px; color: var(--muted); }
+code { font-family: var(--mono); font-size: .86em; background: var(--code); padding: 1px 4px; border-radius: 3px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="page">
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#start">Start here</a></li>
+    <li><a href="#truth">1. What the truth contains</a></li>
+    <li class="sub"><a href="#l1">Lesson 1 · Pooled vs median</a></li>
+    <li><a href="#classes">2. Recall by class</a></li>
+    <li class="sub"><a href="#l2">Lesson 2 · What is the unit?</a></li>
+    <li><a href="#coverage">3. Coverage and platform</a></li>
+    <li><a href="#gap">4. Where the gap comes from</a></li>
+    <li class="sub"><a href="#l3">Lesson 3 · Splitting a difference</a></li>
+    <li><a href="#rank">5. Does the ranking ever change?</a></li>
+    <li class="sub"><a href="#l4">Lesson 4 · Ties are not swaps</a></li>
+    <li><a href="#l8">6. L8 versus pre-L8</a></li>
+    <li class="sub"><a href="#l5">Lesson 5 · Paired comparisons</a></li>
+    <li class="sub"><a href="#l6">Lesson 6 · Precision has no class</a></li>
+    <li><a href="#robust">7. Robustness and limits</a></li>
+    <li><a href="#habits">8. Habits that protect you</a></li>
+    <li><a href="#glossary">Glossary</a></li>
+    <li><a href="#reading">Keep learning</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero" id="start">
+  <p class="eyebrow">relocate-benchmark · ricetelib_lr · read-only analysis · 2026-12-22</p>
+  <h1>Which insertions does each caller miss?</h1>
+  <p class="lede measure">The long-read benchmark gives one headline recall per caller. This report
+  splits that number by the kind of insertion in the truth set: inherited (germline) or somatic, and
+  how many cells carry it. It uses the saved bundles' existing scores, unchanged, for RelocaTE3 L8,
+  RelocaTE3 pre-L8, TLDR and TELR on 18 simulated samples.</p>
+
+  <div class="cast">
+    <div><b>Germline insertion</b><span>Present in every cell. Homozygous: on both chromosome copies (expected read fraction 1.0). Heterozygous: on one (0.5).</span></div>
+    <div><b>Somatic insertion</b><span>Present in only some cells: 40%, 20% or 10% of them here (expected read fractions 0.2, 0.1 and 0.05).</span></div>
+    <div><b>Recall</b><span>Of the true insertions, the share a caller found within 10 bp (headline) or 100 bp (locus window).</span></div>
+    <div><b>Precision</b><span>Of a caller's calls, the share that match a true insertion.</span></div>
+  </div>
+
+  <div class="measure">
+    <p><strong>The story in five sentences.</strong></p>
+    <ol class="takeaways">
+      <li>RelocaTE3 L8 finds nearly all germline insertions (95.1%) and about half the somatic ones (48.3%).</li>
+      <li>TLDR finds 57.6% of germline and 19.1% of somatic insertions; TELR finds 15.7% and 0.2%.</li>
+      <li>The competitors' gap to L8 is not mainly somatic: somatic events make up 54% of TLDR's missing insertions and 48% of TELR's. They also miss many germline ones.</li>
+      <li>The ranking L8 &gt; TLDR &gt; TELR holds in every class, every coverage and both platforms.</li>
+      <li>L8 and pre-L8 have the same recall (difference −0.001). L8's gain is in precision: 97–99% against pre-L8's 73–85%.</li>
+    </ol>
+  </div>
+</header>
+
+<!-- ============================================================ PART 1 -->
+<h2 id="truth">1. What the truth contains</h2>
+<div class="measure">
+  <p>Each of the 18 samples (two platforms, ONT-HQ and HiFi; 5x, 15x and 30x coverage; three
+  replicates) carries the same 500 simulated insertions: 100 homozygous, 100 heterozygous and 100
+  somatic at each of three cell fractions. Pooled over samples, every class has 1,800 true
+  insertions and the whole set has 9,000.</p>
+  <p>Two ways to summarize a class across samples give different numbers, and the difference
+  matters for reading the tables.</p>
+</div>
+
+<section class="lesson" id="l1">
+  <p class="eyebrow">Statistics lesson 1</p>
+  <h3>Pooled recall versus the median sample</h3>
+  <p><strong>Pooled recall</strong> adds up hits and truths over all samples, then divides. The
+  <strong>median sample recall</strong> computes recall for each sample, then takes the middle value.
+  Pooled recall weights every insertion equally. The median shows a typical sample, and ignores
+  a few bad ones.</p>
+  <div class="worked">
+    <p><strong>Worked example.</strong> RelocaTE3 L8 on heterozygous insertions: pooled recall is
+    <strong>0.911</strong>, but the median sample is <strong>0.990</strong>. The six 5x samples
+    find only 68–81% of heterozygous insertions and pull the pooled number down. The 12 samples at
+    15x and 30x find about 99%.</p>
+  </div>
+  <p class="caution"><b>Watch out:</b> neither number is "the" recall. When they disagree, the
+  samples differ in a way that matters (here, coverage), so report the breakdown.</p>
+  <p class="rlabel">Try it in R</p>
+<pre class="r">d &lt;- read.delim("reports/per_class_recall/recall_by_class.tsv")
+subset(d, tool == "RelocaTE3 L8" &amp; class == "heterozygous",
+       c(recall_10bp, median_sample_recall_10bp))
+#   recall_10bp median_sample_recall_10bp
+# 1       0.911                      0.99</pre>
+</section>
+
+<!-- ============================================================ PART 2 -->
+<h2 id="classes">2. Recall falls from germline to rare somatic insertions, for every caller</h2>
+<div class="measure">
+  <p>The question: does each caller lose the same kinds of insertions, or do they fail in different
+  places?</p>
+</div>
+
+<figure class="plot">
+  <div class="plate"><img src="figures/fig1_recall_by_class.png" alt="Three panels, one per caller. Recall by class from homozygous to somatic 10 percent. RelocaTE3 L8 starts near 100 percent and falls to 25 percent; TLDR starts near 68 percent and falls to 6 percent; TELR starts at 21 percent and is near zero for somatic classes."></div>
+  <figcaption><b>How to read it.</b> Each coloured point is one sample (darker = higher coverage;
+  circle = HiFi, triangle = ONT-HQ). The black point is pooled recall with a 95% interval from
+  resampling the 18 samples. RelocaTE3 pre-L8 is left out because it overlaps L8 almost exactly
+  (Part 6).</figcaption>
+</figure>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Caller</th><th class="num">Homo&shy;zygous</th><th class="num">Hetero&shy;zygous</th><th class="num">Somatic 40%</th><th class="num">Somatic 20%</th><th class="num">Somatic 10%</th><th class="num">Germline</th><th class="num">Somatic</th><th class="num">All</th></tr></thead>
+  <tbody>
+    <tr><td>RelocaTE3 L8</td><td class="num">0.992</td><td class="num">0.911</td><td class="num">0.718</td><td class="num">0.482</td><td class="num">0.248</td><td class="num">0.951</td><td class="num">0.483</td><td class="num">0.670</td></tr>
+    <tr><td>RelocaTE3 pre-L8</td><td class="num">0.992</td><td class="num">0.911</td><td class="num">0.720</td><td class="num">0.483</td><td class="num">0.251</td><td class="num">0.951</td><td class="num">0.484</td><td class="num">0.671</td></tr>
+    <tr><td>TLDR</td><td class="num">0.675</td><td class="num">0.477</td><td class="num">0.351</td><td class="num">0.163</td><td class="num">0.059</td><td class="num">0.576</td><td class="num">0.191</td><td class="num">0.345</td></tr>
+    <tr><td>TELR (18; 3 crashes = 0)</td><td class="num">0.205</td><td class="num">0.109</td><td class="num">0.005</td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.157</td><td class="num">0.002</td><td class="num">0.064</td></tr>
+    <tr><td>TELR (15 completed)</td><td class="num">0.246</td><td class="num">0.131</td><td class="num">0.006</td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.188</td><td class="num">0.002</td><td class="num">0.077</td></tr>
+  </tbody>
+</table></div>
+<div class="measure"><p>Pooled recall, 10 bp window; 1,800 true insertions per class (1,500 for TELR
+completed-only). Source: <code>recall_by_class.tsv</code>.</p>
+<p>All three callers lose insertions as the fraction of cells carrying them drops. They differ
+already at the easiest class: TLDR misses a third of homozygous insertions (0.675) and TELR four
+fifths (0.205), where L8 misses almost none (0.992). TELR finds 9 somatic insertions out of 5,400.</p></div>
+
+<section class="lesson" id="l2">
+  <p class="eyebrow">Statistics lesson 2</p>
+  <h3>What is the unit? Insertions are not independent</h3>
+  <p>A confidence interval needs a model of what would vary if we repeated the experiment. If each
+  of the 9,000 insertions were an independent coin flip, the <strong>Wilson interval</strong> for
+  L8's 6,032 hits would be very narrow. But insertions in one sample share the same reads and the
+  same coverage. What varies between repeats is the <em>sample</em>, so the honest interval
+  resamples whole samples: the <strong>sample bootstrap</strong>.</p>
+  <div class="worked">
+    <p><strong>Worked example.</strong> L8 overall: 6,032 of 9,000. Treating insertions as
+    independent gives 0.660–0.680. Resampling the 18 samples gives <strong>0.590–0.749</strong>,
+    eight times wider, because 5x samples find about 44% and 30x samples about 87%.</p>
+  </div>
+  <p class="caution"><b>Watch out:</b> these samples are a <em>designed grid</em> (fixed coverages),
+  not a random draw, so the bootstrap interval mostly reflects the mix of coverages we chose. Use
+  it as a reminder that pooled recall depends on that mix, and compare callers within the same
+  coverage (Part 3) or with paired methods (Lesson 5).</p>
+  <p class="rlabel">Try it in R</p>
+<pre class="r">prop.test(6032, 9000, correct = FALSE)$conf.int    # 0.660 to 0.680, insertions as units
+b &lt;- read.delim("reports/per_class_recall/recall_bootstrap_ci.tsv")
+subset(b, tool == "RelocaTE3 L8" &amp; class == "all")  # 0.590 to 0.749, samples as units</pre>
+</section>
+
+<!-- ============================================================ PART 3 -->
+<h2 id="coverage">3. Coverage helps every caller, but TLDR's germline recall levels off</h2>
+<div class="measure">
+  <p>The question: is each caller's shortfall a coverage problem that more data would fix?</p>
+</div>
+
+<figure class="plot">
+  <div class="plate"><img src="figures/fig2_recall_vs_coverage.png" alt="Grid of panels, classes across, platforms down. Lines of recall against coverage 5x, 15x, 30x for three callers. RelocaTE3 L8 is highest in every panel. TLDR's homozygous recall stays near 60 to 75 percent from 5x to 30x."></div>
+  <figcaption><b>How to read it.</b> Each point pools three replicate samples (300 true insertions).
+  Columns are truth classes; rows are platforms. Lines connect 5x, 15x and 30x for one
+  caller.</figcaption>
+</figure>
+
+<div class="measure">
+  <p>For germline insertions, L8 reaches 98–100% by 15x on both platforms. TLDR's homozygous recall
+  barely moves with coverage: 0.623, 0.673 and 0.677 on HiFi, and 0.603, 0.723 and 0.750 on ONT-HQ.
+  More reads do not recover the insertions TLDR misses, which fits the fairness check: most misses
+  never became TLDR candidates (<code>docs/2026-12-21-fairness-check-tldr-telr.md</code>).</p>
+  <p>Somatic recall rises steeply with coverage for L8 and TLDR. At 30x, L8 finds 99% of 40%-cell
+  somatic insertions on both platforms and 51–53% of 10%-cell ones; TLDR finds 62–64% and
+  12–15%. TELR stays near zero for every somatic class at every coverage. Its default minimum of
+  10 supporting reads is out of reach for an insertion carried by 5–20% of reads at these
+  depths.</p>
+  <p>HiFi and ONT-HQ give similar recall for every caller; no platform reverses an order.</p>
+</div>
+
+<!-- ============================================================ PART 4 -->
+<h2 id="gap">4. The gap to L8 is about half germline, half somatic</h2>
+<div class="measure">
+  <p>The question asked of this analysis: how much of the competitors' lower recall comes from
+  somatic insertions?</p>
+</div>
+
+<figure class="plot">
+  <div class="plate"><img src="figures/fig3_gap_vs_l8.png" alt="Stacked horizontal bars of true insertions L8 finds that each competitor misses, split by class. TLDR about 2,900, TELR about 5,500, with germline classes about half of each bar."></div>
+  <figcaption><b>How to read it.</b> Bar length is how many more true insertions L8 finds than the
+  caller (10 bp, same samples). Segments split that difference by class; the labels are each class's
+  share of the caller's gap. Brown = germline, blue = somatic.</figcaption>
+</figure>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Caller vs L8</th><th class="num">Recall gap</th><th class="num">Insertions missing</th><th class="num">Germline share</th><th class="num">Somatic share</th></tr></thead>
+  <tbody>
+    <tr><td>TLDR (18)</td><td class="num">0.325</td><td class="num">2,927</td><td class="num">46.2%</td><td class="num">53.8%</td></tr>
+    <tr><td>TELR (18)</td><td class="num">0.606</td><td class="num">5,458</td><td class="num">52.4%</td><td class="num">47.6%</td></tr>
+    <tr><td>TELR (15 completed)</td><td class="num">0.640</td><td class="num">4,798</td><td class="num">48.8%</td><td class="num">51.2%</td></tr>
+  </tbody>
+</table></div>
+<div class="measure"><p>Source: <code>recall_gap_vs_l8.tsv</code>. Somatic insertions are 60% of the truth
+set (5,400 of 9,000), so a gap that was "only somatic" would put close to 100% in blue. It is
+about half.</p></div>
+
+<section class="lesson" id="l3">
+  <p class="eyebrow">Statistics lesson 3</p>
+  <h3>Splitting a difference into parts</h3>
+  <p>Pooled recall is total hits divided by 9,000, so a difference in recall is a difference in hits
+  divided by 9,000. Hits add up over classes, so the difference splits exactly into one piece per
+  class. Each piece's <strong>share</strong> is its part of the missing hits.</p>
+  <div class="worked">
+    <p><strong>Worked example (TLDR).</strong> L8 finds 6,032 insertions and TLDR 3,105: 2,927 more,
+    a recall gap of 2,927 / 9,000 = <strong>0.325</strong>. Of those 2,927, 1,351 are germline
+    (570 homozygous + 781 heterozygous) and 1,576 somatic: shares <strong>46.2%</strong> and
+    <strong>53.8%</strong>.</p>
+  </div>
+  <p class="caution"><b>Watch out:</b> shares are only meaningful when the total gap is large. L8
+  against pre-L8 differs by 9 insertions; "89% somatic" there is 8 of 9 events, noise rather than
+  a finding.</p>
+  <p class="rlabel">Try it in R</p>
+<pre class="r">g &lt;- read.delim("reports/per_class_recall/recall_gap_vs_l8.tsv")
+subset(g, other_tool == "TLDR" &amp; level == "group", c(class, missed_tp_vs_l8, share_of_gap))
+#      class missed_tp_vs_l8 share_of_gap
+# 8 germline            1351        0.462
+# 9  somatic            1576        0.538</pre>
+</section>
+
+<!-- ============================================================ PART 5 -->
+<h2 id="rank">5. The ranking never changes</h2>
+<div class="measure">
+  <p>The question: is there any kind of insertion, coverage or platform where a competitor beats
+  RelocaTE3, or TELR beats TLDR?</p>
+  <p>We compared each caller pair in every one of 37 cells: 5 classes, 2 groups (germline,
+  somatic) and 30 class × platform × coverage combinations. A cell counts as a change only when two
+  callers strictly swap order relative to the pooled ranking. <strong>No cell does</strong>, on all
+  18 samples or on the 15 samples TELR completed (<code>ranking_changes.tsv</code> is empty apart
+  from its header).</p>
+</div>
+
+<section class="lesson" id="l4">
+  <p class="eyebrow">Statistics lesson 4</p>
+  <h3>Ties are not swaps</h3>
+  <p>Sorting by recall puts tied callers in an arbitrary order. A first version of this check
+  flagged many "changes" that were all L8 and pre-L8 tying exactly (for example both 1.000 on
+  homozygous at 30x). Counting only strict reversals (caller A above B in the pooled ranking but
+  below B in the cell) removed every one.</p>
+  <div class="worked">
+    <p><strong>Worked example.</strong> Pooled recall puts pre-L8 (0.671) a hair above L8 (0.670).
+    In the homozygous class both are 0.992. That is a tie, not evidence that L8 overtakes pre-L8.</p>
+  </div>
+  <p class="caution"><b>Watch out:</b> rank tables hide how close callers are. Always show the
+  values next to the ranks.</p>
+</section>
+
+<!-- ============================================================ PART 6 -->
+<h2 id="l8">6. L8 matches pre-L8 on recall and wins on precision</h2>
+<div class="measure">
+  <p>The question: what did the L8 changes do on this panel?</p>
+</div>
+
+<figure class="plot">
+  <div class="plate"><img src="figures/fig4_precision_recall.png" alt="Precision against recall per platform and coverage. RelocaTE3 L8 points at 97 to 99 percent precision with recall 43 to 87 percent; pre-L8 at the same recall but 73 to 85 percent precision; TLDR at 98 percent precision and 18 to 51 percent recall; TELR near 100 percent precision and under 14 percent recall."></div>
+  <figcaption><b>How to read it.</b> Each point pools three samples of one platform and coverage
+  (bigger = more coverage; solid = HiFi, dashed = ONT-HQ). Up is fewer false calls; right is more
+  insertions found.</figcaption>
+</figure>
+
+<div class="measure">
+  <p>L8 and pre-L8 sit at the same recall in every cell. Pre-L8's precision drops from 85% at 5x to
+  73% at 30x on HiFi, because it makes more false calls as reads accumulate (1,786 calls at HiFi 30x, of which 73.3% match a true insertion); L8 stays at 97–99%. TLDR and TELR are as precise as L8 (96–100%) but find
+  far fewer insertions.</p>
+</div>
+
+<section class="lesson" id="l5">
+  <p class="eyebrow">Statistics lesson 5</p>
+  <h3>Paired comparisons: compare on the same samples</h3>
+  <p>L8 and pre-L8 ran on the same 18 samples, so compare them sample by sample. A <strong>paired
+  bootstrap</strong> resamples samples and recomputes <em>both</em> callers' recall on the same
+  draw. The sample-to-sample swings that make each interval wide (Lesson 2) cancel out in the
+  difference.</p>
+  <div class="worked">
+    <p><strong>Worked example.</strong> L8 finds 9 fewer insertions than pre-L8 (6,032 vs 6,041).
+    The difference in recall is −0.001, with a paired 95% interval of <strong>−0.002 to 0.000</strong>.
+    Each caller's own interval is about 0.16 wide; the paired one is 0.002 wide.</p>
+  </div>
+  <p class="caution"><b>Watch out:</b> "not significantly different" is not "the same". Here the
+  paired interval is so narrow that any real difference is at most 2 insertions per 1,000. That is
+  what lets us call the recall equal.</p>
+  <p class="rlabel">Try it in R</p>
+<pre class="r">p &lt;- read.delim("reports/per_class_recall/l8_minus_prel8_recall.tsv")
+p[p$level == "all", ]
+#   level class tp_diff recall_diff_10bp ci95_lo ci95_hi
+# 1   all   all      -9           -0.001  -0.002       0</pre>
+</section>
+
+<section class="lesson" id="l6">
+  <p class="eyebrow">Statistics lesson 6</p>
+  <h3>Why there is no precision per class</h3>
+  <p>Precision divides matched calls by all calls. A false call matches no true insertion, so it
+  has no class: we cannot say whether it was a "somatic" or "homozygous" mistake. Precision can
+  only be split by something every call has, such as the sample's platform and coverage. That is
+  why the precision columns live in <code>recall_by_platform_coverage.tsv</code> and not in the
+  class table.</p>
+  <p class="caution"><b>Watch out:</b> "precision for somatic insertions" sometimes means matched
+  somatic calls divided by calls that the caller labelled somatic. That needs the caller to report
+  allele frequency, which TLDR and TELR do not in our normalized calls.</p>
+</section>
+
+<!-- ============================================================ PART 7 -->
+<h2 id="robust">7. Robustness and limits</h2>
+<div class="measure">
+  <ul class="plain">
+    <li><strong>Matching window.</strong> The 100 bp locus window changes recall by at most 0.009
+      (TLDR heterozygous 0.477 → 0.486); L8 overall 0.670 → 0.671, TLDR 0.345 → 0.349, TELR 0.064 →
+      0.064. No conclusion depends on the window.</li>
+    <li><strong>TELR crashes.</strong> Three 5x samples crashed and count as zero calls (the
+      pre-declared rule). On the 15 completed samples TELR's recall is 0.077 instead of 0.064, and
+      L8 and TLDR on those same 15 samples are 0.716 and 0.377; the ranking is unchanged.</li>
+    <li><strong>One simulated panel.</strong> 500 insertions of one rice TE library, ideal
+      simulated reads. Real data will have harder sequence contexts.</li>
+    <li><strong>Default settings.</strong> TLDR and TELR ran with their documented defaults (fair by
+      the benchmark's rules). TELR's somatic recall in particular is a consequence of its default
+      read-support threshold.</li>
+    <li><strong>L8's reference-copy filter</strong> was inactive in these runs (family names do not
+      match; <code>docs/2026-12-22-annotation-inputs.md</code>). At most 17 of 358 calls could
+      change on the sample tested.</li>
+  </ul>
+</div>
+
+<!-- ============================================================ PART 8 -->
+<h2 id="habits">8. Habits that protect a conclusion</h2>
+<div class="measure">
+  <ul class="plain">
+    <li>Fix the classes and metrics before looking: here they come from the truth table and the
+      bundles' existing scores, unchanged.</li>
+    <li>Report pooled and per-sample summaries together; a gap between them names a hidden variable.</li>
+    <li>Choose the resampling unit that would vary in a repeat experiment (the sample, not the
+      insertion).</li>
+    <li>Compare callers on the same samples, and pair the comparison when you can.</li>
+    <li>Check a ranking cell by cell, and treat ties as ties.</li>
+    <li>Keep failures in: TELR's crashed samples are scored as zero, with the completed-only view
+      beside them.</li>
+  </ul>
+</div>
+
+<h2 id="glossary">Glossary</h2>
+<dl class="glossary">
+  <dt>Bundle</dt><dd>A saved, checksummed result set for one caller version on one dataset, with its scores.</dd>
+  <dt>Cell fraction</dt><dd>Share of cells carrying a somatic insertion (0.4, 0.2, 0.1 here).</dd>
+  <dt>Expected VAF</dt><dd>Expected share of reads supporting the insertion: half the cell fraction for a heterozygous somatic event.</dd>
+  <dt>Sample bootstrap</dt><dd>Resample whole samples with replacement, recompute the statistic, and read the 2.5% and 97.5% quantiles as a 95% interval.</dd>
+  <dt>Paired bootstrap</dt><dd>The same, recomputing two callers on each resample and keeping their difference.</dd>
+  <dt>Wilson interval</dt><dd>A confidence interval for a proportion that behaves well near 0 and 1; assumes independent trials.</dd>
+  <dt>10 bp / 100 bp window</dt><dd>How far a call may sit from the true insertion's target-site interval and still match.</dd>
+</dl>
+
+<h2 id="reading">Keep learning</h2>
+<ol class="plain">
+  <li>Motulsky, <em>Intuitive Biostatistics</em>: confidence intervals for proportions and paired designs, in plain language.</li>
+  <li>Efron &amp; Tibshirani, <em>An Introduction to the Bootstrap</em>: why the resampling unit matters (cluster bootstrap).</li>
+  <li>Holmes &amp; Huber, <em>Modern Statistics for Modern Biology</em>: resampling and multiple comparisons in genomics.</li>
+  <li>Saito &amp; Rehmsmeier (2015), PLOS ONE, "The precision-recall plot is more informative than the ROC plot": reading precision-recall for imbalanced detection tasks.</li>
+  <li>Zook et al. (2020), Nature Biotechnology, the GIAB structural-variant benchmark: how stratified recall and precision are reported for variant callers.</li>
+</ol>
+
+<footer>
+  Regenerate from the project root (branch <code>docs/per-class-recall</code>):
+  <code>python3 scripts/per_class_recall.py</code>, then
+  <code>OVERWRITE=1 pixi run --manifest-path env/benchmark/pixi.toml Rscript scripts/per_class_recall_plots.R</code>.
+  Tests: <code>python3 -m unittest tests.test_per_class_recall</code>. Inputs: saved bundles in
+  <code>results/bundles/ricetelib_lr/</code> (scores unchanged). Not published.
+</footer>
+</main>
+</div>

@@ -1,0 +1,41 @@
+tool	n_samples	level	class	truth	tp_10bp	recall_10bp	median_sample_recall_10bp	tp_100bp	recall_100bp
+RelocaTE3 L8	18	class	heterozygous	1800	1639	0.911	0.990	1639	0.911
+RelocaTE3 L8	18	class	homozygous	1800	1785	0.992	1.000	1785	0.992
+RelocaTE3 L8	18	class	somatic_cf0.1	1800	447	0.248	0.190	448	0.249
+RelocaTE3 L8	18	class	somatic_cf0.2	1800	868	0.482	0.495	872	0.484
+RelocaTE3 L8	18	class	somatic_cf0.4	1800	1293	0.718	0.850	1293	0.718
+RelocaTE3 L8	18	group	germline	3600	3424	0.951	0.992	3424	0.951
+RelocaTE3 L8	18	group	somatic	5400	2608	0.483	0.510	2613	0.484
+RelocaTE3 L8	18	all	all	9000	6032	0.670	0.704	6037	0.671
+RelocaTE3 pre-L8	18	class	heterozygous	1800	1640	0.911	0.990	1640	0.911
+RelocaTE3 pre-L8	18	class	homozygous	1800	1785	0.992	1.000	1785	0.992
+RelocaTE3 pre-L8	18	class	somatic_cf0.1	1800	451	0.251	0.195	452	0.251
+RelocaTE3 pre-L8	18	class	somatic_cf0.2	1800	869	0.483	0.495	874	0.486
+RelocaTE3 pre-L8	18	class	somatic_cf0.4	1800	1296	0.720	0.850	1296	0.720
+RelocaTE3 pre-L8	18	group	germline	3600	3425	0.951	0.992	3425	0.951
+RelocaTE3 pre-L8	18	group	somatic	5400	2616	0.484	0.512	2622	0.486
+RelocaTE3 pre-L8	18	all	all	9000	6041	0.671	0.705	6047	0.672
+TLDR	18	class	heterozygous	1800	858	0.477	0.560	875	0.486
+TLDR	18	class	homozygous	1800	1215	0.675	0.680	1217	0.676
+TLDR	18	class	somatic_cf0.1	1800	106	0.059	0.040	106	0.059
+TLDR	18	class	somatic_cf0.2	1800	294	0.163	0.120	295	0.164
+TLDR	18	class	somatic_cf0.4	1800	632	0.351	0.395	645	0.358
+TLDR	18	group	germline	3600	2073	0.576	0.617	2092	0.581
+TLDR	18	group	somatic	5400	1032	0.191	0.190	1046	0.194
+TLDR	18	all	all	9000	3105	0.345	0.368	3138	0.349
+TELR	18	class	heterozygous	1800	196	0.109	0.050	196	0.109
+TELR	18	class	homozygous	1800	369	0.205	0.220	369	0.205
+TELR	18	class	somatic_cf0.1	1800	0	0.000	0.000	0	0.000
+TELR	18	class	somatic_cf0.2	1800	0	0.000	0.000	0	0.000
+TELR	18	class	somatic_cf0.4	1800	9	0.005	0.000	9	0.005
+TELR	18	group	germline	3600	565	0.157	0.135	565	0.157
+TELR	18	group	somatic	5400	9	0.002	0.000	9	0.002
+TELR	18	all	all	9000	574	0.064	0.054	574	0.064
+TELR (completed 15)	15	class	heterozygous	1500	196	0.131	0.050	196	0.131
+TELR (completed 15)	15	class	homozygous	1500	369	0.246	0.310	369	0.246
+TELR (completed 15)	15	class	somatic_cf0.1	1500	0	0.000	0.000	0	0.000
+TELR (completed 15)	15	class	somatic_cf0.2	1500	0	0.000	0.000	0	0.000
+TELR (completed 15)	15	class	somatic_cf0.4	1500	9	0.006	0.000	9	0.006
+TELR (completed 15)	15	group	germline	3000	565	0.188	0.170	565	0.188
+TELR (completed 15)	15	group	somatic	4500	9	0.002	0.000	9	0.002
+TELR (completed 15)	15	all	all	7500	574	0.077	0.068	574	0.077

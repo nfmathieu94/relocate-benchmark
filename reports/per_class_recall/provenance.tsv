@@ -1,0 +1,8 @@
+key	value
+dataset	ricetelib_lr
+scoring	bundle scores unchanged (10 bp tsd-interval; 100 bp locus)
+bundle RelocaTE3 L8	18 samples, tier full
+bundle RelocaTE3 pre-L8	18 samples, tier legacy
+bundle TLDR	18 samples, tier full
+bundle TELR	18 samples, tier full
+bundle TELR (completed 15)	15 samples, tier full

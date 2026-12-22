@@ -1,0 +1,29 @@
+other_tool	n_samples	level	class	pooled_recall_gap_10bp	missed_tp_vs_l8	share_of_gap
+RelocaTE3 pre-L8	18	group	germline	-0.001	-1	0.111
+RelocaTE3 pre-L8	18	group	somatic	-0.001	-8	0.889
+RelocaTE3 pre-L8	18	class	heterozygous	-0.001	-1	0.111
+RelocaTE3 pre-L8	18	class	homozygous	-0.001	0	-0.000
+RelocaTE3 pre-L8	18	class	somatic_cf0.1	-0.001	-4	0.444
+RelocaTE3 pre-L8	18	class	somatic_cf0.2	-0.001	-1	0.111
+RelocaTE3 pre-L8	18	class	somatic_cf0.4	-0.001	-3	0.333
+TLDR	18	group	germline	0.325	1351	0.462
+TLDR	18	group	somatic	0.325	1576	0.538
+TLDR	18	class	heterozygous	0.325	781	0.267
+TLDR	18	class	homozygous	0.325	570	0.195
+TLDR	18	class	somatic_cf0.1	0.325	341	0.117
+TLDR	18	class	somatic_cf0.2	0.325	574	0.196
+TLDR	18	class	somatic_cf0.4	0.325	661	0.226
+TELR	18	group	germline	0.606	2859	0.524
+TELR	18	group	somatic	0.606	2599	0.476
+TELR	18	class	heterozygous	0.606	1443	0.264
+TELR	18	class	homozygous	0.606	1416	0.259
+TELR	18	class	somatic_cf0.1	0.606	447	0.082
+TELR	18	class	somatic_cf0.2	0.606	868	0.159
+TELR	18	class	somatic_cf0.4	0.606	1284	0.235
+TELR (completed 15)	15	group	germline	0.640	2341	0.488
+TELR (completed 15)	15	group	somatic	0.640	2457	0.512
+TELR (completed 15)	15	class	heterozygous	0.640	1217	0.254
+TELR (completed 15)	15	class	homozygous	0.640	1124	0.234
+TELR (completed 15)	15	class	somatic_cf0.1	0.640	438	0.091
+TELR (completed 15)	15	class	somatic_cf0.2	0.640	834	0.174
+TELR (completed 15)	15	class	somatic_cf0.4	0.640	1185	0.247

@@ -1,0 +1,436 @@
+tool	sample	platform	coverage	class	truth	tp_10bp	recall_10bp
+RelocaTE3 L8	hifi_cov15x_rep1	hifi	15	heterozygous	100	99	0.990
+RelocaTE3 L8	hifi_cov15x_rep1	hifi	15	homozygous	100	100	1.000
+RelocaTE3 L8	hifi_cov15x_rep1	hifi	15	somatic_cf0.1	100	14	0.140
+RelocaTE3 L8	hifi_cov15x_rep1	hifi	15	somatic_cf0.2	100	50	0.500
+RelocaTE3 L8	hifi_cov15x_rep1	hifi	15	somatic_cf0.4	100	92	0.920
+RelocaTE3 L8	hifi_cov15x_rep2	hifi	15	heterozygous	100	99	0.990
+RelocaTE3 L8	hifi_cov15x_rep2	hifi	15	homozygous	100	100	1.000
+RelocaTE3 L8	hifi_cov15x_rep2	hifi	15	somatic_cf0.1	100	22	0.220
+RelocaTE3 L8	hifi_cov15x_rep2	hifi	15	somatic_cf0.2	100	47	0.470
+RelocaTE3 L8	hifi_cov15x_rep2	hifi	15	somatic_cf0.4	100	81	0.810
+RelocaTE3 L8	hifi_cov15x_rep3	hifi	15	heterozygous	100	99	0.990
+RelocaTE3 L8	hifi_cov15x_rep3	hifi	15	homozygous	100	100	1.000
+RelocaTE3 L8	hifi_cov15x_rep3	hifi	15	somatic_cf0.1	100	16	0.160
+RelocaTE3 L8	hifi_cov15x_rep3	hifi	15	somatic_cf0.2	100	47	0.470
+RelocaTE3 L8	hifi_cov15x_rep3	hifi	15	somatic_cf0.4	100	80	0.800
+RelocaTE3 L8	hifi_cov30x_rep1	hifi	30	heterozygous	100	99	0.990
+RelocaTE3 L8	hifi_cov30x_rep1	hifi	30	homozygous	100	100	1.000
+RelocaTE3 L8	hifi_cov30x_rep1	hifi	30	somatic_cf0.1	100	53	0.530
+RelocaTE3 L8	hifi_cov30x_rep1	hifi	30	somatic_cf0.2	100	83	0.830
+RelocaTE3 L8	hifi_cov30x_rep1	hifi	30	somatic_cf0.4	100	100	1.000
+RelocaTE3 L8	hifi_cov30x_rep2	hifi	30	heterozygous	100	99	0.990
+RelocaTE3 L8	hifi_cov30x_rep2	hifi	30	homozygous	100	100	1.000
+RelocaTE3 L8	hifi_cov30x_rep2	hifi	30	somatic_cf0.1	100	51	0.510
+RelocaTE3 L8	hifi_cov30x_rep2	hifi	30	somatic_cf0.2	100	90	0.900
+RelocaTE3 L8	hifi_cov30x_rep2	hifi	30	somatic_cf0.4	100	100	1.000
+RelocaTE3 L8	hifi_cov30x_rep3	hifi	30	heterozygous	100	99	0.990
+RelocaTE3 L8	hifi_cov30x_rep3	hifi	30	homozygous	100	100	1.000
+RelocaTE3 L8	hifi_cov30x_rep3	hifi	30	somatic_cf0.1	100	49	0.490
+RelocaTE3 L8	hifi_cov30x_rep3	hifi	30	somatic_cf0.2	100	88	0.880
+RelocaTE3 L8	hifi_cov30x_rep3	hifi	30	somatic_cf0.4	100	96	0.960
+RelocaTE3 L8	hifi_cov5x_rep1	hifi	5	heterozygous	100	81	0.810
+RelocaTE3 L8	hifi_cov5x_rep1	hifi	5	homozygous	100	99	0.990
+RelocaTE3 L8	hifi_cov5x_rep1	hifi	5	somatic_cf0.1	100	2	0.020
+RelocaTE3 L8	hifi_cov5x_rep1	hifi	5	somatic_cf0.2	100	8	0.080
+RelocaTE3 L8	hifi_cov5x_rep1	hifi	5	somatic_cf0.4	100	25	0.250
+RelocaTE3 L8	hifi_cov5x_rep2	hifi	5	heterozygous	100	74	0.740
+RelocaTE3 L8	hifi_cov5x_rep2	hifi	5	homozygous	100	100	1.000
+RelocaTE3 L8	hifi_cov5x_rep2	hifi	5	somatic_cf0.1	100	3	0.030
+RelocaTE3 L8	hifi_cov5x_rep2	hifi	5	somatic_cf0.2	100	8	0.080
+RelocaTE3 L8	hifi_cov5x_rep2	hifi	5	somatic_cf0.4	100	39	0.390
+RelocaTE3 L8	hifi_cov5x_rep3	hifi	5	heterozygous	100	68	0.680
+RelocaTE3 L8	hifi_cov5x_rep3	hifi	5	homozygous	100	98	0.980
+RelocaTE3 L8	hifi_cov5x_rep3	hifi	5	somatic_cf0.1	100	2	0.020
+RelocaTE3 L8	hifi_cov5x_rep3	hifi	5	somatic_cf0.2	100	13	0.130
+RelocaTE3 L8	hifi_cov5x_rep3	hifi	5	somatic_cf0.4	100	31	0.310
+RelocaTE3 L8	ont-hq_cov15x_rep1	ont-hq	15	heterozygous	100	99	0.990
+RelocaTE3 L8	ont-hq_cov15x_rep1	ont-hq	15	homozygous	100	99	0.990
+RelocaTE3 L8	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.1	100	14	0.140
+RelocaTE3 L8	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.2	100	51	0.510
+RelocaTE3 L8	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.4	100	82	0.820
+RelocaTE3 L8	ont-hq_cov15x_rep2	ont-hq	15	heterozygous	100	98	0.980
+RelocaTE3 L8	ont-hq_cov15x_rep2	ont-hq	15	homozygous	100	100	1.000
+RelocaTE3 L8	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.1	100	26	0.260
+RelocaTE3 L8	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.2	100	51	0.510
+RelocaTE3 L8	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.4	100	88	0.880
+RelocaTE3 L8	ont-hq_cov15x_rep3	ont-hq	15	heterozygous	100	98	0.980
+RelocaTE3 L8	ont-hq_cov15x_rep3	ont-hq	15	homozygous	100	100	1.000
+RelocaTE3 L8	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.1	100	26	0.260
+RelocaTE3 L8	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.2	100	49	0.490
+RelocaTE3 L8	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.4	100	90	0.900
+RelocaTE3 L8	ont-hq_cov30x_rep1	ont-hq	30	heterozygous	100	99	0.990
+RelocaTE3 L8	ont-hq_cov30x_rep1	ont-hq	30	homozygous	100	100	1.000
+RelocaTE3 L8	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.1	100	54	0.540
+RelocaTE3 L8	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.2	100	81	0.810
+RelocaTE3 L8	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.4	100	99	0.990
+RelocaTE3 L8	ont-hq_cov30x_rep2	ont-hq	30	heterozygous	100	99	0.990
+RelocaTE3 L8	ont-hq_cov30x_rep2	ont-hq	30	homozygous	100	100	1.000
+RelocaTE3 L8	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.1	100	59	0.590
+RelocaTE3 L8	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.2	100	87	0.870
+RelocaTE3 L8	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.4	100	100	1.000
+RelocaTE3 L8	ont-hq_cov30x_rep3	ont-hq	30	heterozygous	100	99	0.990
+RelocaTE3 L8	ont-hq_cov30x_rep3	ont-hq	30	homozygous	100	100	1.000
+RelocaTE3 L8	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.1	100	47	0.470
+RelocaTE3 L8	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.2	100	76	0.760
+RelocaTE3 L8	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.4	100	98	0.980
+RelocaTE3 L8	ont-hq_cov5x_rep1	ont-hq	5	heterozygous	100	80	0.800
+RelocaTE3 L8	ont-hq_cov5x_rep1	ont-hq	5	homozygous	100	94	0.940
+RelocaTE3 L8	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.1	100	5	0.050
+RelocaTE3 L8	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.2	100	12	0.120
+RelocaTE3 L8	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.4	100	34	0.340
+RelocaTE3 L8	ont-hq_cov5x_rep2	ont-hq	5	heterozygous	100	72	0.720
+RelocaTE3 L8	ont-hq_cov5x_rep2	ont-hq	5	homozygous	100	98	0.980
+RelocaTE3 L8	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.1	100	1	0.010
+RelocaTE3 L8	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.2	100	14	0.140
+RelocaTE3 L8	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.4	100	26	0.260
+RelocaTE3 L8	ont-hq_cov5x_rep3	ont-hq	5	heterozygous	100	78	0.780
+RelocaTE3 L8	ont-hq_cov5x_rep3	ont-hq	5	homozygous	100	97	0.970
+RelocaTE3 L8	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.1	100	3	0.030
+RelocaTE3 L8	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.2	100	13	0.130
+RelocaTE3 L8	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.4	100	32	0.320
+RelocaTE3 pre-L8	hifi_cov15x_rep1	hifi	15	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	hifi_cov15x_rep1	hifi	15	homozygous	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov15x_rep1	hifi	15	somatic_cf0.1	100	14	0.140
+RelocaTE3 pre-L8	hifi_cov15x_rep1	hifi	15	somatic_cf0.2	100	50	0.500
+RelocaTE3 pre-L8	hifi_cov15x_rep1	hifi	15	somatic_cf0.4	100	92	0.920
+RelocaTE3 pre-L8	hifi_cov15x_rep2	hifi	15	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	hifi_cov15x_rep2	hifi	15	homozygous	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov15x_rep2	hifi	15	somatic_cf0.1	100	23	0.230
+RelocaTE3 pre-L8	hifi_cov15x_rep2	hifi	15	somatic_cf0.2	100	47	0.470
+RelocaTE3 pre-L8	hifi_cov15x_rep2	hifi	15	somatic_cf0.4	100	81	0.810
+RelocaTE3 pre-L8	hifi_cov15x_rep3	hifi	15	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	hifi_cov15x_rep3	hifi	15	homozygous	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov15x_rep3	hifi	15	somatic_cf0.1	100	16	0.160
+RelocaTE3 pre-L8	hifi_cov15x_rep3	hifi	15	somatic_cf0.2	100	47	0.470
+RelocaTE3 pre-L8	hifi_cov15x_rep3	hifi	15	somatic_cf0.4	100	81	0.810
+RelocaTE3 pre-L8	hifi_cov30x_rep1	hifi	30	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	hifi_cov30x_rep1	hifi	30	homozygous	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov30x_rep1	hifi	30	somatic_cf0.1	100	53	0.530
+RelocaTE3 pre-L8	hifi_cov30x_rep1	hifi	30	somatic_cf0.2	100	83	0.830
+RelocaTE3 pre-L8	hifi_cov30x_rep1	hifi	30	somatic_cf0.4	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov30x_rep2	hifi	30	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	hifi_cov30x_rep2	hifi	30	homozygous	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov30x_rep2	hifi	30	somatic_cf0.1	100	51	0.510
+RelocaTE3 pre-L8	hifi_cov30x_rep2	hifi	30	somatic_cf0.2	100	90	0.900
+RelocaTE3 pre-L8	hifi_cov30x_rep2	hifi	30	somatic_cf0.4	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov30x_rep3	hifi	30	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	hifi_cov30x_rep3	hifi	30	homozygous	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov30x_rep3	hifi	30	somatic_cf0.1	100	51	0.510
+RelocaTE3 pre-L8	hifi_cov30x_rep3	hifi	30	somatic_cf0.2	100	88	0.880
+RelocaTE3 pre-L8	hifi_cov30x_rep3	hifi	30	somatic_cf0.4	100	97	0.970
+RelocaTE3 pre-L8	hifi_cov5x_rep1	hifi	5	heterozygous	100	81	0.810
+RelocaTE3 pre-L8	hifi_cov5x_rep1	hifi	5	homozygous	100	99	0.990
+RelocaTE3 pre-L8	hifi_cov5x_rep1	hifi	5	somatic_cf0.1	100	2	0.020
+RelocaTE3 pre-L8	hifi_cov5x_rep1	hifi	5	somatic_cf0.2	100	8	0.080
+RelocaTE3 pre-L8	hifi_cov5x_rep1	hifi	5	somatic_cf0.4	100	25	0.250
+RelocaTE3 pre-L8	hifi_cov5x_rep2	hifi	5	heterozygous	100	75	0.750
+RelocaTE3 pre-L8	hifi_cov5x_rep2	hifi	5	homozygous	100	100	1.000
+RelocaTE3 pre-L8	hifi_cov5x_rep2	hifi	5	somatic_cf0.1	100	3	0.030
+RelocaTE3 pre-L8	hifi_cov5x_rep2	hifi	5	somatic_cf0.2	100	8	0.080
+RelocaTE3 pre-L8	hifi_cov5x_rep2	hifi	5	somatic_cf0.4	100	39	0.390
+RelocaTE3 pre-L8	hifi_cov5x_rep3	hifi	5	heterozygous	100	68	0.680
+RelocaTE3 pre-L8	hifi_cov5x_rep3	hifi	5	homozygous	100	98	0.980
+RelocaTE3 pre-L8	hifi_cov5x_rep3	hifi	5	somatic_cf0.1	100	2	0.020
+RelocaTE3 pre-L8	hifi_cov5x_rep3	hifi	5	somatic_cf0.2	100	13	0.130
+RelocaTE3 pre-L8	hifi_cov5x_rep3	hifi	5	somatic_cf0.4	100	31	0.310
+RelocaTE3 pre-L8	ont-hq_cov15x_rep1	ont-hq	15	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	ont-hq_cov15x_rep1	ont-hq	15	homozygous	100	99	0.990
+RelocaTE3 pre-L8	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.1	100	15	0.150
+RelocaTE3 pre-L8	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.2	100	51	0.510
+RelocaTE3 pre-L8	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.4	100	82	0.820
+RelocaTE3 pre-L8	ont-hq_cov15x_rep2	ont-hq	15	heterozygous	100	98	0.980
+RelocaTE3 pre-L8	ont-hq_cov15x_rep2	ont-hq	15	homozygous	100	100	1.000
+RelocaTE3 pre-L8	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.1	100	26	0.260
+RelocaTE3 pre-L8	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.2	100	51	0.510
+RelocaTE3 pre-L8	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.4	100	88	0.880
+RelocaTE3 pre-L8	ont-hq_cov15x_rep3	ont-hq	15	heterozygous	100	98	0.980
+RelocaTE3 pre-L8	ont-hq_cov15x_rep3	ont-hq	15	homozygous	100	100	1.000
+RelocaTE3 pre-L8	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.1	100	26	0.260
+RelocaTE3 pre-L8	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.2	100	49	0.490
+RelocaTE3 pre-L8	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.4	100	90	0.900
+RelocaTE3 pre-L8	ont-hq_cov30x_rep1	ont-hq	30	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	ont-hq_cov30x_rep1	ont-hq	30	homozygous	100	100	1.000
+RelocaTE3 pre-L8	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.1	100	54	0.540
+RelocaTE3 pre-L8	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.2	100	81	0.810
+RelocaTE3 pre-L8	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.4	100	99	0.990
+RelocaTE3 pre-L8	ont-hq_cov30x_rep2	ont-hq	30	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	ont-hq_cov30x_rep2	ont-hq	30	homozygous	100	100	1.000
+RelocaTE3 pre-L8	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.1	100	59	0.590
+RelocaTE3 pre-L8	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.2	100	87	0.870
+RelocaTE3 pre-L8	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.4	100	100	1.000
+RelocaTE3 pre-L8	ont-hq_cov30x_rep3	ont-hq	30	heterozygous	100	99	0.990
+RelocaTE3 pre-L8	ont-hq_cov30x_rep3	ont-hq	30	homozygous	100	100	1.000
+RelocaTE3 pre-L8	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.1	100	47	0.470
+RelocaTE3 pre-L8	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.2	100	76	0.760
+RelocaTE3 pre-L8	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.4	100	98	0.980
+RelocaTE3 pre-L8	ont-hq_cov5x_rep1	ont-hq	5	heterozygous	100	80	0.800
+RelocaTE3 pre-L8	ont-hq_cov5x_rep1	ont-hq	5	homozygous	100	94	0.940
+RelocaTE3 pre-L8	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.1	100	5	0.050
+RelocaTE3 pre-L8	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.2	100	13	0.130
+RelocaTE3 pre-L8	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.4	100	35	0.350
+RelocaTE3 pre-L8	ont-hq_cov5x_rep2	ont-hq	5	heterozygous	100	72	0.720
+RelocaTE3 pre-L8	ont-hq_cov5x_rep2	ont-hq	5	homozygous	100	98	0.980
+RelocaTE3 pre-L8	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.1	100	1	0.010
+RelocaTE3 pre-L8	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.2	100	14	0.140
+RelocaTE3 pre-L8	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.4	100	26	0.260
+RelocaTE3 pre-L8	ont-hq_cov5x_rep3	ont-hq	5	heterozygous	100	78	0.780
+RelocaTE3 pre-L8	ont-hq_cov5x_rep3	ont-hq	5	homozygous	100	97	0.970
+RelocaTE3 pre-L8	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.1	100	3	0.030
+RelocaTE3 pre-L8	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.2	100	13	0.130
+RelocaTE3 pre-L8	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.4	100	32	0.320
+TLDR	hifi_cov15x_rep1	hifi	15	heterozygous	100	56	0.560
+TLDR	hifi_cov15x_rep1	hifi	15	homozygous	100	67	0.670
+TLDR	hifi_cov15x_rep1	hifi	15	somatic_cf0.1	100	2	0.020
+TLDR	hifi_cov15x_rep1	hifi	15	somatic_cf0.2	100	15	0.150
+TLDR	hifi_cov15x_rep1	hifi	15	somatic_cf0.4	100	41	0.410
+TLDR	hifi_cov15x_rep2	hifi	15	heterozygous	100	54	0.540
+TLDR	hifi_cov15x_rep2	hifi	15	homozygous	100	67	0.670
+TLDR	hifi_cov15x_rep2	hifi	15	somatic_cf0.1	100	4	0.040
+TLDR	hifi_cov15x_rep2	hifi	15	somatic_cf0.2	100	10	0.100
+TLDR	hifi_cov15x_rep2	hifi	15	somatic_cf0.4	100	34	0.340
+TLDR	hifi_cov15x_rep3	hifi	15	heterozygous	100	56	0.560
+TLDR	hifi_cov15x_rep3	hifi	15	homozygous	100	68	0.680
+TLDR	hifi_cov15x_rep3	hifi	15	somatic_cf0.1	100	2	0.020
+TLDR	hifi_cov15x_rep3	hifi	15	somatic_cf0.2	100	13	0.130
+TLDR	hifi_cov15x_rep3	hifi	15	somatic_cf0.4	100	31	0.310
+TLDR	hifi_cov30x_rep1	hifi	30	heterozygous	100	56	0.560
+TLDR	hifi_cov30x_rep1	hifi	30	homozygous	100	68	0.680
+TLDR	hifi_cov30x_rep1	hifi	30	somatic_cf0.1	100	13	0.130
+TLDR	hifi_cov30x_rep1	hifi	30	somatic_cf0.2	100	35	0.350
+TLDR	hifi_cov30x_rep1	hifi	30	somatic_cf0.4	100	60	0.600
+TLDR	hifi_cov30x_rep2	hifi	30	heterozygous	100	55	0.550
+TLDR	hifi_cov30x_rep2	hifi	30	homozygous	100	67	0.670
+TLDR	hifi_cov30x_rep2	hifi	30	somatic_cf0.1	100	13	0.130
+TLDR	hifi_cov30x_rep2	hifi	30	somatic_cf0.2	100	39	0.390
+TLDR	hifi_cov30x_rep2	hifi	30	somatic_cf0.4	100	62	0.620
+TLDR	hifi_cov30x_rep3	hifi	30	heterozygous	100	56	0.560
+TLDR	hifi_cov30x_rep3	hifi	30	homozygous	100	68	0.680
+TLDR	hifi_cov30x_rep3	hifi	30	somatic_cf0.1	100	11	0.110
+TLDR	hifi_cov30x_rep3	hifi	30	somatic_cf0.2	100	41	0.410
+TLDR	hifi_cov30x_rep3	hifi	30	somatic_cf0.4	100	63	0.630
+TLDR	hifi_cov5x_rep1	hifi	5	heterozygous	100	27	0.270
+TLDR	hifi_cov5x_rep1	hifi	5	homozygous	100	60	0.600
+TLDR	hifi_cov5x_rep1	hifi	5	somatic_cf0.1	100	0	0.000
+TLDR	hifi_cov5x_rep1	hifi	5	somatic_cf0.2	100	0	0.000
+TLDR	hifi_cov5x_rep1	hifi	5	somatic_cf0.4	100	4	0.040
+TLDR	hifi_cov5x_rep2	hifi	5	heterozygous	100	20	0.200
+TLDR	hifi_cov5x_rep2	hifi	5	homozygous	100	68	0.680
+TLDR	hifi_cov5x_rep2	hifi	5	somatic_cf0.1	100	0	0.000
+TLDR	hifi_cov5x_rep2	hifi	5	somatic_cf0.2	100	1	0.010
+TLDR	hifi_cov5x_rep2	hifi	5	somatic_cf0.4	100	5	0.050
+TLDR	hifi_cov5x_rep3	hifi	5	heterozygous	100	25	0.250
+TLDR	hifi_cov5x_rep3	hifi	5	homozygous	100	59	0.590
+TLDR	hifi_cov5x_rep3	hifi	5	somatic_cf0.1	100	0	0.000
+TLDR	hifi_cov5x_rep3	hifi	5	somatic_cf0.2	100	0	0.000
+TLDR	hifi_cov5x_rep3	hifi	5	somatic_cf0.4	100	6	0.060
+TLDR	ont-hq_cov15x_rep1	ont-hq	15	heterozygous	100	63	0.630
+TLDR	ont-hq_cov15x_rep1	ont-hq	15	homozygous	100	73	0.730
+TLDR	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.1	100	4	0.040
+TLDR	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.2	100	12	0.120
+TLDR	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.4	100	41	0.410
+TLDR	ont-hq_cov15x_rep2	ont-hq	15	heterozygous	100	57	0.570
+TLDR	ont-hq_cov15x_rep2	ont-hq	15	homozygous	100	70	0.700
+TLDR	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.1	100	6	0.060
+TLDR	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.2	100	8	0.080
+TLDR	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.4	100	46	0.460
+TLDR	ont-hq_cov15x_rep3	ont-hq	15	heterozygous	100	60	0.600
+TLDR	ont-hq_cov15x_rep3	ont-hq	15	homozygous	100	74	0.740
+TLDR	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.1	100	7	0.070
+TLDR	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.2	100	12	0.120
+TLDR	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.4	100	38	0.380
+TLDR	ont-hq_cov30x_rep1	ont-hq	30	heterozygous	100	69	0.690
+TLDR	ont-hq_cov30x_rep1	ont-hq	30	homozygous	100	75	0.750
+TLDR	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.1	100	15	0.150
+TLDR	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.2	100	36	0.360
+TLDR	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.4	100	63	0.630
+TLDR	ont-hq_cov30x_rep2	ont-hq	30	heterozygous	100	64	0.640
+TLDR	ont-hq_cov30x_rep2	ont-hq	30	homozygous	100	75	0.750
+TLDR	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.1	100	16	0.160
+TLDR	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.2	100	34	0.340
+TLDR	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.4	100	63	0.630
+TLDR	ont-hq_cov30x_rep3	ont-hq	30	heterozygous	100	61	0.610
+TLDR	ont-hq_cov30x_rep3	ont-hq	30	homozygous	100	75	0.750
+TLDR	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.1	100	13	0.130
+TLDR	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.2	100	38	0.380
+TLDR	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.4	100	65	0.650
+TLDR	ont-hq_cov5x_rep1	ont-hq	5	heterozygous	100	26	0.260
+TLDR	ont-hq_cov5x_rep1	ont-hq	5	homozygous	100	60	0.600
+TLDR	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.1	100	0	0.000
+TLDR	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.2	100	0	0.000
+TLDR	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.4	100	3	0.030
+TLDR	ont-hq_cov5x_rep2	ont-hq	5	heterozygous	100	27	0.270
+TLDR	ont-hq_cov5x_rep2	ont-hq	5	homozygous	100	60	0.600
+TLDR	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.1	100	0	0.000
+TLDR	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.2	100	0	0.000
+TLDR	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.4	100	4	0.040
+TLDR	ont-hq_cov5x_rep3	ont-hq	5	heterozygous	100	26	0.260
+TLDR	ont-hq_cov5x_rep3	ont-hq	5	homozygous	100	61	0.610
+TLDR	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.1	100	0	0.000
+TLDR	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.2	100	0	0.000
+TLDR	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.4	100	3	0.030
+TELR	hifi_cov15x_rep1	hifi	15	heterozygous	100	5	0.050
+TELR	hifi_cov15x_rep1	hifi	15	homozygous	100	17	0.170
+TELR	hifi_cov15x_rep1	hifi	15	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov15x_rep1	hifi	15	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov15x_rep1	hifi	15	somatic_cf0.4	100	0	0.000
+TELR	hifi_cov15x_rep2	hifi	15	heterozygous	100	4	0.040
+TELR	hifi_cov15x_rep2	hifi	15	homozygous	100	21	0.210
+TELR	hifi_cov15x_rep2	hifi	15	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov15x_rep2	hifi	15	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov15x_rep2	hifi	15	somatic_cf0.4	100	1	0.010
+TELR	hifi_cov15x_rep3	hifi	15	heterozygous	100	5	0.050
+TELR	hifi_cov15x_rep3	hifi	15	homozygous	100	22	0.220
+TELR	hifi_cov15x_rep3	hifi	15	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov15x_rep3	hifi	15	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov15x_rep3	hifi	15	somatic_cf0.4	100	0	0.000
+TELR	hifi_cov30x_rep1	hifi	30	heterozygous	100	24	0.240
+TELR	hifi_cov30x_rep1	hifi	30	homozygous	100	39	0.390
+TELR	hifi_cov30x_rep1	hifi	30	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov30x_rep1	hifi	30	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov30x_rep1	hifi	30	somatic_cf0.4	100	0	0.000
+TELR	hifi_cov30x_rep2	hifi	30	heterozygous	100	28	0.280
+TELR	hifi_cov30x_rep2	hifi	30	homozygous	100	39	0.390
+TELR	hifi_cov30x_rep2	hifi	30	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov30x_rep2	hifi	30	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov30x_rep2	hifi	30	somatic_cf0.4	100	0	0.000
+TELR	hifi_cov30x_rep3	hifi	30	heterozygous	100	23	0.230
+TELR	hifi_cov30x_rep3	hifi	30	homozygous	100	36	0.360
+TELR	hifi_cov30x_rep3	hifi	30	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov30x_rep3	hifi	30	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov30x_rep3	hifi	30	somatic_cf0.4	100	2	0.020
+TELR	hifi_cov5x_rep1	hifi	5	heterozygous	100	0	0.000
+TELR	hifi_cov5x_rep1	hifi	5	homozygous	100	1	0.010
+TELR	hifi_cov5x_rep1	hifi	5	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov5x_rep1	hifi	5	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov5x_rep1	hifi	5	somatic_cf0.4	100	0	0.000
+TELR	hifi_cov5x_rep2	hifi	5	heterozygous	100	0	0.000
+TELR	hifi_cov5x_rep2	hifi	5	homozygous	100	0	0.000
+TELR	hifi_cov5x_rep2	hifi	5	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov5x_rep2	hifi	5	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov5x_rep2	hifi	5	somatic_cf0.4	100	0	0.000
+TELR	hifi_cov5x_rep3	hifi	5	heterozygous	100	0	0.000
+TELR	hifi_cov5x_rep3	hifi	5	homozygous	100	1	0.010
+TELR	hifi_cov5x_rep3	hifi	5	somatic_cf0.1	100	0	0.000
+TELR	hifi_cov5x_rep3	hifi	5	somatic_cf0.2	100	0	0.000
+TELR	hifi_cov5x_rep3	hifi	5	somatic_cf0.4	100	0	0.000
+TELR	ont-hq_cov15x_rep1	ont-hq	15	heterozygous	100	5	0.050
+TELR	ont-hq_cov15x_rep1	ont-hq	15	homozygous	100	22	0.220
+TELR	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.4	100	0	0.000
+TELR	ont-hq_cov15x_rep2	ont-hq	15	heterozygous	100	3	0.030
+TELR	ont-hq_cov15x_rep2	ont-hq	15	homozygous	100	31	0.310
+TELR	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.4	100	0	0.000
+TELR	ont-hq_cov15x_rep3	ont-hq	15	heterozygous	100	5	0.050
+TELR	ont-hq_cov15x_rep3	ont-hq	15	homozygous	100	31	0.310
+TELR	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.4	100	0	0.000
+TELR	ont-hq_cov30x_rep1	ont-hq	30	heterozygous	100	34	0.340
+TELR	ont-hq_cov30x_rep1	ont-hq	30	homozygous	100	34	0.340
+TELR	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.4	100	1	0.010
+TELR	ont-hq_cov30x_rep2	ont-hq	30	heterozygous	100	31	0.310
+TELR	ont-hq_cov30x_rep2	ont-hq	30	homozygous	100	38	0.380
+TELR	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.4	100	2	0.020
+TELR	ont-hq_cov30x_rep3	ont-hq	30	heterozygous	100	29	0.290
+TELR	ont-hq_cov30x_rep3	ont-hq	30	homozygous	100	36	0.360
+TELR	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.4	100	3	0.030
+TELR	ont-hq_cov5x_rep1	ont-hq	5	heterozygous	100	0	0.000
+TELR	ont-hq_cov5x_rep1	ont-hq	5	homozygous	100	0	0.000
+TELR	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov5x_rep1	ont-hq	5	somatic_cf0.4	100	0	0.000
+TELR	ont-hq_cov5x_rep2	ont-hq	5	heterozygous	100	0	0.000
+TELR	ont-hq_cov5x_rep2	ont-hq	5	homozygous	100	0	0.000
+TELR	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov5x_rep2	ont-hq	5	somatic_cf0.4	100	0	0.000
+TELR	ont-hq_cov5x_rep3	ont-hq	5	heterozygous	100	0	0.000
+TELR	ont-hq_cov5x_rep3	ont-hq	5	homozygous	100	1	0.010
+TELR	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.1	100	0	0.000
+TELR	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.2	100	0	0.000
+TELR	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep1	hifi	15	heterozygous	100	5	0.050
+TELR (completed 15)	hifi_cov15x_rep1	hifi	15	homozygous	100	17	0.170
+TELR (completed 15)	hifi_cov15x_rep1	hifi	15	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep1	hifi	15	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep1	hifi	15	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep2	hifi	15	heterozygous	100	4	0.040
+TELR (completed 15)	hifi_cov15x_rep2	hifi	15	homozygous	100	21	0.210
+TELR (completed 15)	hifi_cov15x_rep2	hifi	15	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep2	hifi	15	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep2	hifi	15	somatic_cf0.4	100	1	0.010
+TELR (completed 15)	hifi_cov15x_rep3	hifi	15	heterozygous	100	5	0.050
+TELR (completed 15)	hifi_cov15x_rep3	hifi	15	homozygous	100	22	0.220
+TELR (completed 15)	hifi_cov15x_rep3	hifi	15	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep3	hifi	15	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov15x_rep3	hifi	15	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep1	hifi	30	heterozygous	100	24	0.240
+TELR (completed 15)	hifi_cov30x_rep1	hifi	30	homozygous	100	39	0.390
+TELR (completed 15)	hifi_cov30x_rep1	hifi	30	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep1	hifi	30	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep1	hifi	30	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep2	hifi	30	heterozygous	100	28	0.280
+TELR (completed 15)	hifi_cov30x_rep2	hifi	30	homozygous	100	39	0.390
+TELR (completed 15)	hifi_cov30x_rep2	hifi	30	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep2	hifi	30	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep2	hifi	30	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep3	hifi	30	heterozygous	100	23	0.230
+TELR (completed 15)	hifi_cov30x_rep3	hifi	30	homozygous	100	36	0.360
+TELR (completed 15)	hifi_cov30x_rep3	hifi	30	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep3	hifi	30	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov30x_rep3	hifi	30	somatic_cf0.4	100	2	0.020
+TELR (completed 15)	hifi_cov5x_rep1	hifi	5	heterozygous	100	0	0.000
+TELR (completed 15)	hifi_cov5x_rep1	hifi	5	homozygous	100	1	0.010
+TELR (completed 15)	hifi_cov5x_rep1	hifi	5	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov5x_rep1	hifi	5	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov5x_rep1	hifi	5	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	hifi_cov5x_rep3	hifi	5	heterozygous	100	0	0.000
+TELR (completed 15)	hifi_cov5x_rep3	hifi	5	homozygous	100	1	0.010
+TELR (completed 15)	hifi_cov5x_rep3	hifi	5	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	hifi_cov5x_rep3	hifi	5	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	hifi_cov5x_rep3	hifi	5	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep1	ont-hq	15	heterozygous	100	5	0.050
+TELR (completed 15)	ont-hq_cov15x_rep1	ont-hq	15	homozygous	100	22	0.220
+TELR (completed 15)	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep1	ont-hq	15	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep2	ont-hq	15	heterozygous	100	3	0.030
+TELR (completed 15)	ont-hq_cov15x_rep2	ont-hq	15	homozygous	100	31	0.310
+TELR (completed 15)	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep2	ont-hq	15	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep3	ont-hq	15	heterozygous	100	5	0.050
+TELR (completed 15)	ont-hq_cov15x_rep3	ont-hq	15	homozygous	100	31	0.310
+TELR (completed 15)	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	ont-hq_cov15x_rep3	ont-hq	15	somatic_cf0.4	100	0	0.000
+TELR (completed 15)	ont-hq_cov30x_rep1	ont-hq	30	heterozygous	100	34	0.340
+TELR (completed 15)	ont-hq_cov30x_rep1	ont-hq	30	homozygous	100	34	0.340
+TELR (completed 15)	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	ont-hq_cov30x_rep1	ont-hq	30	somatic_cf0.4	100	1	0.010
+TELR (completed 15)	ont-hq_cov30x_rep2	ont-hq	30	heterozygous	100	31	0.310
+TELR (completed 15)	ont-hq_cov30x_rep2	ont-hq	30	homozygous	100	38	0.380
+TELR (completed 15)	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	ont-hq_cov30x_rep2	ont-hq	30	somatic_cf0.4	100	2	0.020
+TELR (completed 15)	ont-hq_cov30x_rep3	ont-hq	30	heterozygous	100	29	0.290
+TELR (completed 15)	ont-hq_cov30x_rep3	ont-hq	30	homozygous	100	36	0.360
+TELR (completed 15)	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	ont-hq_cov30x_rep3	ont-hq	30	somatic_cf0.4	100	3	0.030
+TELR (completed 15)	ont-hq_cov5x_rep3	ont-hq	5	heterozygous	100	0	0.000
+TELR (completed 15)	ont-hq_cov5x_rep3	ont-hq	5	homozygous	100	1	0.010
+TELR (completed 15)	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.1	100	0	0.000
+TELR (completed 15)	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.2	100	0	0.000
+TELR (completed 15)	ont-hq_cov5x_rep3	ont-hq	5	somatic_cf0.4	100	0	0.000
