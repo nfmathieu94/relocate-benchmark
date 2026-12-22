@@ -150,6 +150,60 @@ def validate_manifest(m: dict) -> list[str]:
         for sample, digest in sorted(m[key].items()):
             if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
                 errors.append(f"{key}[{sample!r}] is not a sha256 hex digest")
+    errors += _incomplete_errors(m)
+    return errors
+
+
+FAILURE_CLASSES = ("tool_crash", "time_limit")
+
+
+def _incomplete_errors(m: dict) -> list[str]:
+    """Optional "incomplete": true with "failed_samples" (the pre-declared failure rule):
+    both present or both absent; failed samples are a non-empty subset of samples."""
+    has_flag, has_failed = "incomplete" in m, "failed_samples" in m
+    if not has_flag and not has_failed:
+        return []
+    errors = []
+    if m.get("incomplete") is not True:
+        errors.append(f"incomplete must be true with failed_samples, not {m.get('incomplete')!r}")
+    failed = m.get("failed_samples")
+    if not isinstance(failed, dict) or not failed:
+        return errors + ["an incomplete bundle needs a non-empty failed_samples map"]
+    for s, entry in sorted(failed.items()):
+        if s not in m["samples"]:
+            errors.append(f"failed_samples lists unknown sample {s!r}")
+            continue
+        if not isinstance(entry, dict):
+            errors.append(f"failed_samples[{s}] must be a table")
+            continue
+        if entry.get("cause_class") not in FAILURE_CLASSES:
+            errors.append(f"failed_samples[{s}].cause_class must be one of {FAILURE_CLASSES}")
+        if not isinstance(entry.get("cause"), str) or not entry["cause"].strip():
+            errors.append(f"failed_samples[{s}].cause must be a non-empty string")
+        if not isinstance(entry.get("log"), str):
+            errors.append(f"failed_samples[{s}].log must be a string")
+        digest = entry.get("log_tail_sha256")
+        if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+            errors.append(f"failed_samples[{s}].log_tail_sha256 is not a sha256")
+    return errors
+
+
+def failed_log_errors(bundle_dir, m: dict) -> list[str]:
+    """Each failed sample's kept log tail (failed/<sample>.log.gz) matches its checksum."""
+    failed = m.get("failed_samples")
+    if not isinstance(failed, dict):
+        return []
+    root = Path(bundle_dir) / "failed"
+    errors = []
+    for s, entry in sorted(failed.items()):
+        path = root / f"{s}.log.gz"
+        if path.is_symlink() or not path.is_file():
+            errors.append(f"failed/{s}.log.gz is missing")
+        elif (problem := gz_problem(path)) is not None:
+            errors.append(f"failed/{s}.log.gz is unreadable: {problem}")
+        elif not isinstance(entry, dict) or \
+                sha256_bytes(read_content(path)) != entry.get("log_tail_sha256"):
+            errors.append(f"failed/{s}.log.gz fails log_tail_sha256")
     return errors
 
 
@@ -244,5 +298,7 @@ def time_v_errors(bundle_dir, m: dict) -> list[str]:
 
 
 def kept_file_errors(bundle_dir, m: dict) -> list[str]:
-    """native_errors + time_v_errors: the bundle's kept raw files match the manifest."""
-    return native_errors(bundle_dir, m) + time_v_errors(bundle_dir, m)
+    """native_errors + time_v_errors + failed_log_errors: the bundle's kept raw files
+    match the manifest."""
+    return (native_errors(bundle_dir, m) + time_v_errors(bundle_dir, m)
+            + failed_log_errors(bundle_dir, m))

@@ -22,7 +22,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from bench.bundle import save_bundle
+from bench.bundle import read_failed_samples, save_bundle
 from bench.datasets import register_dataset
 from bench.io import BenchError
 from bench.manifest import TIERS
@@ -72,7 +72,9 @@ def cmd_save(a) -> int:
                       provenance={"source_config": a.config}, run_date=a.run_date,
                       benchmark_git_rev=_git_rev(), benchmark_dirty=_git_dirty(),
                       created=_now(), dry_run=a.dry_run,
-                      run_id=a.run, config_path=a.config, repo_root=REPO_ROOT)
+                      run_id=a.run, config_path=a.config, repo_root=REPO_ROOT,
+                      failed_samples=(read_failed_samples(a.failed_samples)
+                                      if a.failed_samples else None))
     _log(("would save " if a.dry_run else "saved ") + bid
          + ("" if a.dry_run else f" (listed in run {a.run})"))
     return 0
@@ -237,6 +239,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--run-date", help="YYYY-MM-DD (UTC) the run was made, when no "
                                        "caller_version.json recorded it")
     sp.add_argument("--notes", default="")
+    sp.add_argument("--failed-samples", metavar="TSV",
+                    help="samples that failed within the tool's documented limits (pre-"
+                         "declared failure rule): TSV with columns sample, cause_class "
+                         "(tool_crash|time_limit), cause, log. They are saved as zero calls, "
+                         "scored, and the bundle is marked incomplete")
     sp.add_argument("--dry-run", action="store_true")
     sp.set_defaults(func=cmd_save)
 

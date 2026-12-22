@@ -240,3 +240,18 @@ orchestrator): set the window to the library's length range, `min_te_len = 80` a
 `max_te_len = 16547`. This was decided from the library alone, before any TLDR result. It
 is in `config/benchmark.longread.toml` [callers.tldr], and
 `tests/test_longread_profile.py` checks it against the library file.
+
+## 11. Failed samples: the pre-declared rule (user decision 2026-12-21)
+
+This rule was fixed before any further results and applies to TELR, TLDR, TEMP2 and later
+callers alike.
+1. Setup failures (environment, inputs, scratch, adapter bugs) are fixed and rerun, and
+   are not counted against the tool.
+2. Failures within the tool's documented limits (crash on valid input, or no result within
+   the stated time limit) count as zero calls (recall 0) and are scored, not dropped.
+3. Every failed sample is listed with its cause and log tail.
+4. Summaries show both the all-sample and the completed-samples-only result.
+
+`bench save --failed-samples` implements it (incomplete bundles); see
+`docs/leaderboard.md` "Failed samples". So far no sample has failed within a tool's limits:
+TELR's two earlier failures were adapter bugs, fixed and rerun under rule 1.
