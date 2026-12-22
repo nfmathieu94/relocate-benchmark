@@ -455,6 +455,28 @@ class CompetitorEnvRootTest(unittest.TestCase):
         self.assertEqual(self.pixi_calls(),
                          ["shell-hook --frozen --manifest-path env/callers/tldr/pixi.toml"])
 
+    def test_tldr_env_name_selects_another_environment(self):
+        # TLDR control run (user approval 2026-12-21): the author-pinned environment
+        # env/callers/tldr-authorpins is selected with TLDR_ENV_NAME; the default stays tldr.
+        d = self.envroot / "tldr-authorpins"
+        d.mkdir()
+        (d / "pixi.toml").write_text("[workspace]\n")
+        lock = REPO_ROOT / "env" / "callers" / "tldr-authorpins" / "pixi.lock"
+        if not lock.is_file():
+            self.skipTest("env/callers/tldr-authorpins/pixi.lock not committed yet")
+        (d / "pixi.lock").write_bytes(lock.read_bytes())
+        r = self.source("tldr", COMPETITOR_ENV_ROOT=str(self.envroot),
+                        TLDR_ENV_NAME="tldr-authorpins")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.pixi_calls(), [
+            f"shell-hook --frozen --manifest-path {self.envroot}/tldr-authorpins/pixi.toml"])
+
+    def test_tldr_env_name_default_is_tldr(self):
+        r = self.source("tldr", COMPETITOR_ENV_ROOT=str(self.envroot))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.pixi_calls(), [
+            f"shell-hook --frozen --manifest-path {self.envroot}/tldr/pixi.toml"])
+
     def test_different_lock_refuses(self):
         (self.envroot / "tldr" / "pixi.lock").write_text("other lock\n")
         r = self.source("tldr", COMPETITOR_ENV_ROOT=str(self.envroot))
