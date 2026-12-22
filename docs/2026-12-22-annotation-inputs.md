@@ -64,12 +64,37 @@ env $U sbatch --test-only -o $B/logs/l8_annot_ablation.%j.log scripts/run_l8_ann
 env $U sbatch -o $B/logs/l8_annot_ablation.%j.log scripts/run_l8_annotation_ablation.slurm $B
 ```
 
-## Results
+## Results (job 33466587, COMPLETED, 23 min wall, 6.4 GB peak RSS, node r29)
 
-Pending job 33466587.
+**Null result: the ablation did not test the annotation.** The filter stayed off:
+
+```
+ref_te_annotation: 0 of 444 site families have a same-family annotated copy
+WARNING no site family matches an annotation family; did you pass --family-map?
+ref_te_boundary: 0 of 1360 sites flagged (308974 annotated copies, window 50 bp)
+```
+
+| Run | Calls | 10 bp P / R / F1 | 100 bp P / R / F1 |
+|---|---|---|---|
+| L8 benchmark (full `.out`) | 358 | 0.964 / 0.690 / 0.804 | 0.964 / 0.690 / 0.804 |
+| L8 + library bed6 | 358 | 0.964 / 0.690 / 0.804 | 0.964 / 0.690 / 0.804 |
+
+Call lists are identical (0 calls differ on chrom, position, family, TSD, strand, status).
+
+Why: RelocaTE3 L8 gives a **site** the full library header as its family
+(`Os0625_mPing#MITE/Tourist`), but gives an annotation **copy** the first word of its name
+(split on whitespace or `#`: `Os0625_mPing`). The two never agree, whatever the annotation,
+unless `--family-map` maps copy names to the full headers. (The pre-run check above compared
+the bed6 with the first word of the library headers, which is the copy rule, not the site
+rule; that is why it predicted a match.)
+
+So in every benchmarked L8 run, and here, `ref_te_boundary` was inactive. lr-absence did use
+the annotation (10 matched copies genotyped here), but absences are not scored.
 
 ## Next steps
 
-- Report the ablation to the orchestrator. If the library-derived annotation changes L8
-  materially, the annotation-parity decision (which annotation every caller gets, and
-  whether L8 needs `--family-map` for the full `.out`) goes to the user before any rerun.
+- Orchestrator/user decision: a second one-sample job with `RT3_FAMILY_MAP` (safe name ->
+  full header, from `cache/competitor_annotations/ricetelib_MSU_r7/te_name_map.tsv`), so the
+  filter actually runs with the library annotation. Not submitted (the approval was one job).
+- r3-longread: is the site-vs-copy family rule intended (should copies and sites use the same
+  rule)? Its answer decides whether a family map is a fair setting or a workaround.
