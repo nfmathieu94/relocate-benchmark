@@ -53,8 +53,18 @@ else
   ln -s "$(readlink -f "$READS")" "$STAGED"
 fi
 
+# TELR runs RepeatMasker in its working directory (an RM_* temp dir of about 0.5-1 GB;
+# job 33427053 left one in the checkout root while running), so it runs from inside its
+# own run dir, with every path made absolute first.
+_abs() { (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd)" "$(basename "$1")"); }
+OUT_ABS="$(cd "$OUTDIR" && pwd)"
+STAGED_ABS="$(_abs "$STAGED")"
+REF_ABS="$(_abs "$REFERENCE")"
+LIB_ABS="$(_abs "$SAFE_TE_LIBRARY")"
+
 echo "[$(date)] TELR adapter: sample=$SAMPLE read_type=$READ_TYPE preset=$PRESET threads=$THREADS"
-telr -i "$STAGED" -r "$REFERENCE" -l "$SAFE_TE_LIBRARY" -x "$PRESET" -t "$THREADS" \
-  -o "$OUTDIR/raw" 2>&1 | tee "$OUTDIR/telr.driver.log"
+echo "  working dir : $OUT_ABS/raw"
+(cd "$OUT_ABS/raw" && telr -i "$STAGED_ABS" -r "$REF_ABS" -l "$LIB_ABS" -x "$PRESET" \
+  -t "$THREADS" -o "$OUT_ABS/raw") 2>&1 | tee "$OUTDIR/telr.driver.log"
 
 competitor_finish "TELR" "$OUTDIR/raw/$SAMPLE.telr.json"

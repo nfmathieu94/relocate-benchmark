@@ -55,6 +55,7 @@ elif name == "tldr":
         "u2\tChr3\t500\t502\t+\tHarbinger\tmPing\tTAA\tShortIns\n")
 elif name == "telr":
     Path(os.environ["STUB_LOG"] + ".telr_input").write_text(Path(opt("-i")).read_text())
+    Path(os.environ["STUB_LOG"] + ".telr_cwd").write_text(os.getcwd())
     out = Path(opt("-o"))
     out.mkdir(parents=True, exist_ok=True)
     sample = Path(opt("-i")).name.split(".")[0]
@@ -228,6 +229,23 @@ class TelrAdapterTest(AdapterCase):
         self.assertRegex(reads, rf"^{re.escape(str(self.scratch))}/telr\.S1\.[^/]+/S1\.fastq$")
         self.assertEqual(Path(str(self.log) + ".telr_input").read_text(), self.FASTQ)
         self.assertEqual(list(self.scratch.iterdir()), [])   # staging dir removed
+
+    def test_telr_runs_inside_its_run_dir_with_absolute_paths(self):
+        # TELR runs RepeatMasker in its working directory; job 33427053 left a 0.5 GB
+        # RM_* temp dir in the checkout root. It must run from OUTDIR/raw.
+        result = self.run_adapter(OUTDIR="work/rel/S1")   # relative, like the pipeline
+        self.assertEqual(result.returncode, 0, result.stderr)
+        outdir = (REPO_ROOT / "work/rel/S1")
+        try:
+            self.assertEqual(Path(str(self.log) + ".telr_cwd").read_text(), str(outdir / "raw"))
+            argv = self.calls("telr")[0]
+            for flag in ("-i", "-r", "-l", "-o"):
+                self.assertTrue(argv[argv.index(flag) + 1].startswith("/"), flag)
+            self.assertEqual(argv[argv.index("-o") + 1], str(outdir / "raw"))
+            self.assertTrue((outdir / ".run_complete").is_file())
+        finally:
+            import shutil
+            shutil.rmtree(REPO_ROOT / "work", ignore_errors=True)
 
     def test_uncompressed_reads_are_linked_not_copied(self):
         plain = self.inputs / "reads.fastq"
