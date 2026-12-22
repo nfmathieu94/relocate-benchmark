@@ -165,3 +165,26 @@ the site but built no insertion consensus (`LengthIns` 0).
    default limits recall at low coverage by design).
 3. **Reports:** state per-class recall (somatic and heterozygous vs homozygous) beside the
    headline F1, so readers see why each caller loses recall.
+
+## 6. Result of the TLDR control rerun (2026-12-22)
+
+One-sample control (user approval relayed by the orchestrator):
+- **What ran:** ricetelib_lr ont-hq_cov15x_rep1, rerun in `env/callers/tldr-authorpins`.
+  That environment pins TLDR's own `tldr.yml`: MAFFT 7.490, minimap2 2.24, numpy 1.22.3,
+  pysam 0.18.0, scikit-learn 1.0.2, scipy 1.8.0, bx-python 0.8.13; lock `87f8f3cb…`.
+- **Same as the benchmark run:** TLDR commit 46d9718, inputs and parameters (80-16547 bp,
+  `-m 3`). The reads were remapped with minimap2 2.24.
+- **Job:** 33443377, 18 min, 13.3 GB peak; checkout 7790c64.
+- **Output:** its own run dir `runs/longread/ricetelib_lr/tldr-authorpins/ont-hq_cov15x_rep1`.
+
+| Environment | Calls | 10 bp P / R / F1 | 100 bp F1 | TLDR table rows / PASS / consensus failed |
+|---|---|---|---|---|
+| benchmark (`env/callers/tldr`) | 198 | 0.975 / 0.386 / 0.553 | 0.562 | 290 / 198 / 87 |
+| author-pinned (`tldr-authorpins`) | 198 | 0.975 / 0.386 / 0.553 | 0.562 | 290 / 198 / 87 |
+
+The normalized calls are identical line for line.
+
+**Conclusion:** the dependency drift has no effect on TLDR's output for this sample. TLDR's
+low recall is by design (read-support threshold, consensus building, defaults made for
+long human retrotransposons), not a setup problem. No rerun of the 18 samples is
+warranted for setup reasons; the benchmark TLDR bundle stands.
