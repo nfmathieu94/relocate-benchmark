@@ -96,5 +96,14 @@ the annotation (10 matched copies genotyped here), but absences are not scored.
 - Orchestrator/user decision: a second one-sample job with `RT3_FAMILY_MAP` (safe name ->
   full header, from `cache/competitor_annotations/ricetelib_MSU_r7/te_name_map.tsv`), so the
   filter actually runs with the library annotation. Not submitted (the approval was one job).
-- r3-longread: is the site-vs-copy family rule intended (should copies and sites use the same
-  rule)? Its answer decides whether a family map is a fair setting or a workaround.
+- r3-longread answered (2026-12-22, code read, nothing changed): not deliberate. Copy family
+  = first word split on whitespace and `#` (`refte.py:30-34,158-172`); site family = the
+  library header truncated at whitespace only by minimap2 (`annotate.py:12`). The mPing
+  library of the real lines has no `#`, so it was never seen. Clean fix (same rule for sites)
+  is a RelocaTE3 code change, not proposed for this benchmark. `--family-map` (copy name ->
+  exact site family) is the current way to bridge it: a name translation, not tuning, applied
+  before the first-word rule (`refte.py:364-366`). Record any such run as a labelled
+  ablation (filter on, family map from library headers), not the headline: no other caller
+  gets a map.
+- Upper bound on this sample: `ref_te_boundary` flags clip-only sites only. Of the 358 PASS
+  calls, 341 are spanning and 17 clip-only, so a family-map run can remove at most 17 calls.
