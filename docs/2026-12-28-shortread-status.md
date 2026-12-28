@@ -10,8 +10,9 @@ user via the orchestrator, 2026-12-28. Tables: `reports/shortread_status/*.tsv`,
    **matches RelocaTE2 2.0.1** on all three simulated datasets: F1 0.771 vs 0.770 (mping),
    0.714 vs 0.711 (ricetelib), 0.358 vs 0.357 (ricetelib_divergence), and within 0.01 in
    every coverage tier, class and divergence level. It is RelocaTE2-equivalent, not better.
-2. The four other aligner variants are 10-15x cheaper on ricetelib but find about half as
-   many insertions (F1 0.40-0.51 on ricetelib) at similar or lower precision.
+2. The four other aligner variants lose 38-55% of recall on ricetelib (F1 0.40-0.51) at
+   similar or lower precision. The three without BLAT are 12-15x cheaper; blat-bwa costs
+   the same as blat-bwaaln.
 3. TEMP2 1.0.3 (ricetelib only) sits between: F1 0.575, close on germline insertions
    (0.76 / 0.70) but low on rare somatic ones (0.11 at 20% of cells, 0.03 at 10%).
 4. Recall collapses with TE sequence divergence for every caller: F1 about 0.71 at 0%,
@@ -89,7 +90,7 @@ Other variants: `reports/shortread_status/coverage.tsv` (each 0.13-0.43 below bl
 
 `blat-bwaaln` (BLAT TE search + bwa aln placement), the pair r3-longread names as the
 intended default and the same pair RelocaTE2 uses. It is the only variant that keeps
-RelocaTE2's recall; every other variant loses 35-55% of recall on ricetelib at similar
+RelocaTE2's recall; every other variant loses 38-55% of recall on ricetelib at similar
 precision. Its cost is BLAT on large libraries (about 47 CPU-h per ricetelib sample vs 3-4
 for bwa/bowtie2/minimap2 variants).
 
