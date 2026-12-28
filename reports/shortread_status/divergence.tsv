@@ -1,0 +1,37 @@
+dataset	caller	divergence_pct	samples	P10	R10	F1_10
+ricetelib_divergence	RelocaTE2	0	9	0.993	0.554	0.711
+ricetelib_divergence	RelocaTE2	2	9	0.990	0.461	0.629
+ricetelib_divergence	RelocaTE2	5	9	0.981	0.233	0.376
+ricetelib_divergence	RelocaTE2	10	9	0.950	0.051	0.097
+ricetelib_divergence	RelocaTE2	15	9	0.886	0.007	0.014
+ricetelib_divergence	RelocaTE2	20	9	0.833	0.002	0.004
+ricetelib_divergence	R3 blat-bwa	0	9	0.951	0.344	0.505
+ricetelib_divergence	R3 blat-bwa	2	9	0.965	0.389	0.555
+ricetelib_divergence	R3 blat-bwa	5	9	0.933	0.230	0.369
+ricetelib_divergence	R3 blat-bwa	10	9	0.778	0.053	0.099
+ricetelib_divergence	R3 blat-bwa	15	9	0.282	0.006	0.013
+ricetelib_divergence	R3 blat-bwa	20	9	0.139	0.002	0.005
+ricetelib_divergence	R3 blat-bwaaln	0	9	0.991	0.558	0.714
+ricetelib_divergence	R3 blat-bwaaln	2	9	0.986	0.462	0.629
+ricetelib_divergence	R3 blat-bwaaln	5	9	0.975	0.234	0.378
+ricetelib_divergence	R3 blat-bwaaln	10	9	0.943	0.052	0.098
+ricetelib_divergence	R3 blat-bwaaln	15	9	0.833	0.007	0.013
+ricetelib_divergence	R3 blat-bwaaln	20	9	0.769	0.002	0.004
+ricetelib_divergence	R3 bowtie2-bwa	0	9	0.978	0.301	0.460
+ricetelib_divergence	R3 bowtie2-bwa	2	9	0.986	0.322	0.486
+ricetelib_divergence	R3 bowtie2-bwa	5	9	0.975	0.177	0.299
+ricetelib_divergence	R3 bowtie2-bwa	10	9	0.871	0.027	0.053
+ricetelib_divergence	R3 bowtie2-bwa	15	9	0.355	0.002	0.005
+ricetelib_divergence	R3 bowtie2-bwa	20	9	0.000	0.000	0.000
+ricetelib_divergence	R3 bwa-bwa	0	9	0.976	0.267	0.420
+ricetelib_divergence	R3 bwa-bwa	2	9	0.987	0.279	0.435
+ricetelib_divergence	R3 bwa-bwa	5	9	0.988	0.162	0.279
+ricetelib_divergence	R3 bwa-bwa	10	9	0.940	0.032	0.061
+ricetelib_divergence	R3 bwa-bwa	15	9	0.667	0.003	0.005
+ricetelib_divergence	R3 bwa-bwa	20	9	0.000	0.000	0.000
+ricetelib_divergence	R3 minimap2-minimap2	0	9	0.985	0.251	0.400
+ricetelib_divergence	R3 minimap2-minimap2	2	9	0.993	0.263	0.416
+ricetelib_divergence	R3 minimap2-minimap2	5	9	0.991	0.141	0.246
+ricetelib_divergence	R3 minimap2-minimap2	10	9	0.913	0.026	0.050
+ricetelib_divergence	R3 minimap2-minimap2	15	9	0.708	0.004	0.008
+ricetelib_divergence	R3 minimap2-minimap2	20	9	0.333	0.000	0.001

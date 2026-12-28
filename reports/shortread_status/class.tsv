@@ -1,0 +1,96 @@
+dataset	caller	class	truth	found	recall10
+mping	RelocaTE2	homozygous	900	859	0.954
+mping	RelocaTE2	heterozygous	900	770	0.856
+mping	RelocaTE2	somatic_cf0.4	900	582	0.647
+mping	RelocaTE2	somatic_cf0.2	900	404	0.449
+mping	RelocaTE2	somatic_cf0.1	900	205	0.228
+mping	R3 blat-bwa	homozygous	900	433	0.481
+mping	R3 blat-bwa	heterozygous	900	436	0.484
+mping	R3 blat-bwa	somatic_cf0.4	900	383	0.426
+mping	R3 blat-bwa	somatic_cf0.2	900	282	0.313
+mping	R3 blat-bwa	somatic_cf0.1	900	141	0.157
+mping	R3 blat-bwaaln	homozygous	900	859	0.954
+mping	R3 blat-bwaaln	heterozygous	900	773	0.859
+mping	R3 blat-bwaaln	somatic_cf0.4	900	584	0.649
+mping	R3 blat-bwaaln	somatic_cf0.2	900	405	0.450
+mping	R3 blat-bwaaln	somatic_cf0.1	900	205	0.228
+mping	R3 bowtie2-bwa	homozygous	900	335	0.372
+mping	R3 bowtie2-bwa	heterozygous	900	341	0.379
+mping	R3 bowtie2-bwa	somatic_cf0.4	900	320	0.356
+mping	R3 bowtie2-bwa	somatic_cf0.2	900	231	0.257
+mping	R3 bowtie2-bwa	somatic_cf0.1	900	113	0.126
+mping	R3 bwa-bwa	homozygous	900	338	0.376
+mping	R3 bwa-bwa	heterozygous	900	349	0.388
+mping	R3 bwa-bwa	somatic_cf0.4	900	317	0.352
+mping	R3 bwa-bwa	somatic_cf0.2	900	225	0.250
+mping	R3 bwa-bwa	somatic_cf0.1	900	113	0.126
+mping	R3 minimap2-minimap2	homozygous	900	284	0.316
+mping	R3 minimap2-minimap2	heterozygous	900	327	0.363
+mping	R3 minimap2-minimap2	somatic_cf0.4	900	262	0.291
+mping	R3 minimap2-minimap2	somatic_cf0.2	900	193	0.214
+mping	R3 minimap2-minimap2	somatic_cf0.1	900	94	0.104
+ricetelib	RelocaTE2	homozygous	900	761	0.846
+ricetelib	RelocaTE2	heterozygous	900	700	0.778
+ricetelib	RelocaTE2	somatic_cf0.4	900	526	0.584
+ricetelib	RelocaTE2	somatic_cf0.2	900	318	0.353
+ricetelib	RelocaTE2	somatic_cf0.1	900	189	0.210
+ricetelib	R3 blat-bwa	homozygous	900	427	0.474
+ricetelib	R3 blat-bwa	heterozygous	900	421	0.468
+ricetelib	R3 blat-bwa	somatic_cf0.4	900	353	0.392
+ricetelib	R3 blat-bwa	somatic_cf0.2	900	212	0.236
+ricetelib	R3 blat-bwa	somatic_cf0.1	900	134	0.149
+ricetelib	R3 blat-bwaaln	homozygous	900	771	0.857
+ricetelib	R3 blat-bwaaln	heterozygous	900	703	0.781
+ricetelib	R3 blat-bwaaln	somatic_cf0.4	900	531	0.590
+ricetelib	R3 blat-bwaaln	somatic_cf0.2	900	320	0.356
+ricetelib	R3 blat-bwaaln	somatic_cf0.1	900	188	0.209
+ricetelib	R3 bowtie2-bwa	homozygous	900	357	0.397
+ricetelib	R3 bowtie2-bwa	heterozygous	900	368	0.409
+ricetelib	R3 bowtie2-bwa	somatic_cf0.4	900	314	0.349
+ricetelib	R3 bowtie2-bwa	somatic_cf0.2	900	198	0.220
+ricetelib	R3 bowtie2-bwa	somatic_cf0.1	900	121	0.134
+ricetelib	R3 bwa-bwa	homozygous	900	357	0.397
+ricetelib	R3 bwa-bwa	heterozygous	900	306	0.340
+ricetelib	R3 bwa-bwa	somatic_cf0.4	900	274	0.304
+ricetelib	R3 bwa-bwa	somatic_cf0.2	900	160	0.178
+ricetelib	R3 bwa-bwa	somatic_cf0.1	900	106	0.118
+ricetelib	R3 minimap2-minimap2	homozygous	900	318	0.353
+ricetelib	R3 minimap2-minimap2	heterozygous	900	296	0.329
+ricetelib	R3 minimap2-minimap2	somatic_cf0.4	900	263	0.292
+ricetelib	R3 minimap2-minimap2	somatic_cf0.2	900	157	0.174
+ricetelib	R3 minimap2-minimap2	somatic_cf0.1	900	100	0.111
+ricetelib	TEMP2	homozygous	900	684	0.760
+ricetelib	TEMP2	heterozygous	900	627	0.697
+ricetelib	TEMP2	somatic_cf0.4	900	389	0.432
+ricetelib	TEMP2	somatic_cf0.2	900	95	0.106
+ricetelib	TEMP2	somatic_cf0.1	900	31	0.034
+ricetelib_divergence	RelocaTE2	homozygous	5400	2008	0.372
+ricetelib_divergence	RelocaTE2	heterozygous	5400	1745	0.323
+ricetelib_divergence	RelocaTE2	somatic_cf0.4	5400	1150	0.213
+ricetelib_divergence	RelocaTE2	somatic_cf0.2	5400	640	0.119
+ricetelib_divergence	RelocaTE2	somatic_cf0.1	5400	345	0.064
+ricetelib_divergence	R3 blat-bwa	homozygous	5400	1568	0.290
+ricetelib_divergence	R3 blat-bwa	heterozygous	5400	1372	0.254
+ricetelib_divergence	R3 blat-bwa	somatic_cf0.4	5400	914	0.169
+ricetelib_divergence	R3 blat-bwa	somatic_cf0.2	5400	492	0.091
+ricetelib_divergence	R3 blat-bwa	somatic_cf0.1	5400	264	0.049
+ricetelib_divergence	R3 blat-bwaaln	homozygous	5400	2020	0.374
+ricetelib_divergence	R3 blat-bwaaln	heterozygous	5400	1754	0.325
+ricetelib_divergence	R3 blat-bwaaln	somatic_cf0.4	5400	1158	0.214
+ricetelib_divergence	R3 blat-bwaaln	somatic_cf0.2	5400	646	0.120
+ricetelib_divergence	R3 blat-bwaaln	somatic_cf0.1	5400	341	0.063
+ricetelib_divergence	R3 bowtie2-bwa	homozygous	5400	1256	0.233
+ricetelib_divergence	R3 bowtie2-bwa	heterozygous	5400	1065	0.197
+ricetelib_divergence	R3 bowtie2-bwa	somatic_cf0.4	5400	756	0.140
+ricetelib_divergence	R3 bowtie2-bwa	somatic_cf0.2	5400	435	0.081
+ricetelib_divergence	R3 bowtie2-bwa	somatic_cf0.1	5400	218	0.040
+ricetelib_divergence	R3 bwa-bwa	homozygous	5400	1180	0.219
+ricetelib_divergence	R3 bwa-bwa	heterozygous	5400	927	0.172
+ricetelib_divergence	R3 bwa-bwa	somatic_cf0.4	5400	676	0.125
+ricetelib_divergence	R3 bwa-bwa	somatic_cf0.2	5400	370	0.069
+ricetelib_divergence	R3 bwa-bwa	somatic_cf0.1	5400	192	0.036
+ricetelib_divergence	R3 minimap2-minimap2	homozygous	5400	1070	0.198
+ricetelib_divergence	R3 minimap2-minimap2	heterozygous	5400	883	0.164
+ricetelib_divergence	R3 minimap2-minimap2	somatic_cf0.4	5400	611	0.113
+ricetelib_divergence	R3 minimap2-minimap2	somatic_cf0.2	5400	345	0.064
+ricetelib_divergence	R3 minimap2-minimap2	somatic_cf0.1	5400	174	0.032
